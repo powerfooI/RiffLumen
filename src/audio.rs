@@ -231,13 +231,13 @@ impl Status {
         let start = Instant::now();
         loop {
             if self.failed.load(Relaxed) {
-                return Err("设备音频流异常".into());
+                return Err(crate::Diagnostic::StreamFailed.into());
             }
             if self.channel.load(Acquire) == SILENT {
                 return Ok(());
             }
             if start.elapsed() >= timeout {
-                return Err("等待设备回调超时".into());
+                return Err(crate::Diagnostic::CallbackTimeout.into());
             }
             std::thread::sleep(Duration::from_millis(1));
         }

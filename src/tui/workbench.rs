@@ -161,9 +161,9 @@ impl Panel {
                 t.back();
                 if t.slot == 0 {
                     self.session.mark_saved(next.name);
-                    self.message = format!("已保存  {}", path.display());
+                    self.message = self.lang.saved(path.display());
                 } else {
-                    self.message = format!("已写入插件 User {} · 重新载入插件后生效", t.slot);
+                    self.message = self.lang.saved_slot(t.slot);
                 }
                 if t.page == Library {
                     t.refresh(s)?;
@@ -186,14 +186,11 @@ impl Panel {
             .session
             .monitor
             .as_mut()
-            .ok_or("按空格开始监听后才能录音")?;
+            .ok_or(self.lang.monitor_record())?;
         let recorder = &mut m.practice.recorder;
         if recorder.running() {
             let n = recorder.stop()?;
-            self.message = format!(
-                "已保存干声与效果声  ·  {:.1} s  ·  L → TAKES",
-                n as f32 / s.rate as f32
-            );
+            self.message = self.lang.saved_take(n as f32 / s.rate as f32);
             if self.tools.page == Library {
                 self.tools.refresh(s)?;
             }
@@ -251,7 +248,7 @@ impl Panel {
                                 Learn::Switch => fx.midi[3] = Some(number),
                                 Learn::Parameter(i) => fx.bind(i, number),
                             }
-                            self.message = format!("已绑定 CC {number} · S 保存到预设");
+                            self.message = self.lang.bound_cc(number);
                         }
                     }
                     control(board, number, value);
@@ -278,14 +275,14 @@ impl Panel {
         match k.code {
             KeyCode::Char('z' | 'Z') if row > 0 => {
                 if s.midi.is_none() {
-                    return Err("用 --midi-list 查看设备，用 --midi 编号启用".into());
+                    return Err(self.lang.midi_disabled().into());
                 }
                 t.learn = Some(if k.code == KeyCode::Char('Z') {
                     Learn::Switch
                 } else {
                     Learn::Parameter(knob)
                 });
-                self.message = "请转动 MIDI 旋钮或踩下踏板，任意键取消".into();
+                self.message = self.lang.midi_learn().into();
             }
             KeyCode::Char('u' | 'U') if row > 0 => {
                 let mut next = board.clone();
@@ -316,7 +313,7 @@ impl Panel {
             }
             KeyCode::Char('a' | 'A') => {
                 if self.session.board().pedals().count() >= MAX_PEDALS {
-                    return Err("已达到 32 个效果模块上限".into());
+                    return Err(self.lang.pedal_limit().into());
                 }
                 t.page = Add;
                 t.index = 0;
@@ -431,7 +428,7 @@ impl Panel {
                 t.index = cycle(t.index, t.catalog.len(), k == KeyCode::Down)
             }
             KeyCode::Enter => {
-                let path = match t.catalog.get(t.index).ok_or("没有匹配的文件")? {
+                let path = match t.catalog.get(t.index).ok_or(self.lang.no_file())? {
                     library::Entry::Factory(i) => {
                         let preset = super::factory(*i);
                         self.recall(preset)?;
@@ -459,13 +456,10 @@ impl Panel {
                             load_asset_with_info(&mut next, t.lane, target, kind, path, s.rate)?;
                         self.apply(next)?;
                         self.tools.param = 0;
-                        self.message = format!("已载入 {} · {trim:+} dB", kind.name());
+                        self.message = self.lang.loaded(kind.name(), trim);
                         if let Some(ir) = info.filter(|ir| ir.period < ir.taps) {
-                            self.message.push_str(&format!(
-                                " · 原文件重复 {} × {} 点 · X 页可调 Dedup",
-                                ir.taps / ir.period,
-                                ir.period
-                            ));
+                            self.message
+                                .push_str(&self.lang.repeated_ir(ir.taps / ir.period, ir.period));
                         }
                         match target {
                             AssetTarget::Auto => self.tools.row = 0,
@@ -489,7 +483,7 @@ impl Panel {
     }
     pub(super) fn load_track(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
         if self.tools.decoding.is_some() {
-            return Err("请等待当前文件加载完成".into());
+            return Err(self.lang.busy_loading().into());
         }
         self.tools.page = Jam;
         self.tools.decoding = Some(
@@ -516,7 +510,7 @@ impl Panel {
                 .take()
                 .unwrap()
                 .join()
-                .map_err(|_| "解码线程异常")??;
+                .map_err(|_| self.lang.decoder_error())??;
             self.tools.duration = track.duration();
             self.tools.track = Some((path, reamp));
             self.tools.a = 0.;
@@ -558,14 +552,14 @@ impl Panel {
             KeyCode::Char('k' | 'K') => mix.click = if mix.click == 0 { 40 } else { 0 },
             KeyCode::Char('o' | 'O') => mix.repeat = !mix.repeat,
             KeyCode::Char('y' | 'Y') => {
-                let take = t.take.clone().ok_or("录音后按 Y 重放干声")?;
+                let take = t.take.clone().ok_or(self.lang.record_first())?;
                 if self
                     .session
                     .monitor
                     .as_ref()
                     .is_some_and(|m| m.practice.recorder.running())
                 {
-                    return Err("先按 R 完成录音".into());
+                    return Err(self.lang.finish_take().into());
                 }
                 self.load_track(take, true)?;
             }
@@ -574,10 +568,10 @@ impl Panel {
                     .session
                     .monitor
                     .as_ref()
-                    .ok_or("请先按空格开始监听")?
+                    .ok_or(self.lang.monitor_first())?
                     .practice;
                 if t.track.is_none() {
-                    return Err("按 L 选择伴奏或录音".into());
+                    return Err(self.lang.choose_track().into());
                 }
                 let now = player.position();
                 match k {

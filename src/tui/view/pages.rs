@@ -24,11 +24,11 @@ impl Screen<'_> {
         let width = w - 2 * pad;
         let area = Rect::new(x, y + 2, width, h - y - 5);
         let title = match t.page {
-            Page::Library => "LIBRARY   /   本地音色库",
-            Page::Add => "ADD EFFECT   /   添加模块",
-            Page::Save => "SAVE AS   /   保存预设",
-            Page::Calibrate => "GAIN   /   电平校准",
-            Page::Jam => "PRACTICE   /   练习室",
+            Page::Library => self.lang.library_title(),
+            Page::Add => self.lang.add_title(),
+            Page::Save => self.lang.save_title(),
+            Page::Calibrate => self.lang.gain_title(),
+            Page::Jam => self.lang.jam_title(),
             Page::Board | Page::Chain => return,
         };
         self.text(x, y, width, title, bold(AMBER));
@@ -64,23 +64,14 @@ impl Screen<'_> {
                         &format!("{:02}   {:18}  {meta}", i + 1, kind.name()),
                     );
                 }
-                (
-                    "↑↓ 选择   Enter 添加   Esc 返回",
-                    "新模块将插入当前模块之后",
-                )
+                (self.lang.add_keys(), self.lang.add_detail())
             }
             Page::Library => {
                 self.library(t, s, area);
                 if t.query.is_some() {
-                    (
-                        "↑↓ 选择   Enter 加载   Esc 清除搜索",
-                        "多个关键词用空格分隔",
-                    )
+                    (self.lang.search_keys(), self.lang.search_detail())
                 } else {
-                    (
-                        "←→ 分类   ↑↓ 选择   / 搜索   Enter 加载   Esc 返回",
-                        "V 目标路径   U 刷新   干声录音会送入当前效果链",
-                    )
+                    (self.lang.library_keys(), self.lang.library_detail())
                 }
             }
             Page::Calibrate => {
@@ -102,11 +93,9 @@ impl Screen<'_> {
                         x,
                         area.y + 1,
                         width,
-                        &format!(
-                            "I  输入增益   {:+} → {}",
-                            p.session.board().input_db,
-                            fmt(r.input_db())
-                        ),
+                        &self
+                            .lang
+                            .cal_input(p.session.board().input_db, fmt(r.input_db())),
                         INK,
                     );
                     self.text(
@@ -120,27 +109,23 @@ impl Screen<'_> {
                         x,
                         area.y + 4,
                         width,
-                        &format!(
-                            "G  预设音量   {:+} → {}",
+                        &self.lang.cal_level(
                             p.session.board().level_db,
-                            fmt(r.level_db(p.session.board().level_db))
+                            fmt(r.level_db(p.session.board().level_db)),
                         ),
                         INK,
                     );
                 } else {
-                    self.text(x, area.y + 1, width, "请用平时的力度弹奏 3 秒…", bold(JADE));
+                    self.text(x, area.y + 1, width, self.lang.play_normally(), bold(JADE));
                     self.level(&p.deck.meters[0], x, area.y + 3, width);
                 }
-                (
-                    "I 输入增益   G 预设音量   Esc 取消",
-                    "每次应用一项。输入增益会影响失真量，调整后请重新测量。",
-                )
+                (self.lang.gain_keys(), self.lang.gain_detail())
             }
             Page::Save => {
                 let destination = if t.slot == 0 {
-                    "本地音色库".into()
+                    self.lang.local_library().into()
                 } else {
-                    format!("插件 User {}", t.slot)
+                    self.lang.user_slot(t.slot)
                 };
                 self.text(
                     x,
@@ -168,22 +153,45 @@ impl Screen<'_> {
                     DIM,
                 );
                 (
-                    "Enter 保存   Tab 目标   Delete 清空   Esc 返回",
+                    self.lang.save_keys(),
                     if t.confirm {
-                        "目标已存在，再按 Enter 覆盖"
+                        self.lang.overwrite()
                     } else {
-                        "输入名称，可使用中文、空格、数字、- 或 _"
+                        self.lang.name_hint()
                     },
                 )
             }
             Page::Jam => {
                 self.practice(p, area);
-                (
-                    "K 节拍   H 打拍   T 调音   R 录音   Y 重放干声   L 文件   ↑↓ 选择   ←→ 调节   Esc 返回",
-                    "Enter 播放   [ ] 跳转   A B 区间   O 循环   C 清除",
-                )
+                (self.lang.jam_keys(), self.lang.jam_detail())
             }
             Page::Board | Page::Chain => return,
+        };
+        let fit = |label, short| {
+            if super::width(label) <= width {
+                label
+            } else {
+                short
+            }
+        };
+        let (help, detail) = match t.page {
+            Page::Library if t.query.is_none() => (
+                fit(help, self.lang.library_narrow()),
+                fit(detail, self.lang.library_tip()),
+            ),
+            Page::Save => (
+                fit(help, self.lang.save_narrow()),
+                fit(detail, self.lang.name_narrow()),
+            ),
+            Page::Calibrate => (
+                fit(help, self.lang.gain_narrow()),
+                fit(detail, self.lang.gain_tip()),
+            ),
+            Page::Jam => (
+                fit(help, self.lang.jam_narrow()),
+                fit(detail, self.lang.jam_tip()),
+            ),
+            _ => (help, detail),
         };
         if p.message.is_empty() {
             self.text(
@@ -248,15 +256,18 @@ impl Screen<'_> {
         }
         let destination = match t.asset_target {
             AssetTarget::Auto => LANES[t.lane].to_owned(),
-            AssetTarget::Insert(i) => format!("{}  插入 {:02}", LANES[t.lane], i + 1),
-            AssetTarget::Replace(i) => format!("{}  替换 {:02}", LANES[t.lane], i + 1),
+            AssetTarget::Insert(i) => self.lang.insert_at(LANES[t.lane], i + 1),
+            AssetTarget::Replace(i) => self.lang.replace_at(LANES[t.lane], i + 1),
         };
         if let Some(q) = &t.query {
             self.text(
                 x,
                 y + 1,
                 w,
-                &format!("{destination}  ·  {} 项     / {q}▏", t.catalog.len()),
+                &format!(
+                    "{destination}  ·  {}     / {q}▏",
+                    self.lang.results(t.catalog.len())
+                ),
                 JADE,
             );
         } else {
@@ -265,8 +276,8 @@ impl Screen<'_> {
                 y + 1,
                 w,
                 &format!(
-                    "{destination}  ·  {} 项   {}",
-                    t.catalog.len(),
+                    "{destination}  ·  {}   {}",
+                    self.lang.results(t.catalog.len()),
                     dir.display()
                 ),
                 DIM,
@@ -278,9 +289,9 @@ impl Screen<'_> {
                 y + 3,
                 w,
                 if t.query.is_some() {
-                    "无匹配结果"
+                    self.lang.no_results()
                 } else {
-                    "目录为空，放入文件后按 U 刷新"
+                    self.lang.empty_dir()
                 },
                 INK,
             );
@@ -295,16 +306,16 @@ impl Screen<'_> {
                 Some(&Entry::Factory(index)) => {
                     let name = FACTORY[index];
                     let descriptions = [
-                        "明亮清音",
-                        "经典过载",
-                        "主音 · 双回声",
-                        "宽阔空间",
-                        "2204 · 双延迟 · 音乐厅",
-                        "贝斯 · 并联直通",
-                        "清音合唱",
-                        "重型失真",
-                        "摇音 · 长混响",
-                        "双箱头 · 立体声",
+                        self.lang.clean(),
+                        self.lang.crunch(),
+                        self.lang.lead(),
+                        self.lang.space_preset(),
+                        self.lang.strike(),
+                        self.lang.bass(),
+                        self.lang.glass(),
+                        self.lang.heavy(),
+                        self.lang.swell(),
+                        self.lang.dual(),
                     ];
                     let title = format!(
                         "{}    {:10}   {}",
@@ -334,10 +345,12 @@ impl Screen<'_> {
         };
         let line = if let Some(n) = note {
             format!("{}   {:.1} Hz   {:+.1} cents", n.name(), n.hz, n.cents)
+        } else if t.mix.tuner && player.is_some() {
+            self.lang.tune_note().into()
         } else if t.mix.tuner {
-            "等待单音  ·  请先开启监听".into()
+            self.lang.tuner_stopped().into()
         } else {
-            "T   开启调音器".into()
+            self.lang.tuner_off().into()
         };
         self.text(
             x,
@@ -405,16 +418,16 @@ impl Screen<'_> {
             ),
             bold(BLUE),
         );
-        let caption = t
-            .track
-            .as_ref()
-            .map_or_else(|| "L  选择伴奏或录音".into(), |(path, _)| label(Some(path)));
+        let caption = t.track.as_ref().map_or_else(
+            || self.lang.select_track().into(),
+            |(path, _)| label(Some(path)),
+        );
         self.text(
             x,
             y + h - 1,
             w,
             if t.decoding.is_some() {
-                "正在解码伴奏…"
+                self.lang.decoding()
             } else {
                 &caption
             },
@@ -455,9 +468,9 @@ impl Screen<'_> {
             );
         }
         let hint = if t.audio.is_some() {
-            "Enter  播放 / 暂停     A B  标记区间"
+            self.lang.mark_region()
         } else {
-            "L  载入伴奏     R  录制吉他"
+            self.lang.load_record()
         };
         self.text(x, y + 5, w, hint, INK);
     }
@@ -468,9 +481,9 @@ impl Screen<'_> {
             self.center(
                 area,
                 if t.decoding.is_some() {
-                    "正在解码伴奏…"
+                    self.lang.decoding()
                 } else {
-                    "L  选择伴奏    ·    Y  重放最近的干声"
+                    self.lang.track_hint()
                 },
                 DIM,
             );

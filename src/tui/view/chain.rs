@@ -12,34 +12,50 @@ use rifflumen::{
 };
 
 const ROSE: Color = Color::Rgb(255, 142, 161);
-const BANK: &[(&str, &str, Color, &[Kind])] = &[
+type Group = (
+    &'static str,
+    fn(Language) -> &'static str,
+    Color,
+    &'static [Kind],
+);
+const BANK: &[Group] = &[
     (
         "DYN",
-        "动态",
+        Language::dynamics,
         JADE,
         &[Gate, CustomGate, Compressor, Limiter, Volume],
     ),
     (
         "DRV",
-        "驱动",
+        Language::drives,
         AMBER,
         &[GreenDrive, Overdrive, Distortion, Gain, Pan],
     ),
-    ("AMP", "箱头", AMBER, &[Brit2204, Crunch, Strike, Nam]),
-    ("EQ", "音色", BLUE, &[V30, Ir, Tilt, Eq, Peak]),
+    (
+        "AMP",
+        Language::amps,
+        AMBER,
+        &[Brit2204, Crunch, Strike, Nam],
+    ),
+    ("EQ", Language::tone, BLUE, &[V30, Ir, Tilt, Eq, Peak]),
     (
         "MOD",
-        "调制",
+        Language::modulation,
         LILAC,
         &[MagicWah, Wah, Chorus, Flanger, Phaser],
     ),
     (
         "DLY",
-        "延迟",
+        Language::delays,
         ROSE,
         &[DualDelay, Delay, Tape, Echo, Doubler],
     ),
-    ("FX", "效果", JADE, &[Concert, Reverb, Tremolo, Pitch]),
+    (
+        "FX",
+        Language::effects,
+        JADE,
+        &[Concert, Reverb, Tremolo, Pitch],
+    ),
 ];
 
 fn group(kind: Kind) -> (&'static str, Color) {
@@ -54,6 +70,7 @@ fn name(kind: Kind, w: u16) -> &'static str {
     }
     match kind {
         CustomGate => "C.Gt",
+        MagicWah if w < 5 => "MWah",
         MagicWah => "M.Wah",
         GreenDrive => "808",
         Brit2204 => "2204",
@@ -63,10 +80,11 @@ fn name(kind: Kind, w: u16) -> &'static str {
         Concert => "Hall",
         Gate => "Gate",
         Compressor => "Comp",
-        Limiter => "Limit",
-        Overdrive => "Drive",
+        Limiter => "Lim",
+        Overdrive => "OD",
         Distortion => "Dist",
         Crunch => "Amp",
+        Strike if w < 5 => "800",
         Strike => "UK800",
         Ir => "Cab",
         Eq => "3 EQ",
@@ -75,9 +93,11 @@ fn name(kind: Kind, w: u16) -> &'static str {
         Flanger => "Flng",
         Phaser => "Phas",
         Tremolo => "Trem",
+        Pitch if w < 5 => "PSh",
         Pitch => "Pitch",
         Doubler => "Dblr",
         Echo => "Echo",
+        Delay => "Dly",
         Tape => "Tape",
         _ => kind.name(),
     }
@@ -99,9 +119,9 @@ impl Screen<'_> {
         let preset = p.session.board();
         let t = &mut p.tools;
         let tag = if w >= 70 {
-            "SIGNAL CHAIN   /   效果链"
+            self.lang.chain_title()
         } else {
-            "效果链"
+            self.lang.chain_short()
         };
         self.text(pad, title, w, tag, bold(AMBER));
         let start = pad + width(tag) + 3;
@@ -120,14 +140,14 @@ impl Screen<'_> {
         }
         self.button(
             Rect::new(right - 17, title, 8, 1),
-            "S 保存",
+            self.lang.save_button(),
             TILE,
             JADE,
             's',
         );
         let back = Rect::new(right - 8, title, 8, 1);
         self.paint(back, TILE);
-        self.center(back, "Esc 返回", bold(INK));
+        self.center(back, self.lang.back_button(), bold(INK));
         self.hits.push((back, Hit::Key(KeyCode::Esc)));
 
         let top = title + 1 + u16::from(h >= 21);
@@ -146,15 +166,15 @@ impl Screen<'_> {
         let inspector = Rect::new(pad, graph.bottom(), w, bank_y - graph.bottom());
         self.inspector(preset, t, inspector);
         if groups_y > bank_y {
-            self.text(pad, bank_y, 15, "FX  /  备选阵列", bold(INK));
+            self.text(pad, bank_y, 15, self.lang.bank_title(), bold(INK));
             self.text(
                 pad + 17,
                 bank_y,
                 w - 17,
                 if w > 74 {
-                    "拖到 A、B 或 POST    ·    点击插入选中模块之后"
+                    self.lang.bank_hint()
                 } else {
-                    "拖到上方或点击添加"
+                    self.lang.bank_short()
                 },
                 DIM,
             );
@@ -163,13 +183,9 @@ impl Screen<'_> {
         self.paint(Rect::new(0, footer, self.buf.area.width, h - footer), BAR);
         if let Some(drag) = t.chain.drag.filter(|d| d.moved) {
             let dest = if let Some(slot) = drag.destination() {
-                format!(
-                    "{}   第 {:02} 位   ·   松开放置",
-                    LANES[slot.lane],
-                    slot.index + 1
-                )
+                self.lang.drop_target(LANES[slot.lane], slot.index + 1)
             } else {
-                "拖到 A、B 或 POST".into()
+                self.lang.drag_hint().into()
             };
             self.text(
                 pad,
@@ -179,22 +195,16 @@ impl Screen<'_> {
                 bold(AMBER),
             );
             if h - footer > 1 {
-                self.text(
-                    pad,
-                    footer + 1,
-                    w,
-                    "卡片左半插到前面，右半插到后面    ·    拖到板外或 Esc 取消",
-                    INK,
-                );
+                self.text(pad, footer + 1, w, self.lang.drop_hint(), INK);
             }
         } else {
             if h - footer > 1 {
                 let shortcuts = if w >= 86 {
-                    "V 换路   ↑↓ 选模块   Tab 参数   ←→ 调节   Enter 开关   , . 排序   ⇧V 移到下一路"
+                    self.lang.chain_keys()
                 } else if w >= 63 {
-                    "V 换路  ↑↓ 选择  Tab 参数  ←→ 调节  Enter 开关  , . 排序  ⇧V 跨路"
+                    self.lang.chain_keys_mid()
                 } else {
-                    "V 换路  ↑↓ 选择  Tab 参数  ←→ 调节"
+                    self.lang.chain_keys_short()
                 };
                 self.text(pad, footer, w, shortcuts, INK);
             }
@@ -204,11 +214,11 @@ impl Screen<'_> {
                     h - 1,
                     w,
                     if w >= 71 {
-                        "A 添加   D 移除   I 模型   S 保存   Z / ⇧Z MIDI 学习   U 解绑   Esc 返回"
+                        self.lang.edit_keys()
                     } else if w >= 55 {
-                        "A 添加   D 移除   I 模型   Z / ⇧Z MIDI 学习   Esc 返回"
+                        self.lang.edit_keys_mid()
                     } else {
-                        "A 添加  D 移除  Enter 开关  Esc 返回"
+                        self.lang.edit_keys_short()
                     },
                     DIM,
                 );
@@ -320,11 +330,15 @@ impl Screen<'_> {
                     if rows > 1 {
                         let head = Rect::new(cell.x, y, cell.width, 1);
                         self.paint(head, color);
-                        self.center(head, "+ 插入", bold(BG));
+                        self.center(head, self.lang.insert(), bold(BG));
                     }
                     self.center(cell, name(kind, cell.width), bold(color));
                     if rows == 3 {
-                        self.center(Rect::new(cell.x, y + 2, cell.width, 1), "松开放置", DIM);
+                        self.center(
+                            Rect::new(cell.x, y + 2, cell.width, 1),
+                            self.lang.release(),
+                            DIM,
+                        );
                     }
                 } else {
                     self.paint(cell, BAR);
@@ -408,7 +422,7 @@ impl Screen<'_> {
         );
         if cell.height == 3 {
             let detail = if lifted {
-                "移动中".to_string()
+                self.lang.moving().to_string()
             } else if !fx.enabled {
                 "BYPASS".into()
             } else if let Some(path) = &fx.file {
@@ -444,11 +458,9 @@ impl Screen<'_> {
             let w = area.x + (area.width as u32 * (i as u32 + 1) / n) as u16 - x - 1;
             let head = Rect::new(x, area.y, w, 1);
             self.paint(head, tint(*color));
-            if w >= 11 {
-                self.center(head, &format!("{code}  {group}"), bold(*color));
-            } else {
-                self.center(head, code, bold(*color));
-            }
+            let label = group(self.lang);
+            let heading = if width(label) <= w { label } else { code };
+            self.center(head, heading, bold(*color));
             for (j, kind) in kinds.iter().enumerate() {
                 let y = area.y + 1 + pitch * j as u16;
                 let rect = Rect::new(x, y, w, pitch);
@@ -478,6 +490,18 @@ impl Screen<'_> {
                     self.center(rect, name(*kind, w), fg);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bank_names_fit_four_column_slots_in_compact_view() {
+        for kind in Kind::ALL {
+            assert!(width(name(*kind, 4)) <= 4, "{}", kind.name());
         }
     }
 }

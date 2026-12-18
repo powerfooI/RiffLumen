@@ -1,4 +1,7 @@
+mod i18n;
 mod tui;
+
+use i18n::Language;
 
 use rifflumen::{
     audio,
@@ -9,37 +12,6 @@ use rifflumen::{
     wav, Format, Rack, Result,
 };
 use std::{env, path::PathBuf};
-
-fn print_help() {
-    println!("RiffLumen · 吉他与贝斯综合效果器
-
-  rifflumen [--factory 1..10 | --preset board.json | --nam amp.nam --ir cab.wav]
-  rifflumen --strike [--nam head.nam] [--ir cab.wav]
-  rifflumen --list | --catalog | --midi-list
-  rifflumen --midi 0   （在效果链里按 Z 学习 CC，Shift+Z 学习开关）
-  rifflumen --factory 7 --export-preset glass.json
-  rifflumen --preset board.json --pack MyRig
-  rifflumen --import MyRig [--home 音色库]
-  rifflumen --render INPUT.wav OUTPUT.wav [--preset board.json] [--stereo]
-
-空格监听，1–9 / 0 选音色，F2–F5 选用户槽位，Tab 选旋钮，[ ] 调参数，Enter 开关模块。
-X 效果链，L 音色库，S 保存，J 练习，T 调音，R 录音，? 帮助。
-B 旁通，E 回声，M 静音。↑↓ / ←→ 切换设备，C / P 切换通道，Q 退出。
---strike   A00-1 风格八模块，可用 --nam 替换箱头、--ir 替换箱体
---nam-engine auto|fast|reference   Fast 使用 Fasttanh，默认 Auto
---ir-length full|8192|2048|512     按目标采样率限制 IR 点数，默认完整
---ir-dedup     仅保留 IR 中完全重复的首段
---inspect-ir FILE.wav   检查原始 IR 的重复段
---crunch   经典过载，与文件音色互斥
---echo     开启空间效果
---rate     44100 / 48000 / 96000 Hz，默认 48000，离线输入与 NAM 需匹配，IR 自动转换
---buffer   64 / 128 / 256 / 512 帧，默认 128
---gain     输出增益（整数 dB，-{MASTER_LIMIT_DB} 到 +{MASTER_LIMIT_DB}），监听和离线导出默认均为 0 dB
---pack     将预设和引用的 NAM / IR 保存到新文件夹\n--import   校验并导入打包的音色文件夹\n--home     音色库根目录，也可以设置 RIFFLUMEN_HOME
---track    启动时加载伴奏 WAV / MP3 / FLAC / Ogg / M4A（按空格监听，J 打开练习）
---render   WAV 离线转制，默认干声。32 位浮点，无监听限幅，保留尾音，不覆盖已有文件
---stereo   离线导出双声道，默认混合为单声道");
-}
 
 struct Settings {
     rate: u32,
@@ -70,17 +42,22 @@ impl Settings {
     }
 }
 
-fn choice(kind: Kind, index: usize, raw: &std::ffi::OsStr) -> Result<i16> {
+fn choice(lang: Language, kind: Kind, index: usize, raw: &std::ffi::OsStr) -> Result<i16> {
     let options = kind.choices(index);
     options
         .iter()
         .position(|s| s.eq_ignore_ascii_case(&raw.to_string_lossy()))
         .map(|n| n as i16)
-        .ok_or_else(|| format!("{} 请选择 {}", kind.name(), options.join(" / ")).into())
+        .ok_or_else(|| lang.invalid_choice(kind.name(), options.join(" / ")).into())
 }
 
 fn run() -> Result<()> {
     let mut settings = Settings::default();
+    let mut lang = env::var("RIFFLUMEN_LANG")
+        .ok()
+        .and_then(|tag| Language::parse(&tag).ok())
+        .unwrap_or_default();
+    let mut help = false;
     let (mut nam, mut ir, mut preset, mut export, mut render) = (None, None, None, None, None);
     let (mut pack, mut import) = (None, None);
     let mut selected = None;
@@ -90,13 +67,12 @@ fn run() -> Result<()> {
     while let Some(arg) = args.next() {
         let mut next = || {
             args.next()
-                .ok_or_else(|| format!("{} 需要参数", arg.to_string_lossy()))
+                .ok_or_else(|| lang.missing_arg(arg.to_string_lossy()))
         };
         match arg.to_str() {
-            Some("-h" | "--help") => {
-                print_help();
-                return Ok(());
-            }
+            Some("-h" | "--help") => help = true,
+            Some("--lang") => lang = Language::parse(&next()?.to_string_lossy())?,
+            Some(flag) if flag.starts_with("--lang=") => lang = Language::parse(&flag[7..])?,
             Some("-V" | "--version") => {
                 println!("RiffLumen {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
@@ -130,7 +106,14 @@ fn run() -> Result<()> {
                 }
                 return Ok(());
             }
-            Some("--midi") => settings.midi = Some(next()?.to_string_lossy().parse()?),
+            Some("--midi") => {
+                settings.midi = Some(
+                    next()?
+                        .to_string_lossy()
+                        .parse()
+                        .map_err(|_| lang.midi_port())?,
+                )
+            }
             Some("--list") => {
                 let (inputs, outputs) = audio::devices()?;
                 for (kind, devices) in [("IN", inputs), ("OUT", outputs)] {
@@ -144,10 +127,13 @@ fn run() -> Result<()> {
                 let n = match arg.to_str() {
                     Some("--crunch") => 2,
                     Some("--strike") => 5,
-                    _ => next()?.to_string_lossy().parse::<usize>()?,
+                    _ => next()?
+                        .to_string_lossy()
+                        .parse::<usize>()
+                        .map_err(|_| lang.factory_range())?,
                 };
                 if !(1..=FACTORY.len()).contains(&n) || selected.is_some() {
-                    return Err("请选择一个内置音色 1..10".into());
+                    return Err(lang.factory_range().into());
                 }
                 selected = Some(n - 1);
             }
@@ -156,14 +142,15 @@ fn run() -> Result<()> {
             Some("--inspect-ir") => {
                 let rifflumen::IrInfo { rate, taps, period } =
                     rifflumen::inspect_ir(std::path::Path::new(&next()?))?;
+                let unit = lang.taps();
                 println!(
-                    "{rate} Hz  ·  {taps} taps  ·  {} × {period} taps",
+                    "{rate} Hz  ·  {taps} {unit}  ·  {} × {period} {unit}",
                     taps / period
                 );
                 return Ok(());
             }
-            Some("--nam-engine") => engine = Some(choice(Kind::Nam, 2, &next()?)?),
-            Some("--ir-length") => length = Some(choice(Kind::Ir, 1, &next()?)?),
+            Some("--nam-engine") => engine = Some(choice(lang, Kind::Nam, 2, &next()?)?),
+            Some("--ir-length") => length = Some(choice(lang, Kind::Ir, 1, &next()?)?),
             Some("--ir-dedup") => dedup = Some(1),
             Some("--preset") => preset = Some(PathBuf::from(next()?)),
             Some("--pack") => pack = Some(PathBuf::from(next()?)),
@@ -173,26 +160,43 @@ fn run() -> Result<()> {
             Some("--home") => settings.home = next()?.into(),
             Some("--echo") => echo = true,
             Some("--stereo") => stereo = true,
-            Some("--rate") => settings.rate = next()?.to_string_lossy().parse()?,
-            Some("--buffer") => settings.size = next()?.to_string_lossy().parse()?,
+            Some("--rate") => {
+                settings.rate = next()?
+                    .to_string_lossy()
+                    .parse()
+                    .map_err(|_| lang.rate_range())?
+            }
+            Some("--buffer") => {
+                settings.size = next()?
+                    .to_string_lossy()
+                    .parse()
+                    .map_err(|_| lang.buffer_range())?
+            }
             Some("--gain") => {
-                let db = next()?.to_string_lossy().parse()?;
+                let db = next()?
+                    .to_string_lossy()
+                    .parse()
+                    .map_err(|_| lang.gain_range(MASTER_LIMIT_DB))?;
                 if !(-MASTER_LIMIT_DB..=MASTER_LIMIT_DB).contains(&db) {
-                    return Err(format!(
-                        "--gain 需要 -{MASTER_LIMIT_DB} 到 +{MASTER_LIMIT_DB} 之间的整数"
-                    )
-                    .into());
+                    return Err(lang.gain_range(MASTER_LIMIT_DB).into());
                 }
                 settings.gain_db = db;
             }
             Some("--render") => render = Some((PathBuf::from(next()?), PathBuf::from(next()?))),
-            _ => return Err(format!("未知参数 {}，请查看 --help", arg.to_string_lossy()).into()),
+            _ => return Err(lang.unknown_arg(arg.to_string_lossy()).into()),
         }
     }
-    if !matches!(settings.rate, 44100 | 48000 | 96000) {
-        return Err("请选择 44100 / 48000 / 96000 Hz".into());
+    if help {
+        print!("{}", lang.help());
+        return Ok(());
     }
-    settings.format().validate()?;
+    if !matches!(settings.rate, 44100 | 48000 | 96000) {
+        return Err(lang.rate_range().into());
+    }
+    settings
+        .format()
+        .validate()
+        .map_err(|_| lang.buffer_range())?;
     let external = nam.is_some() || ir.is_some();
     if let Some(dir) = import {
         if external
@@ -206,11 +210,11 @@ fn run() -> Result<()> {
             || render.is_some()
             || settings.track.is_some()
         {
-            return Err("--import 请单独使用，可搭配 --home".into());
+            return Err(lang.import_alone().into());
         }
         println!(
-            "已导入 {}",
-            library::sharing::import(&dir, &settings.home)?.display()
+            "{}",
+            lang.imported(library::sharing::import(&dir, &settings.home)?.display())
         );
         return Ok(());
     }
@@ -221,7 +225,7 @@ fn run() -> Result<()> {
         .count()
         > 1
     {
-        return Err("请选择一种音色来源。仅 STRIKE 可叠加 --nam 或 --ir。".into());
+        return Err(lang.preset_source().into());
     }
     let mut board = if let Some(file) = preset {
         library::load(&file)?
@@ -261,7 +265,7 @@ fn run() -> Result<()> {
                 found = true;
             }
             if !found {
-                return Err(format!("当前音色没有 {} 模块", kind.name()).into());
+                return Err(lang.no_effect(kind.name()).into());
             }
         }
     }
@@ -269,7 +273,10 @@ fn run() -> Result<()> {
         rifflumen::editor::Macro::Space.change(&mut board, None)?;
     }
     if let Some(dir) = pack {
-        println!("已打包 {}", library::sharing::pack(&board, &dir)?.display());
+        println!(
+            "{}",
+            lang.packed(library::sharing::pack(&board, &dir)?.display())
+        );
         if render.is_none() && export.is_none() {
             return Ok(());
         }
@@ -284,17 +291,18 @@ fn run() -> Result<()> {
         let rack = Rack::prepare(&board, settings.format())?;
         let peak = wav::render(rack, &input, &output, db(settings.gain_db as f32), stereo)?;
         println!(
-            "{}  ·  {} Hz  ·  {:.1} dBFS peak",
+            "{}  ·  {} Hz  ·  {:.1} dBFS {}",
             output.display(),
             settings.rate,
-            20. * peak.log10()
+            20. * peak.log10(),
+            lang.peak()
         );
         if peak > 1. {
-            eprintln!("峰值超过 0 dBFS，播放前请降低音量，或用 --gain 降低导出增益。");
+            eprintln!("{}", lang.peak_warning());
         }
         return Ok(());
     }
-    tui::run(settings, board)
+    tui::run(settings, board, lang)
 }
 
 fn main() -> std::process::ExitCode {

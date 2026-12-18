@@ -23,6 +23,12 @@ python3 tools/bundle.py
 - For tone changes, include the sample rate, buffer size, input level, settings and repeatable A/B procedure. For performance changes, compare release builds on the same machine and report per-block timing separately from device latency.
 - For a UI change, try the full and compact layouts, keyboard controls, mouse targeting, muted operation, device removal and recovery from a failed asset load.
 
+## Interface languages
+
+Keep English and Simplified Chinese labels together in [the message catalog](src/i18n/catalog.rs). Use the paired format strings for dynamic text so the compiler checks arguments in both languages. Update [English help](src/i18n/help.en.txt) and [Chinese help](src/i18n/help.zh.txt) together when changing CLI options.
+
+The terminal owns the language choice. Keep translated text out of audio callbacks, preset data and host parameter identifiers. Test both languages at 40 × 13 and at a full terminal size. Check that **F6** and the header button switch languages without interrupting text entry.
+
 ## Reporting a problem
 
 Include the application version, OS and CPU, audio interface, routing, sample rate, buffer size, actions leading to the problem, and any XRUN or clipping indicators. Redact private paths. Provide a short synthetic input or a reproduction recipe whenever possible. Do not commit personal recordings, proprietary captures, API keys or model files without redistribution rights.

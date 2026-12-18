@@ -1,0 +1,43 @@
+RiffLumen · 吉他与贝斯综合效果器
+
+  rifflumen [--lang en|zh] [--factory 1..10 | --preset board.json | --nam amp.nam --ir cab.wav]
+  rifflumen --strike [--nam head.nam] [--ir cab.wav]
+  rifflumen --list | --catalog | --midi-list
+  rifflumen --midi 0   （在效果链里按 Z 学习 CC，Shift+Z 学习开关）
+  rifflumen --factory 7 --export-preset glass.json
+  rifflumen --preset board.json --pack MyRig
+  rifflumen --import MyRig [--home 音色库]
+  rifflumen --render INPUT.wav OUTPUT.wav [--preset board.json] [--stereo]
+
+空格监听，1–9 / 0 选音色，F2–F5 选用户槽位，F6 切换语言，Tab 选旋钮，[ ] 调参数，Enter 开关模块。
+X 效果链，L 音色库，S 保存，J 练习，T 调音，R 录音，? 帮助。
+B 旁通，E 回声，M 静音，G 校准，+/- 总音量。↑↓ / ←→ 切换设备，C / P 切换通道，Q 退出。
+
+--help, -h     查看命令行帮助
+--version, -V  查看版本号
+--list         列出音频设备
+--midi-list    列出 MIDI 输入端口
+--midi PORT    连接 MIDI 输入端口
+--catalog      列出出厂预设、效果器和参数
+--factory N    选择出厂预设 1–10
+--preset FILE  加载 JSON 预设
+--export-preset FILE   导出 JSON 预设，不覆盖已有文件
+--nam FILE     加载 NAM 箱头模型
+--ir FILE      加载 WAV 箱体脉冲响应
+--lang en|zh   界面语言，优先于 RIFFLUMEN_LANG，默认 en（英文）
+--strike   A00-1 风格八模块，可用 --nam 替换箱头、--ir 替换箱体
+--nam-engine auto|fast|reference   Fast 使用 Fasttanh，默认 Auto
+--ir-length full|8192|2048|512     按目标采样率限制 IR 点数，默认完整
+--ir-dedup     仅保留 IR 中完全重复的首段
+--inspect-ir FILE.wav   检查原始 IR 的重复段
+--crunch   经典过载，与文件音色互斥
+--echo     开启空间效果
+--rate     44100 / 48000 / 96000 Hz，默认 48000，离线输入与 NAM 需匹配，IR 自动转换
+--buffer   64 / 128 / 256 / 512 帧，默认 128
+--gain     输出增益（整数 dB，-{limit} 到 +{limit}），监听和离线导出默认均为 0 dB
+--pack     将预设和引用的 NAM / IR 保存到新文件夹
+--import   校验并导入打包的音色文件夹
+--home     音色库根目录，也可以设置 RIFFLUMEN_HOME
+--track    启动时加载伴奏 WAV / MP3 / FLAC / Ogg / M4A（按空格监听，J 打开练习）
+--render   WAV 离线转制，默认干声。32 位浮点，无监听限幅，保留尾音，不覆盖已有文件
+--stereo   离线导出双声道，默认混合为单声道

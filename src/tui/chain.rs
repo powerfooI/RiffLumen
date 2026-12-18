@@ -59,7 +59,7 @@ impl Tools {
 impl Panel {
     pub(super) fn insert_fx(&mut self, at: Slot, kind: Kind, s: &Settings) -> Result<()> {
         if self.session.board().pedals().count() >= MAX_PEDALS {
-            return Err("已达到 32 个效果模块上限".into());
+            return Err(self.lang.pedal_limit().into());
         }
         if kind.needs_file() {
             let t = &mut self.tools;
@@ -179,7 +179,7 @@ impl Panel {
                     }
                     Hit::Pedal(slot) => {
                         self.tools.select(slot.lane, slot.index);
-                        self.message = "点击下方效果器，添加到这条路径的末尾".into();
+                        self.message = self.lang.append_hint().into();
                         return Some(Ok(()));
                     }
                     Hit::Edge(lane, first) => {
