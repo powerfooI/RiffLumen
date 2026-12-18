@@ -1,6 +1,7 @@
 mod audition;
 mod chain;
 mod pages;
+mod scenes;
 use super::{dial, is_stomp, Hit, KeyCode, Language, Meter, Page, Panel, Settings, FACTORY};
 use ratatui_core::{
     buffer::Buffer,
@@ -176,6 +177,16 @@ impl Screen<'_> {
             self.paint(slot, KEY);
             self.center(slot, &tag, bold(JADE));
             self.hits.push((slot, Hit::Key(KeyCode::F(8))));
+            next += 10;
+        }
+        if matches!(p.tools.page, Page::Board | Page::Scenes) && next + 10 <= tail {
+            let board = p.session.board();
+            let active = (0..3).find(|&i| board.scene_matches(i));
+            let title = active.map_or_else(
+                || self.lang.scenes_button().to_string(),
+                |i| format!("V   S{}", i + 1),
+            );
+            self.button(Rect::new(next, y, 10, 1), &title, KEY, LILAC, 'v');
         }
         if rec || p.session.muted || p.session.bypass {
             let text = if rec && p.session.muted && w >= 90 {
@@ -845,6 +856,7 @@ impl Screen<'_> {
             ("J / T / R", self.lang.help_practice()),
             ("Tab / [ ]", self.lang.help_knobs()),
             ("A / N / H", self.lang.help_compare()),
+            ("V / F10–12", self.lang.scene_help()),
             ("Ctrl+Z / Y", self.lang.help_history()),
             ("Enter", self.lang.help_toggle()),
             ("B / E / M", self.lang.help_states()),
@@ -854,10 +866,10 @@ impl Screen<'_> {
             ("G / F / Q", self.lang.help_tools()),
             ("? / Esc", self.lang.help_back()),
         ];
-        let start = y + 1 + h.saturating_sub(15) / 2;
+        let start = y + 1 + h.saturating_sub(16) / 2;
         for (i, (key, desc)) in rows
             .iter()
-            .filter(|(key, _)| h >= 15 || !matches!(*key, "Enter" | "? / Esc"))
+            .filter(|(key, _)| h >= 16 || !matches!(*key, "Enter" | "? / Esc" | "Tab / [ ]"))
             .enumerate()
         {
             self.text(x + 2, start + i as u16, 12, key, bold(AMBER));

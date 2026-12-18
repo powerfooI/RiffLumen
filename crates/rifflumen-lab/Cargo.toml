@@ -1,0 +1,18 @@
+[package]
+name = "rifflumen-lab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Offline tone comparison and repeatable DSP benchmarks"
+
+[dependencies]
+rifflumen = { path = "../..", default-features = false }
+hound = "3.5"
+rustfft = "6.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

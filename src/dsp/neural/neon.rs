@@ -124,16 +124,23 @@ fn multiply<const I: usize, const O: usize, const T: usize>(
     x: &[Row<I>; T],
 ) {
     for (g, group) in m.iter().enumerate() {
-        for t in 0..T {
-            let src = x[t][g];
-            for h in 0..O {
-                let mut v = out[t][h];
-                v = vfmaq_laneq_f32::<0>(v, group[0][h], src);
-                v = vfmaq_laneq_f32::<1>(v, group[1][h], src);
-                v = vfmaq_laneq_f32::<2>(v, group[2][h], src);
-                out[t][h] = vfmaq_laneq_f32::<3>(v, group[3][h], src);
-            }
+        // Update the entire tile with one input lane before moving to
+        // the next. This reuses the weights and keeps independent FMAs
+        // in flight without reordering any individual dot product.
+        macro_rules! lane {
+            ($j:literal) => {
+                for t in 0..T {
+                    let src = x[t][g];
+                    for h in 0..O {
+                        out[t][h] = vfmaq_laneq_f32::<$j>(out[t][h], group[$j][h], src);
+                    }
+                }
+            };
         }
+        lane!(0);
+        lane!(1);
+        lane!(2);
+        lane!(3);
     }
 }
 
@@ -141,28 +148,41 @@ fn multiply<const I: usize, const O: usize, const T: usize>(
 struct History<const G: usize> {
     rows: Vec<Row<G>>,
     past: usize,
+    base: usize,
     resting: Row<G>,
 }
 
 impl<const G: usize> History<G> {
     fn new(past: usize) -> Self {
         let zero = [splat(0.); G];
+        // Slide over the history in place. Bound extra storage even for
+        // large dilations, and compact only when a full tile no longer fits.
         Self {
-            rows: vec![zero; past + BLOCK],
+            rows: vec![zero; past + BLOCK + past.min(4 * BLOCK)],
+            base: 0,
             past,
             resting: zero,
         }
     }
-    fn push(&mut self, data: &[Row<G>]) {
-        self.rows[self.past..self.past + data.len()].copy_from_slice(data);
+    fn current(&mut self, len: usize) -> &mut [Row<G>] {
+        let i = self.base + self.past;
+        &mut self.rows[i..i + len]
+    }
+    fn window(&self) -> &[Row<G>] {
+        &self.rows[self.base..]
     }
     fn advance(&mut self, n: usize) {
-        self.rows.copy_within(n..n + self.past, 0);
+        self.base += n;
+        if self.base + self.past + BLOCK > self.rows.len() {
+            self.rows.copy_within(self.base..self.base + self.past, 0);
+            self.base = 0;
+        }
     }
     fn settle(&mut self) {
-        self.resting = self.rows[0];
+        self.resting = self.rows[self.base];
     }
     fn reset(&mut self) {
+        self.base = 0;
         self.rows[..self.past].fill(self.resting);
     }
 }
@@ -203,30 +223,41 @@ impl<const G: usize> Layer<G> {
         n: usize,
         residual: bool,
     ) {
-        self.history.push(x);
-        for pos in (0..x.len()).step_by(T) {
+        let activation = self.activation;
+        // Separate convolution, activation and projection so their
+        // constants and accumulators do not compete for NEON registers.
+        // The destination doubles as scratch for the first two passes.
+        let src = self.history.window();
+        let cur = &src[self.history.past..];
+        for (i, x) in x.as_chunks_mut::<T>().0.iter_mut().enumerate() {
+            let pos = i * T;
             let mut z = [self.bias; T];
             for (k, m) in self.taps.iter().enumerate() {
                 let offset = pos + k * self.dilation;
-                let src = self.history.rows[offset..].first_chunk::<T>().unwrap();
-                multiply(&mut z, m, src);
+                let tile = src[offset..].first_chunk::<T>().unwrap();
+                multiply(&mut z, m, tile);
             }
-
-            // Fuse the condition, activation and head sum into this tile.
-            // Only the residual and the accumulated head leave the layer.
-            for (t, row) in z.iter_mut().enumerate() {
-                for (g, v) in row.iter_mut().enumerate() {
-                    let c = vmulq_n_f32(self.condition[g], input[pos + t]);
-                    *v = self.activation.apply(vaddq_f32(*v, c));
-                    head[pos + t][g] = vaddq_f32(head[pos + t][g], *v);
-                }
+            *x = z;
+        }
+        for ((row, h), &s) in x.iter_mut().zip(head).zip(input) {
+            for (g, v) in row.iter_mut().enumerate() {
+                let c = vmulq_n_f32(self.condition[g], s);
+                *v = activation.apply(vaddq_f32(*v, c));
+                h[g] = vaddq_f32(h[g], *v);
             }
-            if residual {
+        }
+        if residual {
+            for (x, prev) in x
+                .as_chunks_mut::<T>()
+                .0
+                .iter_mut()
+                .zip(cur.as_chunks::<T>().0)
+            {
                 let mut skip = [self.shift; T];
-                multiply(&mut skip, &self.project, &z);
+                multiply(&mut skip, &self.project, x);
                 for t in 0..T {
                     for g in 0..G {
-                        x[pos + t][g] = vaddq_f32(x[pos + t][g], skip[t][g]);
+                        x[t][g] = vaddq_f32(prev[t][g], skip[t][g]);
                     }
                 }
             }
@@ -283,26 +314,34 @@ impl<const G: usize> Stack<G> {
             x,
         })
     }
+    fn current(&mut self, len: usize) -> &mut [Row<G>] {
+        self.layers[0].history.current(len)
+    }
     #[target_feature(enable = "neon")]
     fn start(&mut self, input: &[f32], weights: &Row<G>) {
         self.head[..input.len()].fill([splat(0.); G]);
-        for (row, &s) in self.x.iter_mut().zip(input) {
+        for (row, &s) in self.current(input.len()).iter_mut().zip(input) {
             *row = weights.map(|v| vmulq_n_f32(v, s));
         }
     }
     #[target_feature(enable = "neon")]
     fn run<const T: usize>(&mut self, input: &[f32], n: usize, last: bool) {
-        let end = self.layers.len() - 1;
         let len = input.len();
-        for (i, l) in self.layers.iter_mut().enumerate() {
-            l.run::<T>(
-                &mut self.x[..len],
+        // Write each residual directly into the following layer's input
+        // window. The current layer reads only its own immutable window.
+        let mut layers = self.layers.iter_mut();
+        let mut layer = layers.next().unwrap();
+        for next in layers {
+            layer.run::<T>(
+                next.history.current(len),
                 &mut self.head[..len],
                 input,
                 n,
-                !last || i != end,
+                true,
             );
+            layer = next;
         }
+        layer.run::<T>(&mut self.x[..len], &mut self.head[..len], input, n, !last);
     }
 }
 
@@ -336,7 +375,7 @@ impl Wide {
                 &self.head,
                 self.stack.head[pos..].first_chunk().unwrap(),
             );
-            next.x[pos..pos + 8].copy_from_slice(&x);
+            next.current(input.len())[pos..pos + 8].copy_from_slice(&x);
             next.head[pos..pos + 8].copy_from_slice(&head);
         }
     }
@@ -462,13 +501,16 @@ impl Network {
                 Input::Wide(w) => w.run(input, n, &mut self.stack),
             }
             self.stack.run::<8>(input, n, true);
-            self.history.push(&self.stack.head[..len]);
+            self.history
+                .current(len)
+                .copy_from_slice(&self.stack.head[..len]);
+            let window = self.history.window();
             // Reduce to mono in batches of four times. Transpose the final
             // rows so all eight channels accumulate in the original order.
             for pos in (0..len).step_by(4) {
                 let mut sum = splat(self.bias);
                 for (k, weights) in self.head.iter().enumerate() {
-                    let rows = &self.history.rows[pos + k..pos + k + 4];
+                    let rows = &window[pos + k..pos + k + 4];
                     for (g, &w) in weights.iter().enumerate() {
                         let a = vzip1q_f32(rows[0][g], rows[2][g]);
                         let b = vzip1q_f32(rows[1][g], rows[3][g]);

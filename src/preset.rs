@@ -4,6 +4,9 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod scenes;
+pub use scenes::{PedalScene, Scene, SCENES};
+
 pub const MAX_PEDALS: usize = 32;
 pub const MAX_PARAMS: usize = 9;
 pub const LANES: [&str; 3] = ["A", "B", "POST"];
@@ -120,6 +123,18 @@ catalog! {
 }
 
 impl Kind {
+    pub(crate) fn has_trail(self) -> bool {
+        matches!(
+            self,
+            Self::Echo
+                | Self::Delay
+                | Self::Tape
+                | Self::DualDelay
+                | Self::StereoDelay
+                | Self::Reverb
+                | Self::Concert
+        )
+    }
     /// Discrete settings which require preparing a new processor off the audio thread.
     pub fn choices(self, param: usize) -> &'static [&'static str] {
         match (self, param) {
@@ -168,6 +183,8 @@ impl Kind {
 #[serde(deny_unknown_fields)]
 pub struct Pedal {
     pub kind: Kind,
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub scenes: [Option<PedalScene>; SCENES],
     pub enabled: bool,
     /// Existing v1 pedals keep their three entries, including padding.
     pub values: Vec<i16>,
@@ -178,8 +195,11 @@ pub struct Pedal {
     pub midi: [Option<u8>; 4],
     #[serde(default, skip_serializing_if = "unassigned")]
     pub extra_midi: [Option<u8>; MAX_PARAMS - 3],
+    /// Optional heel and toe values in the parameter's native units.
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub expression: [Option<[i16; 2]>; MAX_PARAMS],
 }
-fn unassigned<const N: usize>(v: &[Option<u8>; N]) -> bool {
+fn unassigned<T, const N: usize>(v: &[Option<T>; N]) -> bool {
     v.iter().all(Option::is_none)
 }
 impl Pedal {
@@ -190,11 +210,13 @@ impl Pedal {
         }
         Self {
             kind,
+            scenes: Default::default(),
             enabled: true,
             values,
             file: None,
             midi: [None; 4],
             extra_midi: [None; MAX_PARAMS - 3],
+            expression: [None; MAX_PARAMS],
         }
     }
     pub fn asset(kind: Kind, path: PathBuf) -> Self {
@@ -234,6 +256,10 @@ impl Pedal {
 #[serde(deny_unknown_fields)]
 pub struct Preset {
     pub version: u8,
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub scenes: [Option<Scene>; SCENES],
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub scene_cc: [Option<u8>; SCENES],
     pub name: String,
     pub input_db: i16,
     pub level_db: i16,
@@ -247,6 +273,8 @@ impl Preset {
     pub fn empty(name: &str) -> Self {
         Self {
             version: 1,
+            scene_cc: [None; SCENES],
+            scenes: Default::default(),
             name: name.to_owned(),
             input_db: 0,
             level_db: 0,
@@ -276,6 +304,7 @@ impl Preset {
         if self.pedals().count() > MAX_PEDALS {
             return Err(format!("Maximum {MAX_PEDALS} pedals").into());
         }
+        self.validate_scenes()?;
         for pedal in self.pedals() {
             let count = pedal.kind.parameters().len();
             if count > MAX_PARAMS || pedal.values.len() != count.max(3) {
@@ -289,6 +318,19 @@ impl Preset {
                 .any(|&cc| cc >= 120)
             {
                 return Err("MIDI CC must be 0–119".into());
+            }
+            for (i, range) in pedal.expression.iter().enumerate() {
+                if let Some(ends) = range {
+                    if pedal.cc(i).is_none()
+                        || !pedal
+                            .kind
+                            .parameters()
+                            .get(i)
+                            .is_some_and(|p| ends.iter().all(|x| (p.min..=p.max).contains(x)))
+                    {
+                        return Err("Invalid expression range".into());
+                    }
+                }
             }
             if pedal.kind.needs_file() != pedal.file.is_some()
                 || pedal

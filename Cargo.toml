@@ -39,7 +39,7 @@ rustfft = "6.4"
 unicode-width = { version = "0.2.3", optional = true }
 
 [workspace]
-members = ["plugin", "crates/rifflumen-ampero"]
+members = ["plugin", "crates/rifflumen-ampero", "crates/rifflumen-lab"]
 default-members = ["."]
 resolver = "2"
 

@@ -3,15 +3,15 @@
 use super::{Frame, Kind};
 use std::f32::consts::TAU;
 
-struct Line {
-    data: Vec<Frame>,
+struct Line<const C: usize = 2> {
+    data: Vec<[f32; C]>,
     cursor: usize,
     filled: usize,
 }
-impl Line {
+impl<const C: usize> Line<C> {
     fn new(max: usize) -> Self {
         Self {
-            data: vec![[0.; 2]; max + 2],
+            data: vec![[0.; C]; max + 2],
             cursor: 0,
             filled: 0,
         }
@@ -24,19 +24,30 @@ impl Line {
             self.cursor + self.data.len() - age
         }
     }
-    fn at(&self, age: usize) -> Frame {
+    fn at(&self, age: usize) -> [f32; C] {
         if age > self.filled {
-            [0.; 2]
+            [0.; C]
         } else {
             self.data[self.index(age)]
         }
     }
     fn sample(&self, ch: usize, delay: f32) -> f32 {
         let age = delay as usize;
-        let a = self.at(age)[ch];
-        a + (delay - age as f32) * (self.at(age + 1)[ch] - a)
+        if age > self.filled {
+            return 0.;
+        }
+        let index = self.index(age);
+        let a = self.data[index][ch];
+        let b = if age == self.filled {
+            0.
+        } else if index == 0 {
+            self.data[self.data.len() - 1][ch]
+        } else {
+            self.data[index - 1][ch]
+        };
+        a + (delay - age as f32) * (b - a)
     }
-    fn push(&mut self, x: Frame) {
+    fn push(&mut self, x: [f32; C]) {
         self.filled = (self.filled + 1).min(self.data.len());
         self.data[self.cursor] = x;
         self.cursor += 1;
@@ -326,7 +337,7 @@ impl Dual {
 // The pre-delay is separate so it does not change the reverberation time.
 pub(super) struct Hall {
     pre: Line,
-    lines: [Line; 8],
+    lines: [Line<1>; 8],
     lengths: [f32; 8],
     low: [f32; 8],
     high: [f32; 8],
@@ -373,6 +384,7 @@ impl Hall {
         let high = 1. - (-TAU * 3800. / rate).exp();
         let mix = p[2] * 0.01;
         let modulation = p[5] * 0.000005 * rate;
+        let increments: [f32; 8] = std::array::from_fn(|j| (0.31 + j as f32 * 0.047) / rate);
         let n = data.len() as f32;
         for (i, x) in data.iter_mut().enumerate() {
             let mut early = [0.; 2];
@@ -393,7 +405,7 @@ impl Hall {
             self.pre.push(*x);
             let mut taps = [0.; 8];
             for (j, v) in taps.iter_mut().enumerate() {
-                self.phase[j] += (0.31 + j as f32 * 0.047) / rate;
+                self.phase[j] += increments[j];
                 self.phase[j] -= self.phase[j].floor();
                 let age = self.lengths[j] + modulation * (self.phase[j] * 4. - 2.).abs();
                 let z = self.lines[j].sample(0, age);
@@ -405,17 +417,21 @@ impl Hall {
             for (j, &v) in taps.iter().enumerate() {
                 wet[j % 2] += if j & 2 == 0 { 0.36 * v } else { -0.36 * v };
             }
-            for stride in [1, 2, 4] {
-                for group in taps.chunks_exact_mut(stride * 2) {
-                    let (left, right) = group.split_at_mut(stride);
+            // Fixed-size Hadamard stages preserve the addition order.
+            fn butterfly<const N: usize>(taps: &mut [f32; 8]) {
+                for group in taps.as_chunks_mut::<N>().0 {
+                    let (left, right) = group.split_at_mut(N / 2);
                     for (a, b) in left.iter_mut().zip(right) {
                         (*a, *b) = (*a + *b, *a - *b);
                     }
                 }
             }
+            butterfly::<2>(&mut taps);
+            butterfly::<4>(&mut taps);
+            butterfly::<8>(&mut taps);
             for (j, line) in self.lines.iter_mut().enumerate() {
                 let input = early[j % 2] * if j < 4 { 0.43 } else { -0.43 };
-                line.push([input + taps[j] * feedback[j] * 0.353_553_38, 0.]);
+                line.push([input + taps[j] * feedback[j] * 0.353_553_38]);
             }
             x[0] += mix * wet[0];
             x[1] += mix * wet[1];
@@ -550,6 +566,30 @@ impl Voices {
             for ch in 0..2 {
                 x[ch] += p[6] * 0.01 * (wet[ch] - x[ch]);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Line;
+
+    #[test]
+    fn fractional_delay_matches_adjacent_reads_across_wrap_and_reset() {
+        let mut line = Line::<2>::new(7);
+        for _ in 0..2 {
+            for i in 0..23 {
+                for age in 1..=7 {
+                    for ch in 0..2 {
+                        let a = line.at(age)[ch];
+                        let b = line.at(age + 1)[ch];
+                        let actual = line.sample(ch, age as f32 + 0.25);
+                        assert_eq!(actual, a + 0.25 * (b - a));
+                    }
+                }
+                line.push([0.1 * i as f32, -0.17 * i as f32]);
+            }
+            line.filled = 0;
         }
     }
 }

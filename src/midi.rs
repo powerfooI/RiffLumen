@@ -63,6 +63,25 @@ impl Input {
     }
 }
 
+/// Scene switches are momentary. Only a low-to-high crossing fires a recall.
+#[derive(Default)]
+pub struct Footswitches(u128);
+impl Footswitches {
+    pub fn press(&mut self, number: u8, value: u8) -> bool {
+        if number >= 120 {
+            return false;
+        }
+        let bit = 1u128 << number;
+        let down = self.0 & bit != 0;
+        if value >= 64 {
+            self.0 |= bit;
+        } else {
+            self.0 &= !bit;
+        }
+        !down && value >= 64
+    }
+}
+
 /// The fourth slot maps bypass (0–63 off, 64–127 on). Multiple pedals can
 /// deliberately share one controller. Bindings move with their pedal.
 pub fn control(board: &mut Preset, number: u8, value: u8) -> bool {
@@ -70,8 +89,11 @@ pub fn control(board: &mut Preset, number: u8, value: u8) -> bool {
     for fx in board.lanes.iter_mut().flatten() {
         for (i, p) in fx.kind.parameters().iter().enumerate() {
             if fx.cc(i) == Some(number) {
-                let range = i32::from(p.max - p.min);
-                let v = p.min + ((range * i32::from(value.min(127)) + 63) / 127) as i16;
+                let [heel, toe] = fx.expression[i].unwrap_or([p.min, p.max]);
+                // Interpolate in native units. Endpoints can run in either direction.
+                let span = i32::from(toe) - i32::from(heel);
+                let delta = (span.abs() * i32::from(value.min(127)) + 63) / 127;
+                let v = (i32::from(heel) + span.signum() * delta) as i16;
                 changed |= v != fx.values[i];
                 fx.set(i, v);
             }

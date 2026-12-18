@@ -107,7 +107,9 @@ mod tests {
         let mut count = 1;
         let mut add = |input: usize, c: usize, output: usize, head: usize, bias: bool| {
             let k = 3;
-            let dilations = [1, 4, 37];
+            // Include a delay longer than the sliding window's spare
+            // space. The mixed block sizes must compact it mid-stream.
+            let dilations = [1, 4, 37, 311];
             layers.push(json!({
                 "input_size":input, "condition_size":1, "channels":c, "bottleneck":c,
                 "kernel_size":k, "dilations":dilations, "activation":activation, "gated":false,
@@ -175,7 +177,7 @@ mod tests {
                 let mut reference = Model::from_nam(&file).unwrap();
                 let mut fused = neon::Network::prepare(&file, reference.prewarm_samples()).unwrap();
                 for _ in 0..2 {
-                    for n in [1, 7, 8, 13, 64, 127, 128, 129, 256, 512, 31] {
+                    for n in [1, 7, 8, 13, 64, 127, 128, 129, 256, 512, 31, 65, 511] {
                         let mut samples: Vec<_> = (0..n).map(|i| (0.13 * i as f32).cos()).collect();
                         let mut expected = samples.clone();
                         reference.process_buffer(&mut expected);

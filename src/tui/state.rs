@@ -85,6 +85,8 @@ struct State {
     saved: Option<Preset>,
     shelf: Shelf,
     matching: bool,
+    #[serde(default)]
+    trails_off: bool,
     compact: bool,
 }
 
@@ -121,6 +123,7 @@ impl Panel {
                 .transpose()?,
             shelf: self.tools.shelf.clone(),
             matching: self.tools.compare.enabled,
+            trails_off: !ses.trails,
             compact: self.deck.compact,
         };
         state
@@ -162,6 +165,7 @@ impl Panel {
         }
         self.deck.compact = state.compact;
         self.tools.compare.enabled = state.matching;
+        self.session.trails = !state.trails_off;
         state.shelf.files(|p| s.home.join(p));
         self.tools.shelf = state.shelf;
         let ses = &mut self.session;

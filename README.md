@@ -8,6 +8,7 @@
   <a href="#quick-start">Quick&nbsp;start</a> ·
   <a href="docs/manual.md">Manual</a> ·
   <a href="docs/ampero.md">Ampero</a> ·
+  <a href="docs/lab.md">Lab</a> ·
   <a href="docs/plugins.md">Plug-ins</a>
 </p>
 
@@ -85,12 +86,14 @@ RiffLumen records a mono dry track and a stereo effects track together. Replay t
 | --- | --- |
 | Play | **1–9** and **0** recall factory presets. **F2–F5** recall user slots. **M** mutes the monitor. **G** starts calibration. |
 | Compare | **A** pins the current rig and selects a copy. Load another preset, then press **Tab** on the comparison page or **F7** while playing. **N** toggles [monitor loudness matching](docs/manual.md#comparing-two-tones). |
+| Scenes | **V** opens [Scenes](docs/manual.md#scenes). **D** creates Clean, Rhythm and Lead from a board with empty slots. **F10–F12** recall them. **P** on this page toggles trails. |
 | Performance | **H** on the board or **F9** shows DSP time, queue usage, XRUN and input/output peaks. |
 | Edit | **Ctrl+Z** undoes edits and **Ctrl+Y** redoes them. Press **X**. Drag effects from the bank or move cards between A, B and POST. Select a parameter with **Tab** and adjust with the arrow keys or mouse wheel. |
 | Browse and save | Press **L** for the local library and **/** to search. Use `*` to star a preset and **F** to cycle All, Favorites and Recent. Press **S** to save and **Tab** to target a plug-in slot. |
 | Practice | **T** opens the tuner. In **J**, adjust speed and pitch, press **K** for the metronome, **H** to tap the tempo and **A** and **B** to mark a loop. |
 | Record | **R** records mono dry and stereo wet WAVs together. Backing tracks, clicks and monitor gain stay out of the recording. |
-| MIDI | List inputs with `--midi-list` and connect with `--midi 0`. Select an effect in **X** and press **Z** to learn a parameter CC or **Shift+Z** to learn a switch. |
+| Analyze | [RiffLumen Lab](docs/lab.md) aligns WAVs, generates loudness-matched A/B previews and benchmarks a bank against a saved audio baseline. |
+| MIDI | List inputs with `--midi-list` and connect with `--midi 0`. Select an effect in **X** and press **Z** to learn a parameter CC or **Shift+Z** to learn a switch. [Map a footswitch or expression pedal](docs/manual.md#scene-footswitches) with **Z** on the scene or chain page. |
 
 ## Command line
 

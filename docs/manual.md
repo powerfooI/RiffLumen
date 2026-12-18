@@ -76,6 +76,18 @@ If only one preset sounds quiet, calibrate that preset individually.
 
 The meter estimates integrated loudness using the same two-second synthetic pluck for both sides. Loading a dry take substitutes up to its first six seconds at the original speed and pitch. Analysis runs in the background and keeps the previous trim until the new result is ready. An estimate can differ from your own playing. Matching changes only the monitored instrument, after the recording tap and before the backing, click, MASTER and limiter. Bypass suspends it. Preset files, calibration, recordings and offline renders keep their original levels.
 
+## Scenes
+
+Press **V** on the board. Each preset can hold three snapshots named Clean, Rhythm and Lead. **D** creates a starting trio only if all slots are empty. Rhythm copies the current settings. Clean reduces input by 9 dB and bypasses drives, delay and reverb. Lead adds 3 dB of input and enables the time effects already in the chain. Check levels before playing. You can store any settings in any of the three slots.
+
+- Choose a slot with the arrows. **W** writes the current settings to it and **Delete** clears it. Click a stored card or use **1–3** on this page to recall it. **F10–F12** also work from the board, chain or practice page. On macOS you may need the Fn key.
+- Press **V** or **Esc** to edit the current board. To update a scene, return with **V**, select the destination with the arrows and press **W**. Recalling a scene discards unstored changes to those controls. **Ctrl+Z** undoes a recall, store or clear. Press **S** to save the whole preset.
+- Scenes store input trim, output level, parallel blend, effect switches and all parameter values. Routing, files and MIDI assignments are shared. Settings follow moved pedals. A newly inserted pedal keeps its current settings until you store it in that scene. MASTER, mute, bypass and transport remain unchanged.
+
+## Delay and reverb trails
+
+Press **P** on the Scenes page to toggle trails for the standalone session. Full preset recalls and scene changes that replace active time effects let the outgoing delay and reverb ring for up to eight seconds. The old chain stops receiving your playing over one block. A further recall fades the oldest tail so only one previous rig stays active. Active A/B pairs keep isolated crossfades for comparison. Bypass, mute, MASTER and peak protection still apply to the mix. An overlapping tail is part of the wet recording. The plug-ins and offline renderer keep their original behavior.
+
 ## Performance
 
 Press **H** on the board or **F9** to see the latest DSP block time, maximum since monitoring started, percentage of the block budget, output queue occupancy in frames, XRUN and peak meters. The queue is sampled after writing. The budget is block size divided by sample rate. DSP time covers the live effects processor including crossfades. It excludes device latency, playback, capture and output mixing. Dashes indicate unavailable measurements.
@@ -188,6 +200,16 @@ cargo run --release -- --midi 0
 ```
 
 MIDI starts disconnected. After you select an input port, RiffLumen accepts Program Change and CC 0–119 on all channels. Using the raw MIDI numbers, PC 0–9 recall factory presets and 10–13 recall shared user slots. From 14 onward, program numbers select files in `presets` sorted by path. Fixed slots work best for live use. Switches turn off at values 0–63 and on at 64–127. Press **S** to save bindings.
+
+### Scene footswitches
+
+On the **V** page select a stored scene with the arrows. Press **Z** and step on a momentary footswitch. To set the number without a connected pedal, press **[** or **]**. The first assignment starts at CC 80, 81 or 82 for the corresponding scene and skips occupied numbers. **U** removes the assignment. A press triggers once at 64 or above. Send a value below 64 to rearm it. A scene CC is reserved for that slot. Rewriting the slot retains the binding and clearing the scene removes it.
+
+### Expression and grouped controls
+
+In **X**, select a pedal and parameter. Press **Z** and move the expression pedal. By default CC 0–127 spans the full parameter range. Adjust the knob to the desired heel value and press **Y**. Adjust it to the toe value and press **Shift+Y**. The endpoints can appear in either order. Use **U** to clear all bindings and ranges on the selected pedal.
+
+Repeat the learn step on more parameters or use **Shift+Z** for an effect switch, moving the same physical controller each time. For example, let CC 11 increase a drive setting while reducing output level and enabling a delay in the upper half of the sweep. Scene recalls restore stored knob values. Later CC events take control again. Save the preset with **S**. Presets containing scenes or expression ranges require a reader that supports those optional fields.
 
 ## Offline rendering
 

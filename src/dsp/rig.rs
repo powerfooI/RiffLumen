@@ -1,6 +1,6 @@
 //! Independent models for the serial A00-1 front end. Knob positions follow
 //! the factory patch. The tapers and transfer functions are our own.
-use super::{db, Frame};
+use super::{db, DrivePair, Frame};
 use crate::{crunch::Biquad, strike::Peak};
 use std::f32::consts::TAU;
 
@@ -43,16 +43,17 @@ impl Gate {
 }
 
 const OS: usize = 4;
+#[derive(Clone)]
 struct Clip {
     prev: f32,
     high: Low,
     tone: Low,
     aa: Biquad,
 }
-pub(super) struct Green([Clip; 2]);
+pub(super) struct Green(DrivePair<Clip>);
 impl Green {
     pub fn new(rate: u32) -> Self {
-        Self(std::array::from_fn(|_| Clip {
+        Self(DrivePair::new(Clip {
             prev: 0.,
             high: Low::default(),
             tone: Low::default(),
@@ -67,19 +68,17 @@ impl Green {
         let tone = pole(fs, 1100. * 3.5_f32.powf(p[1] * 0.01));
         let gain = 4.6 + 42. * (p[0] * 0.01).powi(2);
         let level = 0.009 * p[2];
-        for x in block {
-            for (v, c) in x.iter_mut().zip(&mut self.0) {
-                let step = (*v - c.prev) / OS as f32;
-                let mut y = 0.;
-                for i in 1..=OS {
-                    let s = c.prev + step * i as f32;
-                    let clipped = 0.23 * (c.high.high(s, high) * gain / 0.23).tanh();
-                    y = c.aa.tick(c.tone.tick(s + clipped, tone));
-                }
-                c.prev = *v;
-                *v = y * level;
+        self.0.process(block, |c, v| {
+            let step = (v - c.prev) / OS as f32;
+            let mut y = 0.;
+            for i in 1..=OS {
+                let s = c.prev + step * i as f32;
+                let clipped = 0.23 * (c.high.high(s, high) * gain / 0.23).tanh();
+                y = c.aa.tick(c.tone.tick(s + clipped, tone));
             }
-        }
+            c.prev = v;
+            y * level
+        });
     }
 }
 

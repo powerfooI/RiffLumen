@@ -188,6 +188,7 @@ struct Stage {
     overlap: Vec<C>,
     ready: Vec<C>,
     phase: usize,
+    pending: bool,
 }
 
 impl Stage {
@@ -226,12 +227,14 @@ impl Stage {
             overlap: vec![C::ZERO; block],
             ready: vec![C::ZERO; block],
             phase: 0,
+            pending: false,
         }
     }
 
     fn reset(&mut self) {
         self.phase = 0;
         self.filled = 0;
+        self.pending = false;
         self.cursor = 0;
         self.overlap.fill(C::ZERO);
         self.ready.fill(C::ZERO);
@@ -254,9 +257,17 @@ impl Stage {
         }
         self.history[self.cursor][self.phase..next].copy_from_slice(input);
 
-        // These partitions only depend on *previous* spectra. Spread them
-        // across callbacks instead of doing all the work on the FFT boundary.
-        for j in self.phase * self.filled / len..next * self.filled / len {
+        // Prior spectra can be accumulated before the forward FFT.
+        // Leave the first and last callbacks free for the two transforms
+        // when there are enough intermediate callbacks to carry the work.
+        let margin = if len >= 8 * input.len() {
+            input.len()
+        } else {
+            0
+        };
+        let span = len - 2 * margin;
+        let work = |phase: usize| phase.saturating_sub(margin).min(span) * self.filled / span;
+        for j in work(self.phase)..work(next) {
             self.accumulate(j + 1);
         }
         self.phase = next;
@@ -268,8 +279,13 @@ impl Stage {
         now[len..].fill(C::ZERO);
         self.forward.process_with_scratch(now, &mut self.scratch);
         self.accumulate(0);
+        self.pending = true;
         self.filled = (self.filled + 1).min(self.filters.len() - 1);
         self.cursor = (self.cursor + 1) % self.history.len();
+    }
+    fn finish(&mut self) {
+        self.pending = false;
+        let len = self.ready.len();
         self.inverse
             .process_with_scratch(&mut self.sum, &mut self.scratch);
         let (head, tail) = self.sum.split_at(len);
@@ -306,10 +322,15 @@ impl Convolver {
     fn run(&mut self, input: &[C], output: &mut [C]) {
         let (head, tails) = self.0.split_first_mut().unwrap();
         head.push(input);
+        head.finish();
         output.copy_from_slice(&head.ready);
         // Each tail starts at tap L, exactly its FFT partition length.
-        // Emit the preceding L samples while gathering the next L inputs.
+        // Defer its inverse FFT to the first callback that consumes it.
+        // This keeps the same partition boundaries, tap order and latency.
         for stage in tails {
+            if stage.pending {
+                stage.finish();
+            }
             for (v, x) in output.iter_mut().zip(&stage.ready[stage.phase..]) {
                 *v += x;
             }
@@ -430,6 +451,35 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn reset_discards_pending_tail_transforms() {
+        let mut ir = vec![0.; 48000];
+        ir[256] = 0.75;
+        ir[1024] = 0.5;
+        let mut cab = Cabinet::new(&[ir], 64);
+        // End right after both tail stages have completed a forward FFT.
+        for _ in 0..16 {
+            cab.process(&mut [[1.; 2]; 64], 1.);
+        }
+        cab.reset();
+        // A non-silent input keeps the channel active. Only the new
+        // impulse should appear at each exact partition boundary.
+        for i in 0..17 {
+            let mut data = [[0.; 2]; 64];
+            if i == 0 {
+                data[0] = [0.5; 2];
+            }
+            cab.process(&mut data, 1.);
+            let expected = match i {
+                4 => 0.375,
+                16 => 0.25,
+                _ => 0.,
+            };
+            assert!(data[0].iter().all(|v| (v - expected).abs() < 1e-6));
+            assert!(data[1..].iter().flatten().all(|v| v.abs() < 1e-6));
         }
     }
 

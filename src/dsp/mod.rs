@@ -33,6 +33,43 @@ impl Format {
         Ok(())
     }
 }
+// A mono guitar input remains bit-identical on both channels until a
+// stereo effect or source separates them. While linked, only advance the
+// left state. Fork it before the first differing block, then keep both
+// histories independent even if subsequent blocks contain identical input.
+struct DrivePair<T> {
+    left: T,
+    right: T,
+    linked: bool,
+}
+
+impl<T: Clone> DrivePair<T> {
+    fn new(left: T) -> Self {
+        Self {
+            right: left.clone(),
+            left,
+            linked: true,
+        }
+    }
+
+    fn process(&mut self, data: &mut [Frame], tick: impl Fn(&mut T, f32) -> f32) {
+        if self.linked {
+            if data.iter().all(|[l, r]| l.to_bits() == r.to_bits()) {
+                for x in data {
+                    *x = [tick(&mut self.left, x[0]); 2];
+                }
+                return;
+            }
+            self.right.clone_from(&self.left);
+            self.linked = false;
+        }
+        for [l, r] in data {
+            *l = tick(&mut self.left, *l);
+            *r = tick(&mut self.right, *r);
+        }
+    }
+}
+
 enum Processor {
     CustomGate(rig::Gate),
     Green(rig::Green),
@@ -128,6 +165,9 @@ impl Unit {
             ir_tail,
         })
     }
+    fn has_trail(&self) -> bool {
+        self.on && self.kind.has_trail()
+    }
     fn tail(&self, rate: usize) -> usize {
         if !self.on {
             return 0;
@@ -202,12 +242,18 @@ impl Unit {
             Processor::Concert(f) => f.run(data, rate, &self.values),
             Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => {
                 let drive = db(p[0]);
-                let step = (drive - self.trim) / data.len() as f32;
-                for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
-                    self.trim += step;
-                    *out = (x[0] + x[1]) * 0.5 * self.trim;
+                if drive == self.trim {
+                    for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
+                        *out = (x[0] + x[1]) * 0.5 * drive;
+                    }
+                } else {
+                    let step = (drive - self.trim) / data.len() as f32;
+                    for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
+                        self.trim += step;
+                        *out = (x[0] + x[1]) * 0.5 * self.trim;
+                    }
+                    self.trim = drive;
                 }
-                self.trim = drive;
                 let mut level = db(p[1]);
                 if self.kind != Kind::Nam {
                     level *= drive.sqrt().recip().clamp(1., 5.);
@@ -384,6 +430,64 @@ impl Rack {
         });
         (a.max(b) + post).min(self.format.rate as usize * 60)
     }
+    pub(crate) fn trail_frames(&self) -> usize {
+        if self.paths.iter().flatten().any(Unit::has_trail) {
+            self.tail().min(self.format.rate as usize * 8)
+        } else {
+            0
+        }
+    }
+
+    // Fade the outgoing instrument at the send, leaving existing repeats at
+    // unity. Later blocks start at that send and skip all upstream processors.
+    pub(crate) fn trail(&mut self, data: &mut [Frame], first: bool) {
+        let rate = self.format.rate as f32;
+        let valid = if first { data.len() } else { 0 };
+        let [a, b, post] = &mut self.paths;
+        let lanes = a.iter().chain(b.iter()).any(Unit::has_trail);
+        let mut path = |units: &mut [Unit], buf: &mut [Frame], fade: bool| {
+            let send = if fade {
+                units
+                    .iter()
+                    .position(Unit::has_trail)
+                    .unwrap_or(units.len())
+            } else {
+                0
+            };
+            let (pre, rest) = units.split_at_mut(send);
+            if first {
+                for fx in pre {
+                    fx.run(buf, &mut self.tmp, valid, rate);
+                }
+                if fade {
+                    ramp(buf, 1., 0.);
+                }
+            } else if fade {
+                buf.fill([0.; 2]);
+            }
+            for fx in rest {
+                fx.run(buf, &mut self.tmp, valid, rate);
+            }
+        };
+        if first {
+            ramp(data, self.input, self.input);
+        }
+        if first || lanes {
+            if !b.is_empty() {
+                self.parallel.copy_from_slice(data);
+            }
+            path(a, data, lanes);
+            if !b.is_empty() {
+                path(b, &mut self.parallel, lanes);
+            }
+            if !b.is_empty() {
+                crossfade(&self.parallel, data, self.blend, self.blend);
+            }
+        }
+        path(post, data, !lanes);
+        ramp(data, self.level, self.level);
+    }
+
     /// Clear histories without reallocating delay lines, models or FFT plans.
     pub fn reset(&mut self) {
         for fx in self.paths.iter_mut().flatten() {
@@ -451,7 +555,12 @@ impl Rack {
 }
 
 pub(crate) fn ramp(data: &mut [Frame], from: f32, to: f32) {
-    if from == 1. && to == 1. {
+    if from == to {
+        if from != 1. {
+            for sample in data.as_flattened_mut() {
+                *sample *= from;
+            }
+        }
         return;
     }
     let step = (to - from) / data.len() as f32;

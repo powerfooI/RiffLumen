@@ -25,6 +25,14 @@ cargo doc --locked --no-deps --open
 
 A preset stores three ordered lists. Path A is the primary path. B runs in parallel from the same input, with a linear blend expressed as B's percentage. Empty B disables the split. The third list runs after the merge. Input trim precedes the split, preset level follows the common bus. Pedals may repeat. Each processor owns independent state. A frame is two f32 samples, with mono guitar input duplicated. The amp stages intentionally sum to mono. The post bus can generate and preserve width.
 
+### Real-time processing
+
+- The ARM64 NEON WaveNet backend packs each matrix once. A layer writes its residual into the next layer's input window. It keeps up to 512 extra history rows per layer to reduce copying on short callbacks. Padding fills the last SIMD tile, but only valid frames advance the window. Auto retains the model's activation functions. Fast remains opt-in.
+- The cabinet processes its first partition immediately. Each later stage starts at an offset equal to its partition length. Its forward FFT runs when the input partition fills, and its inverse FFT runs when the next callback needs the result. This spreads the work across callbacks without delaying the first tap. Reset discards any pending inverse FFT.
+- Green Drive, Overdrive and Distortion share one channel state while the two input channels are bit-identical. Before processing the first differing block, they copy the current state to the right channel. Both channels then advance independently until reset, including through silence and mono passages.
+
+Use [Lab](lab.md) to check the preset bank against a saved release baseline. Per-block processing time excludes device buffering and converter latency.
+
 ## Adding a frontend
 
 A desktop frontend can enable the devices and media features without terminal. Keep UI cursors and view state private to the frontend. Construct a session on the control thread, then drive the same public API used by the TUI.
@@ -59,10 +67,14 @@ Controller::submit coalesces rapid edits in a single lock-free mailbox. Paramete
 
 Each comparison side has a bounded timeline of board revisions and a shared save point for edits to one preset. The controller submits only the active revision to the live graph. Undo, redo and side changes publish the candidate before changing history. A single analysis worker prepares an independent rack and estimates gated, K-weighted stereo loudness. The terminal caches results for up to 16 boards and invalidates the cache when the source changes. A matched side change publishes the new graph and its monitor gain in a single mailbox edit. The callback interpolates reciprocal monitor gains over the raw crossfade after capture and before playback mixing. This keeps level-matched copies of the same signal at a constant amplitude throughout the transition. Block time and queue samples cross the callback boundary through atomics.
 
+A live recall can retain one outgoing graph in its existing edit box. The outgoing send fades before the first active delay or reverb on each branch or the common bus. Later blocks skip processors before those sends and feed silence. The tail ends at the estimated rack duration, capped at eight seconds with a short fade. Another replacement fades any older tail over one block. Retirement space is reserved before taking an edit, including the slot for an ending tail. No callback loads files or destroys retired graphs.
+
 Capture copies dry mono and processed stereo into one two-second queue. A writer thread drains both tracks together. Click and backing audio are mixed after capture. The final monitoring stage ramps master gain and applies linked peak protection. Pitch detection runs on the control thread using decimated samples. Backing-track decoding runs on a worker, with a bounded file duration and a single pending request. Playback uses waveform-similarity overlap-add for independent speed and pitch.
 
 ## Preset schema
 
 Run `rifflumen --factory 5 --export-preset example.json` for a complete input file. Each pedal has a stable kind identifier, an enabled flag, an integer `values` array and optional file and MIDI fields. Parameter order, ranges and units come from `Kind::parameters()`. The array length is the parameter count padded to at least three entries for v1 compatibility. The first three `midi` entries map parameters and the fourth maps the on/off switch. Six optional bindings in `extra_midi` cover parameters four through nine. Validation precedes conversion to fixed-size control snapshots for the audio callback. File paths are resolved relative to the preset and may refer to files outside the library. Load only trusted presets and models.
+
+Optional scene fields are omitted on boards without stored scenes. Each of three slots keeps global levels on the preset and a non-recursive parameter snapshot on each existing pedal. The editor validates each snapshot before publication. The live graph receives only current parameter values. Older readers with strict field validation cannot load presets containing the new fields.
 
 Changing a published identifier, numeric meaning or routing convention requires a schema migration. Host parameter IDs, CLAP ID, VST3 class ID and AU component codes must remain stable across compatible releases.

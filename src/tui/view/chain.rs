@@ -230,7 +230,13 @@ impl Screen<'_> {
                     pad,
                     h - 1,
                     w,
-                    if w >= 71 {
+                    if t.row
+                        .checked_sub(1)
+                        .and_then(|i| preset.lanes[t.lane].get(i))
+                        .is_some_and(|fx| fx.cc(t.param).is_some())
+                    {
+                        self.lang.cc_range()
+                    } else if w >= 71 {
                         self.lang.edit_keys()
                     } else if w >= 55 {
                         self.lang.edit_keys_mid()

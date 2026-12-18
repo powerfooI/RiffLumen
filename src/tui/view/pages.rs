@@ -31,6 +31,7 @@ impl Screen<'_> {
             Page::Jam => self.lang.jam_title(),
             Page::Compare => self.lang.compare_title(),
             Page::Performance => self.lang.perf_title(),
+            Page::Scenes => self.lang.scenes_title(),
             Page::Board | Page::Chain => return,
         };
         self.text(x, y, width, title, bold(AMBER));
@@ -49,6 +50,27 @@ impl Screen<'_> {
             );
         }
         let (help, detail) = match t.page {
+            Page::Scenes => {
+                self.scenes(p, area);
+                let keys = if super::width(self.lang.scene_keys()) <= width {
+                    self.lang.scene_keys()
+                } else {
+                    self.lang.scene_short()
+                };
+                let (hint, compact) = if p.session.board().scenes.iter().all(Option::is_none) {
+                    (self.lang.scene_new(), self.lang.scene_start())
+                } else {
+                    (self.lang.scene_hint(), self.lang.scene_mini())
+                };
+                (
+                    keys,
+                    if super::width(hint) <= width {
+                        hint
+                    } else {
+                        compact
+                    },
+                )
+            }
             Page::Compare => {
                 self.compare(p, area);
                 if width >= super::width(self.lang.compare_keys()) {

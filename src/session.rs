@@ -138,6 +138,7 @@ pub struct Session {
     pub db: i32,
     pub bypass: bool,
     pub muted: bool,
+    pub trails: bool,
     edits: Timeline,
     alternate: Option<Timeline>,
     side_b: bool,
@@ -178,6 +179,7 @@ impl Session {
             db: db.clamp(-MASTER_LIMIT_DB, MASTER_LIMIT_DB),
             bypass: false,
             muted: false,
+            trails: true,
             edits: Timeline::new(Revision {
                 saved: Arc::new(board.clone()),
                 board,
@@ -376,9 +378,41 @@ impl Session {
         }
         Ok(())
     }
+    fn switch_tone(&mut self, next: &Preset) -> Result<()> {
+        if self.trails && self.alternate.is_none() {
+            if let Some(m) = &mut self.monitor {
+                return m.controller.recall(next);
+            }
+        }
+        self.publish(next)
+    }
+
+    /// Recall only the parameters of a scene. A failed preparation leaves
+    /// both the working revision and the saved scenes unchanged.
+    pub fn recall_scene(&mut self, slot: usize) -> Result<()> {
+        let mut next = self.board().clone();
+        next.recall_scene(slot)?;
+        if &next != self.board() {
+            // Ordinary knob changes can reuse the live graph. If a time
+            // processor changes, drain its old state with the outgoing rig.
+            let spill = self.board().pedals().zip(next.pedals()).any(|(x, y)| {
+                x.enabled && x.kind.has_trail() && (x.enabled != y.enabled || x.values != y.values)
+            });
+            if spill || !next.same_topology(self.board()) {
+                self.switch_tone(&next)?;
+            } else {
+                self.publish(&next)?;
+            }
+            self.edits.commit(Revision {
+                board: next,
+                saved: self.edits.now.saved.clone(),
+            });
+        }
+        Ok(())
+    }
     pub fn recall(&mut self, next: Preset) -> Result<()> {
         if &next != self.board() || self.dirty() {
-            self.publish(&next)?;
+            self.switch_tone(&next)?;
             self.edits.commit(Revision {
                 saved: Arc::new(next.clone()),
                 board: next,

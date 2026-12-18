@@ -330,3 +330,133 @@ fn navigating_history_or_swapping_to_a_missing_asset_is_transactional() {
     assert_eq!(p.session.history(), before);
     assert_eq!(p.session.board(), &factory(4));
 }
+
+#[test]
+fn scenes_store_recall_undo_and_reload_without_changing_monitor_state() {
+    let f = Fixture::new("scene");
+    let mut p = panel();
+    p.session.db = -11;
+    p.session.muted = true;
+    keys(&mut p, &f.0, "5vd");
+    assert_eq!(p.tools.page, Page::Scenes);
+    assert!(p.session.board().scene_matches(1));
+    let rhythm = p.session.board().clone();
+    keys(&mut p, &f.0, "1");
+    let clean = p.session.board().clone();
+    assert!(clean.scene_matches(0));
+    assert_ne!(clean, rhythm);
+    assert!(!clean.lanes[0][2].enabled);
+    ctrl(&mut p, &f.0, 'z');
+    assert_eq!(p.session.board(), &rhythm);
+    keys(&mut p, &f.0, "3p");
+    assert!(p.session.board().scene_matches(2));
+    assert!(!p.session.trails);
+    assert!(p.session.muted);
+    assert_eq!(p.session.db, -11);
+    p.dispatch(KeyCode::Delete.into(), &f.0).unwrap();
+    assert!(p.session.board().scenes[2].is_none());
+    keys(&mut p, &f.0, "w");
+    p.remember(&f.0).unwrap();
+    let mut other = panel();
+    other.restore(&f.0).unwrap();
+    assert!(!other.session.trails);
+    other.dispatch(KeyCode::F(10).into(), &f.0).unwrap();
+    assert_eq!(other.session.board(), &clean);
+}
+
+#[test]
+fn scene_snapshots_follow_pedals_and_validate_before_recall() {
+    let f = Fixture::new("scene-move");
+    let mut p = factory(4);
+    assert!(!serde_json::to_string(&p).unwrap().contains("scenes"));
+    p.seed_scenes().unwrap();
+    assert!(p.seed_scenes().is_err());
+    Slot { lane: 0, index: 2 }
+        .move_to(&mut p, Slot { lane: 1, index: 0 })
+        .unwrap();
+    p.lanes[1][0].set(1, 15);
+    p.lanes[1].push(rifflumen::preset::Pedal::new(Kind::Gain).with(&[-3]));
+    let path = f.0.home.join("presets/test.json");
+    library::save(&p, &path, false).unwrap();
+    let mut saved = library::load(&path).unwrap();
+    saved.recall_scene(0).unwrap();
+    assert!(!saved.lanes[1][0].enabled);
+    assert_eq!(saved.lanes[1][0].values[1], 80);
+    assert_eq!(saved.lanes[1][1].values[0], -3);
+    saved.lanes[1][0].scenes[0].as_mut().unwrap().values[1] = 2000;
+    assert!(saved.validate().is_err());
+    let before = saved.clone();
+    assert!(saved.recall_scene(0).is_err());
+    assert_eq!(before, saved);
+}
+
+#[test]
+fn learned_scene_cc_only_fires_on_press_and_respects_other_bindings() {
+    use rifflumen::midi::Message::Control;
+    let s = Settings {
+        midi: Some(0),
+        ..Settings::default()
+    };
+    let mut p = panel();
+    keys(&mut p, &s, "5vd1z");
+    let cc = |value| Control { number: 80, value };
+    p.midi_events([cc(127), cc(0)], &s).unwrap();
+    assert_eq!(p.session.board().scene_cc, [Some(80), None, None]);
+    keys(&mut p, &s, "3z");
+    assert!(p.midi_events([cc(127)], &s).is_err());
+    p.midi_events([cc(0), cc(127)], &s).unwrap();
+    assert!(p.session.board().scene_matches(0));
+    keys(&mut p, &s, "2");
+    p.midi_events([cc(123), cc(64), cc(0)], &s).unwrap();
+    assert!(p.session.board().scene_matches(1));
+    p.midi_events([cc(64)], &s).unwrap();
+    assert!(p.session.board().scene_matches(0));
+    keys(&mut p, &s, "w");
+    assert_eq!(p.session.board().scene_cc[0], Some(80));
+    keys(&mut p, &s, "u]");
+    assert_eq!(p.session.board().scene_cc[0], Some(80));
+    p.dispatch(KeyCode::Delete.into(), &s).unwrap();
+    assert_eq!(p.session.board().scene_cc[0], None);
+}
+
+#[test]
+fn a_single_expression_sweep_controls_opposing_parameters_and_a_switch() {
+    use rifflumen::midi::Message::Control;
+    let s = Settings {
+        midi: Some(0),
+        ..Settings::default()
+    };
+    let mut p = panel();
+    keys(&mut p, &s, "2x");
+    p.tools.select(0, 1);
+    let cc = |value| Control { number: 11, value };
+    keys(&mut p, &s, "z");
+    p.midi_events([cc(127)], &s).unwrap();
+    keys(&mut p, &s, "y");
+    p.midi_events([cc(0)], &s).unwrap();
+    // After setting heel to the max, move the parameter with the keyboard.
+    keys(&mut p, &s, &"[".repeat(30));
+    keys(&mut p, &s, "Y");
+    p.tools.select(0, 2);
+    keys(&mut p, &s, "z");
+    p.midi_events([cc(0)], &s).unwrap();
+    keys(&mut p, &s, "Z");
+    p.midi_events([cc(0)], &s).unwrap();
+    let b = p.session.board();
+    assert_eq!(b.lanes[0][0].values[0], 18);
+    assert_eq!(b.lanes[0][1].values[0], 0);
+    assert!(!b.lanes[0][1].enabled);
+    let roundtrip: Preset = serde_json::from_str(&serde_json::to_string(b).unwrap()).unwrap();
+    assert_eq!(b, &roundtrip);
+    p.midi_events([cc(64), cc(127)], &s).unwrap();
+    let b = p.session.board();
+    assert_eq!(b.lanes[0][0].values[0], -12);
+    assert_eq!(b.lanes[0][1].values[0], 100);
+    assert!(b.lanes[0][1].enabled);
+    let mut invalid = b.clone();
+    invalid.lanes[0][0].expression[0] = Some([-50, 50]);
+    assert!(invalid.validate().is_err());
+    p.tools.select(0, 1);
+    keys(&mut p, &s, "u");
+    assert_eq!(p.session.board().lanes[0][0].expression[0], None);
+}

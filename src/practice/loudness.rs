@@ -60,7 +60,12 @@ impl Section {
 
 // Stereo integrated loudness over overlapping 400 ms windows, with an
 // absolute gate and a relative gate 10 LU below the first pass.
-fn integrated(samples: &[Frame], rate: u32) -> Option<f32> {
+/// Integrated stereo LUFS for a rendered passage. Silence and passages
+/// shorter than a gate window have no measured loudness.
+pub fn integrated(samples: &[Frame], rate: u32) -> Option<f32> {
+    if !(32000..=192000).contains(&rate) {
+        return None;
+    }
     let mut shelf = [Section::new(rate, 1681.974450955533, 0.7071752369554196, true); 2];
     let mut low = [Section::new(rate, 38.13547087602444, 0.5003270373238773, false); 2];
     let hop = rate as usize / 10;

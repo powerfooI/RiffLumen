@@ -1489,6 +1489,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rifflumen-lab"
+version = "0.2.0"
+dependencies = [
+ "hound",
+ "rifflumen",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "rifflumen-plugin"
 version = "0.2.0"
 dependencies = [

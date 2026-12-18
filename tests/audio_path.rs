@@ -10,6 +10,40 @@ const FORMAT: Format = Format {
 };
 
 #[test]
+fn drives_keep_independent_histories_after_a_mono_source_splits() {
+    for kind in [Kind::GreenDrive, Kind::Distortion, Kind::Overdrive] {
+        let mut board = Preset::empty("Drive");
+        board.lanes[0].push(Pedal::new(kind));
+        let prepare = || Rack::prepare(&board, FORMAT).unwrap();
+        let mut stereo = prepare();
+        let mut mono = [prepare(), prepare()];
+        for _ in 0..2 {
+            for i in 0..5 {
+                let mut block = [[0.18; 2]; 128];
+                if i == 2 {
+                    block[127][1] = -0.45;
+                }
+                let input = block;
+                stereo.process(&mut block);
+                for ch in 0..2 {
+                    let mut reference = input.map(|v| [v[ch]; 2]);
+                    mono[ch].process(&mut reference);
+                    assert_eq!(
+                        block.map(|v| v[ch]),
+                        reference.map(|v| v[0]),
+                        "{kind:?} block {i}"
+                    );
+                }
+            }
+            stereo.reset();
+            for rack in &mut mono {
+                rack.reset();
+            }
+        }
+    }
+}
+
+#[test]
 fn parallel_stereo_post_bus_and_linked_safety_ceiling() {
     let mut board = Preset::empty("Split");
     board.lanes[0].push(Pedal::new(Kind::Pan).with(&[-100]));
@@ -298,4 +332,66 @@ fn integer_ir_dedup_checks_low_bits_before_converting_to_float() {
     std::fs::remove_file(path).unwrap();
     assert_eq!(info.period, 6);
     assert_eq!(rack.tail(), 5);
+}
+
+#[test]
+fn recall_drains_existing_echo_without_sending_the_new_instrument_to_it() {
+    for lane in 0..3 {
+        let mut old = Preset::empty("Echo");
+        old.lanes[lane].push(Pedal::new(Kind::Echo).with(&[50]));
+        let (mut ctl, mut live) = live::prepare(&old, FORMAT, 1.).unwrap();
+        let mut block = [[0.; 2]; 128];
+        block[0] = [0.8, -0.4];
+        live.process(&mut block, 1., false);
+        let mut next = Preset::empty("Clean");
+        ctl.recall(&next).unwrap();
+        next.level_db = -6;
+        ctl.submit(&next).unwrap();
+        let mut heard = vec![];
+        for index in 1..250 {
+            block.fill([0.; 2]);
+            if index == 3 {
+                block[0] = [0.5; 2];
+            }
+            live.process(&mut block, 1., false);
+            heard.extend(block);
+        }
+        assert_eq!(heard[256], [0.5 * db(-6.); 2]);
+        let tap = 14400 - 128;
+        let blend = if lane == 1 { 0.5 } else { 1. };
+        assert_eq!(heard[tap], [0.4 * blend, -0.2 * blend]);
+        assert_eq!(heard[tap + 384], [0.; 2]);
+        assert!(heard[29000..].iter().all(|&x| x == [0.; 2]));
+    }
+}
+
+#[test]
+fn recall_keeps_reverb_and_does_not_double_the_dry_signal() {
+    let mut old = Preset::empty("Room");
+    old.lanes[2].push(Pedal::new(Kind::Reverb));
+    let (mut ctl, mut live) = live::prepare(&old, FORMAT, 1.).unwrap();
+    let mut block = [[0.; 2]; 128];
+    block[0] = [0.5; 2];
+    live.process(&mut block, 1., false);
+    ctl.recall(&Preset::empty("Dry")).unwrap();
+    let mut peak = 0f32;
+    for _ in 0..100 {
+        block.fill([0.; 2]);
+        live.process(&mut block, 1., false);
+        peak = block
+            .as_flattened()
+            .iter()
+            .fold(peak, |a, b| a.max(b.abs()));
+    }
+    assert!(peak > 0.001);
+    let old = Preset::external(None, None, true);
+    let (mut ctl, mut live) = live::prepare(&old, FORMAT, 1.).unwrap();
+    for i in 0..48 {
+        let mut next = old.clone();
+        next.name = format!("Echo {i}");
+        ctl.recall(&next).unwrap();
+        block.fill([0.25; 2]);
+        live.process(&mut block, 1., false);
+        assert!(block.as_flattened().iter().all(|x| (x - 0.25).abs() < 1e-6));
+    }
 }

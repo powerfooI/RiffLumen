@@ -115,7 +115,9 @@ impl Screen<'_> {
             );
             if height >= 3 {
                 let cc = |v: Option<u8>| v.map_or("—".into(), |n| n.to_string());
-                let status = if fx.cc(k).is_some() || fx.midi[3].is_some() {
+                let status = if let Some([heel, toe]) = fx.expression[k] {
+                    format!("CC {} {heel}→{toe}", cc(fx.cc(k)))
+                } else if fx.cc(k).is_some() || fx.midi[3].is_some() {
                     format!("CC {}  /  ON {}", cc(fx.cc(k)), cc(fx.midi[3]))
                 } else if let Some(f) = &fx.file {
                     label(Some(f))

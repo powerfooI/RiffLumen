@@ -11,7 +11,7 @@ pub(crate) fn float_spec(rate: u32, channels: u16) -> WavSpec {
         sample_format: SampleFormat::Float,
     }
 }
-pub(crate) fn samples<R: std::io::Read>(
+pub fn samples<R: std::io::Read>(
     wav: &mut WavReader<R>,
 ) -> Box<dyn Iterator<Item = hound::Result<f32>> + '_> {
     let spec = wav.spec();
