@@ -1,4 +1,5 @@
 mod analysis;
+mod bench;
 mod compare;
 mod report;
 
@@ -7,6 +8,7 @@ use std::{fs, path::Path};
 
 const HELP: &str = "RiffLumen Lab • offline audio tools
   probe NEW_DIR
+  bench builtin|ampero|PRESET_DIR NEW_DIR [--rate HZ] [--block FRAMES] [--baseline report.json]
   compare REFERENCE.wav CANDIDATE.wav NEW_DIR [--offset FRAMES] [--tone HZ]
 
 Offset is positive when the candidate starts late. Use --tone only with a steady sine.
@@ -49,6 +51,7 @@ fn run(args: &[String]) -> Result<()> {
     match args {
         [] => println!("{HELP}"),
         [cmd] if matches!(cmd.as_str(), "-h" | "--help") => println!("{HELP}"),
+        [cmd, bank, out, opts @ ..] if cmd == "bench" => bench::run(bank, Path::new(out), opts)?,
         [cmd, out] if cmd == "probe" => probe(Path::new(out))?,
         [cmd, a, b, out, opts @ ..] if cmd == "compare" => {
             compare::run(Path::new(a), Path::new(b), Path::new(out), opts)?
