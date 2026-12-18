@@ -1,0 +1,128 @@
+//! British-style 4x oversampled asymmetric preamp and closed cabinet.
+use crate::crunch::Biquad;
+use std::f32::consts::TAU;
+
+#[derive(Clone)]
+struct Pole {
+    coeff: f32,
+    z: f32,
+}
+impl Pole {
+    pub(crate) fn new(fs: f32, hz: f32) -> Self {
+        Self {
+            coeff: 1. - (-TAU * hz / fs).exp(),
+            z: 0.,
+        }
+    }
+    fn low(&mut self, x: f32) -> f32 {
+        self.z += self.coeff * (x - self.z);
+        self.z
+    }
+    fn high(&mut self, x: f32) -> f32 {
+        x - self.low(x)
+    }
+}
+
+// Peaking EQ used for the cabinet's bass resonance and the midrange contour.
+#[derive(Clone)]
+pub(crate) struct Peak {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+impl Peak {
+    pub(crate) fn new(fs: f32, hz: f32, q: f32, db: f32) -> Self {
+        let (sin, cos) = (TAU * hz / fs).sin_cos();
+        let a = 10_f32.powf(db / 40.);
+        let alpha = sin / (2. * q);
+        let den = 1. + alpha / a;
+        Self {
+            b0: (1. + alpha * a) / den,
+            b1: -2. * cos / den,
+            b2: (1. - alpha * a) / den,
+            a2: (1. - alpha / a) / den,
+            z1: 0.,
+            z2: 0.,
+        }
+    }
+
+    pub(crate) fn retune(&mut self, filter: &Self) {
+        *self = Self {
+            z1: self.z1,
+            z2: self.z2,
+            ..filter.clone()
+        };
+    }
+
+    pub(crate) fn tick(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * (x - y) + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Amp {
+    env: f32,
+    release: f32,
+    previous: f32,
+    input: Pole,
+    focus: Pole,
+    bright: Pole,
+    coupling: Pole,
+    bias: Pole,
+    speaker: Biquad,
+    rolloff: Biquad,
+    bass: Peak,
+    mids: Peak,
+    bite: Peak,
+}
+
+impl Amp {
+    const OS: usize = 4;
+    pub(crate) fn new(rate: u32) -> Self {
+        let fs = rate as f32;
+        let high = fs * Self::OS as f32;
+        Self {
+            env: 0.,
+            release: (-1. / (fs * 0.055)).exp(),
+            previous: 0.,
+            input: Pole::new(fs, 70.),
+            focus: Pole::new(fs, 650.),
+            bright: Pole::new(high, 1350.),
+            coupling: Pole::new(high, 83.),
+            bias: Pole::new(high, 42.),
+            speaker: Biquad::lowpass(high, 4800., 0.85),
+            rolloff: Biquad::lowpass(high, 5650., 0.85),
+            bass: Peak::new(fs, 137., 0.98, 8.0),
+            mids: Peak::new(fs, 540., 0.85, -6.0),
+            bite: Peak::new(fs, 3180., 0.95, 5.9),
+        }
+    }
+
+    pub(crate) fn process(&mut self, block: &mut [f32]) {
+        for x in block {
+            // Soft downward expansion below the note, before the gain stages.
+            let hp = self.input.high(*x);
+            self.env = hp.abs().max(self.env * self.release);
+            let gate = self.env / (self.env + 0.00045);
+            let input = (hp - 0.5 * self.focus.low(hp)) * gate * gate;
+            let step = (input - self.previous) / Self::OS as f32;
+            let mut y = 0.;
+            for i in 1..=Self::OS {
+                let boosted = ((self.previous + step * i as f32) * 11.7).tanh();
+                let pre = (boosted * 3.8 + 0.14).tanh() - 0.14_f32.tanh();
+                let ac = self.coupling.high(pre);
+                let power =
+                    (ac * 1.9 + self.bright.high(ac) * 0.77 - 0.08).tanh() + 0.08_f32.tanh();
+                y = self.rolloff.tick(self.speaker.tick(self.bias.high(power)));
+            }
+            self.previous = input;
+            *x = self.bite.tick(self.mids.tick(self.bass.tick(y))) * 0.185;
+        }
+    }
+}

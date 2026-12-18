@@ -1,0 +1,50 @@
+[package]
+name = "rifflumen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+readme = "README.md"
+keywords = ["audio", "guitar", "bass", "dsp", "nam"]
+categories = ["multimedia::audio", "command-line-utilities"]
+exclude = ["plugin", "tools", ".github"]
+description = "RiffLumen guitar and bass effects processor"
+
+[features]
+default = ["terminal"]
+devices = ["dep:cpal", "dep:midir"]
+sharing = ["dep:sha2"]
+media = ["dep:symphonia"]
+terminal = ["devices", "media", "sharing", "dep:crossterm", "dep:ratatui-core", "dep:ratatui-crossterm", "dep:unicode-width"]
+
+[[bin]]
+name = "rifflumen"
+required-features = ["terminal"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "0.10.9", optional = true }
+symphonia = { version = "0.5.5", optional = true, default-features = false, features = ["mp3", "flac", "ogg", "vorbis", "aac", "isomp4"] }
+cpal = { version = "0.18.2", optional = true }
+midir = { version = "0.11.2", optional = true }
+crossbeam-utils = "0.8.23"
+crossterm = { version = "0.29", optional = true }
+hound = "3.5"
+nam-rs = { version = "0.5.1", features = ["fma"] }
+ratatui-core = { optional = true, version = "0.1.2", features = ["std"] }
+ratatui-crossterm = { optional = true, version = "0.1.2", default-features = false, features = ["crossterm_0_29"] }
+rtrb = "0.3.6"
+rustfft = "6.4"
+unicode-width = { version = "0.2.3", optional = true }
+
+[workspace]
+members = ["plugin"]
+default-members = ["."]
+resolver = "2"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.98"
+license = "MIT"

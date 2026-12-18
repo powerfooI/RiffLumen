@@ -1,0 +1,65 @@
+# Architecture
+
+The public API lives in the rifflumen library. Its default executable is a terminal client. The DAW adapter is a separate workspace member. The library can be built with no terminal, MIDI or device dependencies.
+
+```sh
+cargo check --locked --lib --no-default-features
+cargo check --locked --lib --no-default-features --features devices,media
+cargo doc --locked --no-deps --open
+```
+
+## Data and processing
+
+| Boundary | Responsibility |
+| --- | --- |
+| preset, editor | Schema v1, parameter metadata, factory presets, macro targets and asset substitution |
+| library | Catalog, local storage, relative asset references, version validation and safe replacement |
+| dsp, cabinet, crunch, strike | Fixed-size stereo processing, filters, oversampled nonlinear stages, delay lines and FFT convolution |
+| live | Control-to-audio handoff and reclamation of prepared graphs |
+| audio, session, midi | Optional device and session layer. Routing policy, metering, calibration, device handoff, MIDI messages |
+| practice | Transport, re-amping, tempo, pitch, click, tuner and recording |
+| wav | Block streaming for offline rendering using the same Rack |
+| src/tui | Input dispatch, presentation state, terminal drawing and mouse hit testing |
+| plugin | Host parameters, preloaded program bank and variable-to-fixed buffer adapter |
+
+A preset stores three ordered lists. Path A is the primary path. B runs in parallel from the same input, with a linear blend expressed as B's percentage. Empty B disables the split. The third list runs after the merge. Input trim precedes the split, preset level follows the common bus. Pedals may repeat. Each processor owns independent state. A frame is two f32 samples, with mono guitar input duplicated. The amp stages intentionally sum to mono. The post bus can generate and preserve width.
+
+## Adding a frontend
+
+A desktop frontend can enable the devices and media features without terminal. Keep UI cursors and view state private to the frontend. Construct a session on the control thread, then drive the same public API used by the TUI.
+
+```rust
+use rifflumen::{Format, Result, preset::factory, session::Session};
+
+fn setup() -> Result<Session> {
+    let format = Format { rate: 48_000, size: 128 };
+    Session::discover(factory(1), format, 0)
+}
+```
+
+1. Inspect the endpoints and current board. Start monitoring only on explicit user action. Use Session::start and Session::stop.
+2. Use Session::change for performance dials, or clone the committed board and edit the clone. Use Session::apply to submit an edit and Session::recall for a complete preset change. Only show the new state after success.
+3. Call Session::sync after changing monitoring controls or channels. Handle Session::poll periodically on the control thread, including when the UI is idle. It completes device handoffs, reports errors and collects retired data.
+4. For the meter display, consume the nonnegative peak bits from Monitor::controls with an atomic swap. Practice and recording controls live on Monitor::practice. A GUI can schedule file operations on a dedicated control worker. Do not call session preparation or device enumeration from a callback.
+
+Enable `sharing` for portable preset folders via `library::sharing::pack` and `import`. The terminal client enables it by default. Index a category with `library::Catalog::open` on the control thread. Reuse that index for filtering. The practice transport exposes the current position and beat. Track::waveform provides a compact peak overview prepared on the decoder thread.
+
+## Editing a signal path
+
+An editor uses zero-based `editor::Slot` positions. Drag targets identify gaps on the original board, including the gap after the final pedal. `Slot::destination` resolves the final position of a moved pedal. `Slot::move_to` moves the entire pedal, including external references and MIDI mappings. Use `Slot::insert` for a new pedal or `editor::load_asset` with `AssetTarget::Insert` after a file selection. The TUI keeps pointer state and scroll offsets local. It submits one candidate board through `Session::apply` when the edit is committed. A cancelled gesture leaves the active DSP graph untouched.
+
+## Real-time boundary
+
+Rack::prepare validates file paths and values, builds models, delay lines and partitioned convolution state. Rack::process expects exactly Format::size stereo frames and overwrites its input. Rack::reset invalidates histories and preserves prepared capacity. The WAV renderer streams fixed blocks, including a padded final block and a bounded tail.
+
+The standalone input callback owns the running DSP. The output callback consumes stereo frames from a bounded SPSC queue. Channel changes crossfade. During a device switch a parked replacement stream must produce a callback before the old stream yields ownership. The control thread may wait for this handoff. The audio callbacks never wait for the control thread.
+
+Controller::submit coalesces rapid edits in a single lock-free mailbox. Parameter changes reuse the graph. Structural changes build a replacement before publication and crossfade over one block. The old graph and control messages return to the control thread via a bounded queue. A full retirement queue defers an edit. A failed prepare leaves the previous processor and the pending update intact. Re-enabling a module clears its history to prevent old notes from returning.
+
+Capture copies dry mono and processed stereo into one two-second queue. A writer thread drains both tracks together. Click and backing audio are mixed after capture. The final monitoring stage ramps master gain and applies linked peak protection. Pitch detection runs on the control thread using decimated samples. Backing-track decoding runs on a worker, with a bounded file duration and a single pending request. Playback uses waveform-similarity overlap-add for independent speed and pitch.
+
+## Preset schema
+
+Run `rifflumen --factory 5 --export-preset example.json` for a complete input file. Each pedal has a stable kind identifier, an enabled flag, an integer `values` array and optional file and MIDI fields. Parameter order, ranges and units come from `Kind::parameters()`. The array length is the parameter count padded to at least three entries for v1 compatibility. The first three `midi` entries map parameters and the fourth maps the on/off switch. Six optional bindings in `extra_midi` cover parameters four through nine. Validation precedes conversion to fixed-size control snapshots for the audio callback. File paths are resolved relative to the preset and may refer to files outside the library. Load only trusted presets and models.
+
+Changing a published identifier, numeric meaning or routing convention requires a schema migration. Host parameter IDs, CLAP ID, VST3 class ID and AU component codes must remain stable across compatible releases.

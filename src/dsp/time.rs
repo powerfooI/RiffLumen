@@ -1,0 +1,424 @@
+//! Stereo delays, modulation and room. Storage is allocated at prepare time.
+//! Fractional reads interpolate adjacent frames, including across ring wrap.
+use super::{Frame, Kind};
+use std::f32::consts::TAU;
+
+struct Line {
+    data: Vec<Frame>,
+    cursor: usize,
+    filled: usize,
+}
+impl Line {
+    fn new(max: usize) -> Self {
+        Self {
+            data: vec![[0.; 2]; max + 2],
+            cursor: 0,
+            filled: 0,
+        }
+    }
+    #[inline]
+    fn index(&self, age: usize) -> usize {
+        if self.cursor >= age {
+            self.cursor - age
+        } else {
+            self.cursor + self.data.len() - age
+        }
+    }
+    fn at(&self, age: usize) -> Frame {
+        if age > self.filled {
+            [0.; 2]
+        } else {
+            self.data[self.index(age)]
+        }
+    }
+    fn sample(&self, ch: usize, delay: f32) -> f32 {
+        let age = delay as usize;
+        let a = self.at(age)[ch];
+        a + (delay - age as f32) * (self.at(age + 1)[ch] - a)
+    }
+    fn push(&mut self, x: Frame) {
+        self.filled = (self.filled + 1).min(self.data.len());
+        self.data[self.cursor] = x;
+        self.cursor += 1;
+        if self.cursor == self.data.len() {
+            self.cursor = 0;
+        }
+    }
+}
+
+pub(super) struct Delay {
+    line: Line,
+    lpf: Frame,
+    dark: f32,
+    time: f32,
+}
+impl Delay {
+    pub fn reset(&mut self) {
+        self.line.filled = 0;
+        self.lpf = [0.; 2];
+        self.time = 0.;
+    }
+    pub fn new(rate: u32, kind: Kind) -> Self {
+        let capacity = match kind {
+            Kind::Echo => rate as usize * 6 / 10,
+            Kind::Delay | Kind::Tape => rate as usize * 2,
+            _ => rate as usize / 10,
+        };
+        Self {
+            line: Line::new(capacity),
+            lpf: [0.; 2],
+            dark: 1. - (-TAU * 3200. / rate as f32).exp(),
+            time: 0.,
+        }
+    }
+    pub fn run(&mut self, kind: Kind, block: &mut [Frame], rate: f32, p: [f32; 3]) {
+        if kind == Kind::Echo {
+            let n = rate as usize * 3 / 10;
+            let wet = p[0] * 0.01;
+            for x in block {
+                let a = self.line.at(n);
+                let b = self.line.at(2 * n);
+                self.line.push(*x);
+                for ch in 0..2 {
+                    x[ch] += wet * (a[ch] + b[ch] * (0.28 / 0.55));
+                }
+            }
+            return;
+        }
+        let target = rate * p[0] / 1000.;
+        if self.time == 0. {
+            self.time = target;
+        }
+        let old = self.time;
+        let step = 1. / block.len() as f32;
+        let mix = if kind == Kind::Doubler { p[1] } else { p[2] } * 0.01;
+        for (i, x) in block.iter_mut().enumerate() {
+            let mut next = *x;
+            for ch in 0..2 {
+                let mut wet = self.line.sample(ch, target);
+                if old != target {
+                    let previous = self.line.sample(ch, old);
+                    wet = previous + (wet - previous) * (i + 1) as f32 * step;
+                }
+                if kind == Kind::Tape {
+                    self.lpf[ch] += self.dark * (wet - self.lpf[ch]);
+                    wet = self.lpf[ch];
+                }
+                if kind == Kind::Doubler {
+                    if ch == 1 {
+                        x[ch] += mix * (wet - x[ch]);
+                    }
+                } else {
+                    next[ch] += wet * p[1] * 0.01;
+                    x[ch] += mix * wet;
+                }
+            }
+            self.line.push(next);
+        }
+        self.time = target;
+    }
+}
+
+// Four staggered delay lines coupled by a normalized Hadamard matrix.
+pub(super) struct Room {
+    lines: [Vec<f32>; 4],
+    cursor: [usize; 4],
+    lp: [f32; 4],
+    filled: usize,
+}
+impl Room {
+    pub fn reset(&mut self) {
+        self.filled = 0;
+        self.lp = [0.; 4];
+    }
+    pub fn new(rate: u32) -> Self {
+        Self {
+            lines: [29.7, 37.1, 41.1, 43.7]
+                .map(|ms| vec![0.; (rate as f32 * ms / 1000.).round() as usize]),
+            cursor: [0; 4],
+            lp: [0.; 4],
+            filled: 0,
+        }
+    }
+    pub fn run(&mut self, block: &mut [Frame], rate: f32, p: [f32; 3]) {
+        let damp = 1. - (-TAU * (8800. - 82. * p[1]) / rate).exp();
+        let feedback = (0.51 + 0.0045 * p[0]) * 0.5;
+        for x in block {
+            for i in 0..4 {
+                if self.filled >= self.lines[i].len() {
+                    self.lp[i] += damp * (self.lines[i][self.cursor[i]] - self.lp[i]);
+                }
+            }
+            self.filled = self.filled.saturating_add(1);
+            let [a, b, c, d] = self.lp;
+            let sum = [a + b + c + d, a - b + c - d, a + b - c - d, a - b - c + d];
+            for (i, value) in sum.into_iter().enumerate() {
+                self.lines[i][self.cursor[i]] = 0.5 * x[i % 2] + feedback * value;
+                self.cursor[i] += 1;
+                if self.cursor[i] == self.lines[i].len() {
+                    self.cursor[i] = 0;
+                }
+            }
+            x[0] += p[2] * 0.005 * sum[1];
+            x[1] += p[2] * 0.005 * sum[2];
+        }
+    }
+}
+
+pub(super) struct Modulator {
+    line: Line,
+    phase: f32,
+    ap: [[f32; 4]; 2],
+}
+impl Modulator {
+    pub fn reset(&mut self) {
+        self.line.filled = 0;
+        self.phase = 0.;
+        self.ap = [[0.; 4]; 2];
+    }
+    pub fn new(rate: u32) -> Self {
+        Self {
+            line: Line::new(rate as usize / 16),
+            phase: 0.,
+            ap: [[0.; 4]; 2],
+        }
+    }
+    pub fn run(&mut self, kind: Kind, block: &mut [Frame], rate: f32, p: [f32; 3]) {
+        if kind == Kind::Pitch {
+            self.pitch(block, rate, p);
+            return;
+        }
+        let step = p[0] * 0.001 / rate;
+        let depth = p[1] * 0.01;
+        let mix = p[2] * 0.01;
+        for x in block {
+            let mut next = *x;
+            for ch in 0..2 {
+                let shift = if kind == Kind::Tremolo {
+                    mix * 0.5
+                } else {
+                    0.25
+                };
+                let lfo = (TAU * (self.phase + shift * ch as f32)).sin();
+                let wet = match kind {
+                    Kind::Tremolo => {
+                        x[ch] *= 1. - depth * (0.5 + 0.5 * lfo);
+                        continue;
+                    }
+                    Kind::Phaser => {
+                        let freq = 950. + depth * lfo * 870.;
+                        let t = (TAU * 0.5 * freq / rate).tan();
+                        let coeff = (t - 1.) / (t + 1.);
+                        let mut y = x[ch];
+                        for z in &mut self.ap[ch] {
+                            let out = coeff * y + *z;
+                            *z = y - coeff * out;
+                            y = out;
+                        }
+                        y
+                    }
+                    Kind::Flanger => {
+                        let v = self.line.sample(ch, rate * (0.003 + 0.0028 * lfo * depth));
+                        next[ch] += 0.47 * v;
+                        v
+                    }
+                    _ => self.line.sample(ch, rate * (0.016 + 0.005 * lfo * depth)),
+                };
+                x[ch] += mix * (wet - x[ch]);
+            }
+            self.line.push(next);
+            self.phase += step;
+            if self.phase >= 1. {
+                self.phase -= 1.;
+            }
+        }
+    }
+    // Two moving read heads, half a grain apart, with complementary Hann fades.
+    fn pitch(&mut self, block: &mut [Frame], rate: f32, p: [f32; 3]) {
+        let width = rate * 0.042;
+        let step = (1. - 2_f32.powf(p[0] / 12.)) / width;
+        for x in block {
+            let dry = *x;
+            let a = self.phase;
+            let b = (a + 0.5).fract();
+            let fade = 0.5 - 0.5 * (TAU * a).cos();
+            if step != 0. {
+                for (ch, s) in x.iter_mut().enumerate() {
+                    let wet = fade * self.line.sample(ch, 2. + a * width)
+                        + (1. - fade) * self.line.sample(ch, 2. + b * width);
+                    *s += p[1] * 0.01 * (wet - *s);
+                }
+            }
+            self.line.push(dry);
+            self.phase = (self.phase + step).rem_euclid(1.);
+        }
+    }
+}
+
+// Two synchronized taps: quarter left, dotted eighth right. Each tap
+// feeds both inputs. Bound the matrix row sums for arbitrary knob edits.
+pub(super) struct Dual {
+    line: Line,
+    low: Frame,
+    high: Frame,
+    last: Option<Frame>,
+}
+impl Dual {
+    pub fn new(rate: u32) -> Self {
+        Self {
+            line: Line::new(rate as usize * 3 / 2 + 1),
+            low: [0.; 2],
+            high: [0.; 2],
+            last: None,
+        }
+    }
+    pub fn reset(&mut self) {
+        self.line.filled = 0;
+        self.low = [0.; 2];
+        self.high = [0.; 2];
+        self.last = None;
+    }
+    fn matrix(p: &[f32]) -> [Frame; 2] {
+        [[p[1], p[5]], [p[4], p[3]]].map(|row| {
+            let scale = 0.01_f32.min(0.9 / (row[0] + row[1]).max(1.));
+            row.map(|v| v * scale)
+        })
+    }
+    pub fn tail(rate: usize, p: &[f32]) -> usize {
+        let norm = Self::matrix(p)
+            .map(|[a, b]| a + b)
+            .into_iter()
+            .fold(0., f32::max);
+        let repeats = 1. + (0.0001_f32.ln() / norm.max(0.00001).ln()).ceil();
+        (rate as f32 * (60. / p[0] * repeats + 0.05)).ceil() as usize
+    }
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32]) {
+        let quarter = rate * 60. / p[0];
+        let times = [quarter, quarter * 0.75];
+        let prev = self.last.replace(times).unwrap_or(times);
+        let fb = Self::matrix(p);
+        let mix = p[2] * 0.01;
+        let lo = 1. - (-TAU * p[6] / rate).exp();
+        let hi = 1. - (-TAU * p[7] / rate).exp();
+        let n = data.len() as f32;
+        for (i, x) in data.iter_mut().enumerate() {
+            let mut tap = [0.; 2];
+            for ch in 0..2 {
+                let mut v = self.line.sample(ch, times[ch]);
+                if times != prev {
+                    let old = self.line.sample(ch, prev[ch]);
+                    v = old + (v - old) * (i + 1) as f32 / n;
+                }
+                self.low[ch] += lo * (v - self.low[ch]);
+                self.high[ch] += hi * ((v - self.low[ch]) - self.high[ch]);
+                tap[ch] = self.high[ch];
+            }
+            let feedback = fb.map(|[l, r]| l * tap[0] + r * tap[1]);
+            self.line.push([x[0] + feedback[0], x[1] + feedback[1]]);
+            for ch in 0..2 {
+                x[ch] = (x[ch] + mix * tap[ch]) * (p[8] * 0.02);
+            }
+        }
+    }
+}
+
+// Eight modulated delays, mixed through an orthogonal feedback matrix.
+// The pre-delay is separate so it does not change the reverberation time.
+pub(super) struct Hall {
+    pre: Line,
+    lines: [Line; 8],
+    lengths: [f32; 8],
+    low: [f32; 8],
+    high: [f32; 8],
+    phase: [f32; 8],
+    last: Option<f32>,
+}
+impl Hall {
+    pub fn new(rate: u32) -> Self {
+        let lengths = [23.17, 27.13, 31.63, 34.19, 37.91, 41.23, 43.51, 47.71]
+            .map(|ms| ms * 0.001 * rate as f32);
+        Self {
+            pre: Line::new(rate as usize * 3 / 10 + 1),
+            lines: lengths.map(|len| Line::new((len + 0.001 * rate as f32).ceil() as usize)),
+            lengths,
+            low: [0.; 8],
+            high: [0.; 8],
+            phase: [0.; 8],
+            last: None,
+        }
+    }
+    pub fn reset(&mut self) {
+        self.pre.filled = 0;
+        for line in &mut self.lines {
+            line.filled = 0;
+        }
+        self.low = [0.; 8];
+        self.high = [0.; 8];
+        self.phase = [0.; 8];
+        self.last = None;
+    }
+    fn rt60(decay: f32) -> f32 {
+        0.45 + decay * 0.043
+    }
+    pub fn tail(rate: usize, p: &[f32]) -> usize {
+        ((p[0] * 0.001 + 1.5 * Self::rt60(p[1]) + 0.1) * rate as f32).ceil() as usize
+    }
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32]) {
+        let wait = rate * p[0] * 0.001;
+        let prev = self.last.replace(wait).unwrap_or(wait);
+        let feedback = self
+            .lengths
+            .map(|len| 0.001_f32.powf(len / (rate * Self::rt60(p[1]))));
+        let low = 1. - (-TAU * 270. / rate).exp();
+        let high = 1. - (-TAU * 3800. / rate).exp();
+        let mix = p[2] * 0.01;
+        let modulation = p[5] * 0.000005 * rate;
+        let n = data.len() as f32;
+        for (i, x) in data.iter_mut().enumerate() {
+            let mut early = [0.; 2];
+            for ch in 0..2 {
+                let read = |age: f32| {
+                    if age == 0. {
+                        x[ch]
+                    } else {
+                        self.pre.sample(ch, age)
+                    }
+                };
+                early[ch] = read(wait);
+                if wait != prev {
+                    let a = read(prev);
+                    early[ch] = a + (early[ch] - a) * (i + 1) as f32 / n;
+                }
+            }
+            self.pre.push(*x);
+            let mut taps = [0.; 8];
+            for (j, v) in taps.iter_mut().enumerate() {
+                self.phase[j] += (0.31 + j as f32 * 0.047) / rate;
+                self.phase[j] -= self.phase[j].floor();
+                let age = self.lengths[j] + modulation * (self.phase[j] * 4. - 2.).abs();
+                let z = self.lines[j].sample(0, age);
+                self.low[j] += low * (z - self.low[j]);
+                self.high[j] += high * (z - self.high[j]);
+                *v = z - p[3] * 0.007 * self.low[j] - p[4] * 0.008 * (z - self.high[j]);
+            }
+            let mut wet = early.map(|v| 0.24 * v);
+            for (j, &v) in taps.iter().enumerate() {
+                wet[j % 2] += if j & 2 == 0 { 0.36 * v } else { -0.36 * v };
+            }
+            for stride in [1, 2, 4] {
+                for group in taps.chunks_exact_mut(stride * 2) {
+                    let (left, right) = group.split_at_mut(stride);
+                    for (a, b) in left.iter_mut().zip(right) {
+                        (*a, *b) = (*a + *b, *a - *b);
+                    }
+                }
+            }
+            for (j, line) in self.lines.iter_mut().enumerate() {
+                let input = early[j % 2] * if j < 4 { 0.43 } else { -0.43 };
+                line.push([input + taps[j] * feedback[j] * 0.353_553_38, 0.]);
+            }
+            x[0] += mix * wet[0];
+            x[1] += mix * wet[1];
+        }
+    }
+}

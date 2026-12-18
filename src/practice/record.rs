@@ -1,0 +1,163 @@
+//! The callback sends synchronized dry and wet frames to a bounded queue.
+//! The writer owns both WAV handles. Stopping drains the final block and
+//! explicitly finalizes both headers, including on device shutdown.
+use crate::{wav::float_spec, Frame, Result};
+use rtrb::{Consumer, Producer, RingBuffer};
+use std::{
+    fs::{self, File},
+    io::BufWriter,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+        Arc,
+    },
+    thread::{self, JoinHandle},
+    time::Duration,
+};
+
+#[derive(Clone, Copy)]
+struct Sample {
+    dry: f32,
+    wet: Frame,
+}
+#[derive(Default)]
+struct State {
+    active: AtomicBool,
+    writing: AtomicBool,
+    lost: AtomicUsize,
+}
+
+pub(super) struct Capture {
+    state: Arc<State>,
+    tx: Producer<Sample>,
+}
+type Queue = Consumer<Sample>;
+pub struct Recorder {
+    state: Arc<State>,
+    rx: Option<Queue>,
+    thread: Option<JoinHandle<(Queue, Result<usize>)>>,
+    rate: u32,
+}
+#[derive(Debug, Clone)]
+pub struct Take {
+    pub dry: PathBuf,
+    pub wet: PathBuf,
+}
+
+pub(super) fn pair(rate: u32) -> (Recorder, Capture) {
+    let (tx, rx) = RingBuffer::new(rate as usize * 2);
+    let state = Arc::new(State::default());
+    (
+        Recorder {
+            state: state.clone(),
+            rx: Some(rx),
+            thread: None,
+            rate,
+        },
+        Capture { state, tx },
+    )
+}
+impl Capture {
+    pub fn send(&mut self, dry: &[Frame], wet: &[Frame]) {
+        if !self.state.active.load(SeqCst) {
+            return;
+        }
+        self.state.writing.store(true, SeqCst);
+        if self.state.active.load(SeqCst) {
+            if self.tx.slots() >= dry.len() {
+                for (a, b) in dry.iter().zip(wet) {
+                    let _ = self.tx.push(Sample { dry: a[0], wet: *b });
+                }
+            } else {
+                self.state.lost.fetch_add(dry.len(), SeqCst);
+            }
+        }
+        self.state.writing.store(false, SeqCst);
+    }
+}
+
+type Writer = hound::WavWriter<BufWriter<File>>;
+fn writer(path: &Path, rate: u32, channels: u16) -> Result<Writer> {
+    Ok(hound::WavWriter::new(
+        BufWriter::new(File::create_new(path)?),
+        float_spec(rate, channels),
+    )?)
+}
+fn drain(queue: &mut Queue, state: &State, mut dry: Writer, mut wet: Writer) -> Result<usize> {
+    let mut count = 0;
+    loop {
+        while let Ok(s) = queue.pop() {
+            dry.write_sample(s.dry)?;
+            wet.write_sample(s.wet[0])?;
+            wet.write_sample(s.wet[1])?;
+            count += 1;
+        }
+        if !state.active.load(SeqCst) && !state.writing.load(SeqCst) && queue.is_empty() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    dry.finalize()?;
+    wet.finalize()?;
+    Ok(count)
+}
+impl Recorder {
+    pub fn running(&self) -> bool {
+        self.thread.is_some()
+    }
+    pub fn failed(&self) -> bool {
+        self.thread.as_ref().is_some_and(JoinHandle::is_finished)
+    }
+    pub fn start(&mut self, folder: &Path) -> Result<Take> {
+        if self.running() {
+            return Err("Already recording".into());
+        }
+        fs::create_dir_all(folder)?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_millis();
+        let take = Take {
+            dry: folder.join(format!("{stamp}-dry.wav")),
+            wet: folder.join(format!("{stamp}-wet.wav")),
+        };
+        let dry = writer(&take.dry, self.rate, 1)?;
+        let wet = match writer(&take.wet, self.rate, 2) {
+            Ok(writer) => writer,
+            Err(e) => {
+                drop(dry);
+                let _ = fs::remove_file(&take.dry);
+                return Err(e);
+            }
+        };
+        let mut rx = self.rx.take().ok_or("Recorder unavailable")?;
+        while rx.pop().is_ok() {}
+        let state = self.state.clone();
+        state.lost.store(0, SeqCst);
+        state.active.store(true, SeqCst);
+        self.thread = Some(thread::spawn(move || {
+            let result = drain(&mut rx, &state, dry, wet);
+            state.active.store(false, SeqCst);
+            (rx, result)
+        }));
+        Ok(take)
+    }
+    pub fn stop(&mut self) -> Result<usize> {
+        self.state.active.store(false, SeqCst);
+        let Some(handle) = self.thread.take() else {
+            return Ok(0);
+        };
+        let (rx, result) = handle.join().map_err(|_| "Recording thread failed")?;
+        self.rx = Some(rx);
+        let frames = result?;
+        let lost = self.state.lost.load(SeqCst);
+        if lost != 0 {
+            return Err(format!("Disk too slow: {lost} frames dropped").into());
+        }
+        Ok(frames)
+    }
+}
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}

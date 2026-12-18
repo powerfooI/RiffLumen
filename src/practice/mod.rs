@@ -1,0 +1,362 @@
+//! Practice transport. Re-amping replaces the instrument before the graph;
+//! a backing track and metronome are mixed after the recording tap.
+#[cfg(feature = "media")]
+mod media;
+pub mod record;
+mod stretch;
+mod tuner;
+const MAX_FRAMES: usize = 48_000 * 60 * 20;
+use crate::{wav, Frame, Result};
+use crossbeam_utils::atomic::AtomicCell;
+use rtrb::{Consumer, Producer, RingBuffer};
+use std::{
+    path::Path,
+    sync::{
+        atomic::{
+            AtomicBool, AtomicI8, AtomicU32, AtomicU8,
+            Ordering::{Acquire, Relaxed, Release},
+        },
+        Arc,
+    },
+};
+pub use tuner::{Note, Tuner};
+
+#[derive(Clone, Copy, Debug)]
+#[repr(C, align(8))]
+pub struct Mix {
+    pub bpm: u16,
+    pub beats: u8,
+    pub click: u8,
+    pub track: u8,
+    pub speed: u8,
+    pub repeat: bool,
+    pub tuner: bool,
+}
+impl Default for Mix {
+    fn default() -> Self {
+        Self {
+            bpm: 100,
+            beats: 4,
+            click: 0,
+            track: 55,
+            speed: 100,
+            repeat: false,
+            tuner: false,
+        }
+    }
+}
+const _: () = assert!(AtomicCell::<Mix>::is_lock_free());
+
+#[derive(Clone)]
+pub struct Track {
+    samples: Arc<Vec<Frame>>,
+    peaks: Arc<[f32]>,
+    rate: u32,
+    reamp: bool,
+}
+impl Track {
+    pub fn load(path: &Path, reamp: bool) -> Result<Self> {
+        #[cfg(feature = "media")]
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("wav"))
+        {
+            return media::decode(path, reamp);
+        }
+        let mut wav = hound::WavReader::open(path)?;
+        let spec = wav.spec();
+        if !matches!(spec.channels, 1 | 2)
+            || !(8000..=192000).contains(&spec.sample_rate)
+            || wav.duration() == 0
+            || wav.duration() as usize > MAX_FRAMES
+        {
+            return Err("Expected mono/stereo WAV, up to 57.6 million frames".into());
+        }
+        let mut samples = Vec::with_capacity(wav.duration() as usize);
+        let mut src = wav::samples(&mut wav);
+        while let Some(v) = src.next() {
+            let l = v?;
+            let r = if spec.channels == 2 {
+                src.next().ok_or("Truncated WAV")??
+            } else {
+                l
+            };
+            if !(l.is_finite() && r.is_finite()) {
+                return Err("Invalid WAV".into());
+            }
+            samples.push([l, r]);
+        }
+        Ok(Self::from_samples(samples, spec.sample_rate, reamp))
+    }
+
+    fn from_samples(samples: Vec<Frame>, rate: u32, reamp: bool) -> Self {
+        // Compute a fixed-cost overview once on the decode worker.
+        let peaks = samples
+            .chunks(samples.len().div_ceil(1024))
+            .map(|chunk| {
+                chunk
+                    .iter()
+                    .fold(0_f32, |v, [l, r]| v.max(l.abs()).max(r.abs()))
+            })
+            .collect();
+        Self {
+            samples: Arc::new(samples),
+            peaks,
+            rate,
+            reamp,
+        }
+    }
+
+    /// Peak amplitude of consecutive time slices, combining both channels.
+    pub fn waveform(&self) -> &[f32] {
+        &self.peaks
+    }
+    pub fn duration(&self) -> f32 {
+        self.samples.len() as f32 / self.rate as f32
+    }
+}
+
+#[repr(align(8))]
+#[derive(Default, Copy, Clone)]
+struct Region([u32; 2]);
+
+#[derive(Default)]
+struct Shared {
+    mix: AtomicCell<Mix>,
+    semitones: AtomicI8,
+    new_track: AtomicCell<Option<Box<Track>>>,
+    playing: AtomicBool,
+    cursor: AtomicU32,
+    beat: AtomicU8,
+    seek: AtomicU32,
+    region: AtomicCell<Region>,
+}
+const _: () = assert!(AtomicCell::<Region>::is_lock_free());
+
+pub struct Practice {
+    state: Arc<Shared>,
+    old: Consumer<Box<Track>>,
+    pub tuner: Tuner,
+    pub recorder: record::Recorder,
+}
+pub struct Player {
+    state: Arc<Shared>,
+    retired: Producer<Box<Track>>,
+    track: Option<Box<Track>>,
+    pos: f64,
+    tap: tuner::Tap,
+    capture: record::Capture,
+    clock: Click,
+    stretch: stretch::Stretch,
+    dry: Vec<Frame>,
+    backing: Vec<Frame>,
+    rate: u32,
+}
+pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
+    let state = Arc::new(Shared::default());
+    let (retired, old) = RingBuffer::new(2);
+    let (recorder, capture) = record::pair(rate);
+    let (tuner, tap) = tuner::pair(rate);
+    (
+        Practice {
+            state: state.clone(),
+            old,
+            tuner,
+            recorder,
+        },
+        Player {
+            state,
+            retired,
+            track: None,
+            pos: 0.,
+            tap,
+            capture,
+            clock: Click::default(),
+            stretch: stretch::Stretch::new(rate),
+            rate,
+            dry: vec![[0.; 2]; size],
+            backing: vec![[0.; 2]; size],
+        },
+    )
+}
+impl Practice {
+    pub fn transpose(&self, semitones: i8) {
+        self.state
+            .semitones
+            .store(semitones.clamp(-12, 12), Relaxed);
+    }
+    pub fn update(&self, mix: Mix) {
+        self.state.mix.store(mix);
+    }
+    pub fn playing(&self) -> bool {
+        self.state.playing.load(Acquire)
+    }
+    pub fn play(&self, value: bool) {
+        self.state.playing.store(value, Release);
+    }
+    /// One-based beat within the bar. Zero means the click is stopped.
+    pub fn beat(&self) -> u8 {
+        self.state.beat.load(Relaxed)
+    }
+    pub fn position(&self) -> f32 {
+        f32::from_bits(self.state.cursor.load(Relaxed))
+    }
+    pub fn seek(&self, seconds: f32) {
+        self.state
+            .seek
+            .store(seconds.max(0.).to_bits() + 1, Release);
+    }
+    pub fn region(&self, start: f32, end: f32) {
+        self.state
+            .region
+            .store(Region([start.max(0.).to_bits(), end.max(0.).to_bits()]));
+    }
+    pub fn load(&mut self, track: Track) {
+        self.collect();
+        self.play(false);
+        self.region(0., 0.);
+        self.seek(0.);
+        self.state.new_track.store(Some(Box::new(track)));
+    }
+    pub fn collect(&mut self) {
+        while self.old.pop().is_ok() {}
+    }
+}
+impl Player {
+    pub fn before(&mut self, block: &mut [Frame]) {
+        let mix = self.state.mix.load();
+        if mix.tuner {
+            self.tap.feed(block);
+        }
+        self.backing.fill([0.; 2]);
+        if self.retired.slots() > 0 {
+            if let Some(track) = self.state.new_track.take() {
+                if let Some(old) = self.track.replace(track) {
+                    let _ = self.retired.push(old);
+                }
+                self.pos = 0.;
+                self.stretch.reset();
+            }
+        }
+        if let Some(track) = &self.track {
+            let fs = track.rate as f64;
+            let len = track.samples.len();
+            let request = self.state.seek.swap(0, Acquire);
+            if request != 0 {
+                self.stretch.reset();
+                self.pos = (f32::from_bits(request - 1) as f64 * fs).min(len as f64);
+            }
+            let [a, b] = self
+                .state
+                .region
+                .load()
+                .0
+                .map(|t| (f32::from_bits(t) as f64 * fs).min(len as f64));
+            let start = if a < b { a } else { 0. };
+            let end = if b > a { b } else { len as f64 };
+            if self.state.playing.load(Acquire) {
+                let speed = fs / self.rate as f64 * mix.speed.clamp(25, 200) as f64 * 0.01;
+                let shift = self.state.semitones.load(Relaxed);
+                let pitch = fs / self.rate as f64 * 2_f64.powf(shift as f64 / 12.);
+                let direct = shift == 0 && mix.speed == 100;
+                let region = &track.samples[start as usize..end.ceil() as usize];
+                if self.pos >= end || self.pos < start {
+                    self.stretch.reset();
+                    self.pos = start;
+                }
+                for (x, bg) in block.iter_mut().zip(&mut self.backing) {
+                    if self.pos >= end {
+                        if !mix.repeat {
+                            self.state.playing.store(false, Release);
+                            self.pos = start;
+                            break;
+                        }
+                        self.pos = start + (self.pos - start) % (end - start);
+                        self.stretch.reset();
+                    }
+                    let pair = self
+                        .stretch
+                        .next(region, self.pos - start.floor(), pitch, direct);
+                    if track.reamp {
+                        *x = pair;
+                    } else {
+                        *bg = pair.map(|v| v * mix.track as f32 * 0.01);
+                    }
+                    self.pos += speed;
+                }
+                if !mix.repeat && self.pos >= end {
+                    self.state.playing.store(false, Release);
+                    self.stretch.reset();
+                    self.pos = start;
+                }
+            }
+            self.state
+                .cursor
+                .store(((self.pos / fs) as f32).to_bits(), Relaxed);
+        }
+        self.dry.copy_from_slice(block);
+    }
+    pub fn dry(&self) -> &[Frame] {
+        &self.dry
+    }
+    pub fn after(&mut self, block: &mut [Frame]) {
+        self.capture.send(&self.dry, block);
+        let mix = self.state.mix.load();
+        self.clock.add(&mut self.backing, self.rate, mix);
+        self.state.beat.store(
+            if self.clock.running {
+                self.clock.beat + 1
+            } else {
+                0
+            },
+            Relaxed,
+        );
+        for (x, y) in block.iter_mut().zip(&self.backing) {
+            x[0] += y[0];
+            x[1] += y[1];
+        }
+    }
+}
+
+#[derive(Default)]
+struct Click {
+    phase: f64,
+    age: u32,
+    beat: u8,
+    running: bool,
+}
+impl Click {
+    fn add(&mut self, block: &mut [Frame], rate: u32, mix: Mix) {
+        if mix.click == 0 {
+            self.running = false;
+            return;
+        }
+        if !self.running {
+            self.phase = 0.;
+            self.age = 0;
+            self.beat = 0;
+            self.running = true;
+        }
+        self.beat %= mix.beats.clamp(1, 16);
+        let step = mix.bpm.clamp(30, 300) as f64 / (60. * rate as f64);
+        for x in block {
+            if self.age < rate / 20 {
+                let t = self.age as f32 / rate as f32;
+                let freq = if self.beat == 0 { 1760. } else { 1174.66 };
+                let v = (std::f32::consts::TAU * t * freq).sin()
+                    * (-130. * t).exp()
+                    * mix.click as f32
+                    * 0.005;
+                x[0] += v;
+                x[1] += v;
+            }
+            self.phase += step;
+            self.age += 1;
+            if self.phase >= 1. {
+                self.age = 0;
+                self.phase -= 1.;
+                self.beat = (self.beat + 1) % mix.beats.clamp(1, 16);
+            }
+        }
+    }
+}

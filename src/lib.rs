@@ -1,0 +1,23 @@
+//! RiffLumen's host-independent guitar processor. See [preset] and [Rack].
+mod cabinet;
+mod crunch;
+pub mod dsp;
+pub mod preset;
+mod strike;
+pub mod wav;
+
+pub use dsp::{Format, Frame, Rack};
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+pub mod library;
+pub mod live;
+pub mod practice;
+
+#[cfg(feature = "devices")]
+pub mod audio;
+pub mod editor;
+
+#[cfg(feature = "devices")]
+pub mod midi;
+
+#[cfg(feature = "devices")]
+pub mod session;

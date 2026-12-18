@@ -1,0 +1,205 @@
+use rifflumen::{
+    dsp::db,
+    library, live,
+    preset::{factory, Kind, Pedal, Preset},
+    wav, Format, Rack,
+};
+const FORMAT: Format = Format {
+    rate: 48000,
+    size: 128,
+};
+
+#[test]
+fn parallel_stereo_post_bus_and_linked_safety_ceiling() {
+    let mut board = Preset::empty("Split");
+    board.lanes[0].push(Pedal::new(Kind::Pan).with(&[-100]));
+    board.lanes[1].push(Pedal::new(Kind::Pan).with(&[100]));
+    board.lanes[2].push(Pedal::new(Kind::Gain).with(&[6]));
+    board.blend = 25;
+    let (_ctl, mut live) = live::prepare(&board, FORMAT, 1.).unwrap();
+    let mut block = [[1.; 2]; 128];
+    live.process(&mut block, 1., false);
+    assert_eq!(block[0], [0.75 * db(6.), 0.25 * db(6.)]);
+    live.protect(&mut block);
+    assert!((block[0][0] - db(-1.)).abs() < 1e-6);
+    assert!((block[0][0] / block[0][1] - 3.).abs() < 1e-5);
+    live.process(&mut block, 1., true);
+    block.fill([0.25, 0.5]);
+    live.process(&mut block, 0., true);
+    assert!(block.windows(2).all(|w| w[0][0] > w[1][0]));
+    assert_eq!(block[127], [0.; 2]);
+}
+
+#[test]
+fn edits_coalesce_and_invalid_files_do_not_interrupt_a_queued_recall() {
+    let (mut ctl, mut live) = live::prepare(&factory(4), FORMAT, 1.).unwrap();
+    let mut board = Preset::empty("New");
+    board.lanes[0].push(Pedal::new(Kind::Gain));
+    ctl.submit(&board).unwrap();
+    board.lanes[0][0].set(0, -12);
+    ctl.submit(&board).unwrap();
+    let mut missing = board.clone();
+    missing.lanes[0].push(Pedal::asset(Kind::Ir, "missing-ir.wav".into()));
+    assert!(ctl.submit(&missing).is_err());
+    assert_eq!(ctl.preset(), &board);
+    let mut block = [[0.5; 2]; 128];
+    live.process(&mut block, 1., false);
+    assert_eq!(block[127], [db(-12.) * 0.5; 2]);
+}
+
+#[test]
+fn disabled_delay_does_not_replay_a_frozen_note() {
+    let mut board = Preset::external(None, None, true);
+    let (mut ctl, mut live) = live::prepare(&board, FORMAT, 1.).unwrap();
+    let mut block = [[0.; 2]; 128];
+    block[127] = [1.; 2];
+    live.process(&mut block, 1., false);
+    for on in [false, true] {
+        board.lanes[2][0].enabled = on;
+        ctl.submit(&board).unwrap();
+        block.fill([0.; 2]);
+        live.process(&mut block, 1., false);
+    }
+    for _ in 0..230 {
+        block.fill([0.; 2]);
+        live.process(&mut block, 1., false);
+        assert_eq!(block, [[0.; 2]; 128]);
+    }
+}
+
+#[test]
+fn legacy_strike_delay_and_room_keep_time_across_sample_rates() {
+    for rate in [44100, 48000, 96000] {
+        let mut board = Preset::empty("Legacy STRIKE POST");
+        board.lanes[2] = vec![
+            Pedal::new(Kind::Tape).with(&[500, 20, 20]),
+            Pedal::new(Kind::Reverb).with(&[60, 50, 18]),
+        ];
+        let mut rack = Rack::prepare(&board, Format { rate, ..FORMAT }).unwrap();
+        let mut x = vec![[0.; 2]; (3 * rate as usize).next_multiple_of(128)];
+        x[0] = [1.; 2];
+        for chunk in x.as_chunks_mut::<128>().0 {
+            rack.process(chunk);
+        }
+        let ms = |t: usize| t * rate as usize / 1000;
+        assert_eq!(x[0], [1.; 2]);
+        assert!(x[1..ms(29)].iter().all(|s| *s == [0.; 2]));
+        assert!(x[ms(29)..ms(55)].iter().any(|s| s[0].abs() > 0.01));
+        assert!(x[ms(500)][0] > 0.025);
+        assert!(x[ms(2900)..]
+            .as_flattened()
+            .iter()
+            .all(|s| s.abs() < 0.0001));
+    }
+}
+
+#[test]
+fn portable_ir_preset_keeps_unaligned_wav_tail_without_overwriting() {
+    let root = std::env::temp_dir().join(format!("rl-{}-ir", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let input = root.join("dry.wav");
+    let ir = root.join("cab.wav");
+    let output = root.join("wet.wav");
+    let preset = root.join("rig.json");
+    let write = |path: &std::path::Path, data: &[i16]| {
+        let mut w = hound::WavWriter::create(
+            path,
+            hound::WavSpec {
+                channels: 1,
+                sample_rate: 48000,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            },
+        )
+        .unwrap();
+        for &x in data {
+            w.write_sample(x).unwrap();
+        }
+        w.finalize().unwrap();
+    };
+    let mut x = [0; 131];
+    x[130] = 16384;
+    write(&input, &x);
+    write(&ir, &[16384, 0, -8192]);
+    let board = Preset::external(None, Some(&ir), false);
+    library::save(&board, &preset, false).unwrap();
+    assert!(library::save(&board, &preset, false).is_err());
+    assert!(std::fs::read_to_string(&preset)
+        .unwrap()
+        .contains("\"cab.wav\""));
+    let loaded = library::load(&preset).unwrap();
+    let run = || {
+        wav::render(
+            Rack::prepare(&loaded, FORMAT).unwrap(),
+            &input,
+            &output,
+            1.,
+            false,
+        )
+    };
+    run().unwrap();
+    assert!(run().is_err());
+    let wet: Vec<f32> = hound::WavReader::open(output)
+        .unwrap()
+        .into_samples()
+        .map(|v| v.unwrap())
+        .collect();
+    assert_eq!(wet.len(), 133);
+    assert!((wet[130] - 0.25).abs() < 1e-6);
+    assert!((wet[132] + 0.125).abs() < 1e-6);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(feature = "sharing")]
+#[test]
+fn portable_pack_deduplicates_assets_and_rejects_damage_before_import() {
+    use library::{sharing, Category};
+    let dir = std::env::temp_dir().join(format!("rl-{}-pack", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let src = dir.join("cab.wav");
+    let mut w = hound::WavWriter::create(
+        &src,
+        hound::WavSpec {
+            channels: 2,
+            sample_rate: 44100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .unwrap();
+    for x in [16384_i16, 8192, 16384, 8192, 16384, 8192] {
+        w.write_sample(x).unwrap();
+    }
+    w.finalize().unwrap();
+    let mut preset = Preset::empty("Stereo");
+    let trim = rifflumen::editor::load_asset(
+        &mut preset,
+        0,
+        rifflumen::editor::AssetTarget::Auto,
+        Kind::Ir,
+        src,
+        FORMAT.rate,
+    )
+    .unwrap();
+    assert_eq!(trim, -4);
+    preset.lanes[1] = preset.lanes[0].clone();
+    let pack = dir.join("export");
+    let manifest = sharing::pack(&preset, &pack).unwrap();
+    let root = dir.join("incoming");
+    let file = sharing::import(&pack, &root).unwrap();
+    assert_eq!(sharing::import(&pack, &root).unwrap(), file);
+    assert_eq!(library::scan(&root, Category::Cabinet).unwrap().len(), 1);
+    let mut rack = Rack::prepare(&library::load(&file).unwrap(), FORMAT).unwrap();
+    let mut signal = [[0.; 2]; 128];
+    signal[0] = [1.; 2];
+    rack.process(&mut signal);
+    let sum: f32 = signal.iter().map(|s| s[0]).sum();
+    assert!((sum - 1.5 * db(-4.)).abs() < 1e-5);
+    assert!(signal.iter().all(|s| (s[0] - 2. * s[1]).abs() < 1e-5));
+    let model = library::load(&manifest).unwrap();
+    std::fs::write(model.lanes[0][0].file.as_ref().unwrap(), b"damaged").unwrap();
+    let invalid = dir.join("invalid");
+    assert!(sharing::import(&pack, &invalid).is_err());
+    assert!(!invalid.exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}

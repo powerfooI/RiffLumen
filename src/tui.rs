@@ -1,0 +1,758 @@
+mod chain;
+mod dial;
+mod view;
+
+mod workbench;
+use super::Settings;
+use crossterm::{
+    cursor::{Hide, Show},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+        KeyModifiers, MouseButton, MouseEventKind,
+    },
+    execute,
+    style::ResetColor,
+    terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use ratatui_core::{layout::Rect, terminal::Terminal};
+use ratatui_crossterm::CrosstermBackend;
+use rifflumen::Result;
+use rifflumen::{
+    audio::Monitor,
+    editor::Slot,
+    library::{self, Category},
+    practice::{Mix, Note, Track},
+    preset::{factory, Kind, Preset, FACTORY},
+    session::{default_channel, is_stomp, Session},
+};
+use std::{
+    io::{self, IsTerminal},
+    sync::atomic::Ordering::Relaxed,
+    time::{Duration, Instant},
+};
+use workbench::{Page, Tools};
+
+struct Restore;
+impl Drop for Restore {
+    fn drop(&mut self) {
+        let _ = execute!(
+            io::stdout(),
+            DisableMouseCapture,
+            ResetColor,
+            Show,
+            LeaveAlternateScreen
+        );
+        let _ = terminal::disable_raw_mode();
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Hit {
+    Key(KeyCode),
+    Knob(usize),
+    Switch(usize),
+    Lane(usize),
+    Pedal(Slot),
+    Bank(Kind),
+    Edge(usize, usize),
+    Parameter(usize),
+    Row(usize),
+    Category(usize),
+    Timeline,
+}
+
+#[derive(Default)]
+struct Meter {
+    level: f32,
+    clip_until: Option<Instant>,
+}
+impl Meter {
+    fn tick(&mut self, peak: f32, now: Instant, decay: f32) {
+        self.level = peak.max(self.level * decay);
+        if peak >= 1. {
+            self.clip_until = Some(now + Duration::from_millis(900));
+        } else if self.clip_until.is_some_and(|t| now >= t) {
+            self.clip_until = None;
+        }
+    }
+}
+
+struct Deck {
+    knob: usize,
+    compact: bool,
+    mono: bool,
+    help: bool,
+    hits: Vec<(Rect, Hit)>,
+    meters: [Meter; 2],
+    last: Instant,
+}
+
+impl Deck {
+    fn new() -> Self {
+        Self {
+            knob: 0,
+            compact: false,
+            mono: std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
+            help: false,
+            hits: vec![],
+            meters: Default::default(),
+            last: Instant::now(),
+        }
+    }
+
+    fn tick(&mut self, monitor: Option<&Monitor>) {
+        let now = Instant::now();
+        let decay = (-3.5 * (now - self.last).as_secs_f32()).exp();
+        self.last = now;
+        if let Some(m) = monitor {
+            let c = m.controls();
+            for (meter, value) in self.meters.iter_mut().zip([&c.input, &c.output]) {
+                meter.tick(f32::from_bits(value.swap(0, Relaxed)), now, decay);
+            }
+        } else {
+            self.meters = Default::default();
+        }
+    }
+}
+
+struct Panel {
+    session: Session,
+    deck: Deck,
+    tools: Tools,
+    message: String,
+}
+
+impl Panel {
+    fn input(&mut self, e: Event, s: &Settings) -> Option<Result<bool>> {
+        if let Event::Mouse(m) = e {
+            if m.kind == MouseEventKind::Moved {
+                return None;
+            }
+            if self.tools.page == Page::Chain && !self.deck.help {
+                if matches!(m.kind, MouseEventKind::Down(_)) {
+                    self.tools.learn = None;
+                    self.message.clear();
+                }
+                if let Some(result) = self.chain_mouse(m, s) {
+                    return Some(result.map(|()| false));
+                }
+                if self.tools.chain.drag.is_some() {
+                    return None;
+                }
+            }
+        }
+        let key = self.event(e)?;
+        if self.tools.chain.drag.take().is_some() && key.code == KeyCode::Esc {
+            return Some(Ok(false));
+        }
+        Some(self.dispatch(key, s))
+    }
+
+    fn event(&mut self, e: Event) -> Option<KeyEvent> {
+        let t = &mut self.tools;
+        match e {
+            Event::Key(k) if k.kind != KeyEventKind::Release => Some(k),
+            Event::Mouse(m) => {
+                if self.deck.help && m.kind == MouseEventKind::Down(MouseButton::Left) {
+                    return Some(KeyCode::Esc.into());
+                }
+                let (area, action) = self
+                    .deck
+                    .hits
+                    .iter()
+                    .rev()
+                    .find(|(rect, _)| rect.contains((m.column, m.row).into()))?;
+                match (*action, m.kind) {
+                    (Hit::Timeline, MouseEventKind::Down(MouseButton::Left)) => {
+                        let progress = f32::from(m.column - area.x) / f32::from(area.width);
+                        self.session
+                            .monitor
+                            .as_ref()?
+                            .practice
+                            .seek(progress * t.duration);
+                        Some(KeyCode::Null.into())
+                    }
+                    (Hit::Key(code), MouseEventKind::Down(MouseButton::Left)) => Some(code.into()),
+                    (Hit::Lane(i), MouseEventKind::Down(MouseButton::Left)) => {
+                        t.select(i, 0);
+                        Some(KeyCode::Null.into())
+                    }
+                    (Hit::Category(i), MouseEventKind::Down(MouseButton::Left)) => {
+                        t.query = None;
+                        t.category = i;
+                        Some(KeyCode::Char('u').into())
+                    }
+                    (Hit::Parameter(i), kind) => {
+                        let key = match kind {
+                            MouseEventKind::ScrollUp => KeyCode::Right,
+                            MouseEventKind::ScrollDown => KeyCode::Left,
+                            MouseEventKind::Down(MouseButton::Left) => KeyCode::Null,
+                            _ => return None,
+                        };
+                        t.param = i;
+                        Some(key.into())
+                    }
+                    (Hit::Row(i), MouseEventKind::Down(MouseButton::Left)) => {
+                        let activate = match t.page {
+                            Page::Library | Page::Add => {
+                                t.index = i;
+                                true
+                            }
+                            Page::Jam => {
+                                t.jam = i;
+                                false
+                            }
+                            _ => return None,
+                        };
+                        Some(
+                            if activate {
+                                KeyCode::Enter
+                            } else {
+                                KeyCode::Null
+                            }
+                            .into(),
+                        )
+                    }
+                    (Hit::Row(_), MouseEventKind::ScrollUp) => Some(KeyCode::Up.into()),
+                    (Hit::Row(_), MouseEventKind::ScrollDown) => Some(KeyCode::Down.into()),
+                    (hit @ (Hit::Knob(i) | Hit::Switch(i)), kind) => {
+                        let code = match kind {
+                            MouseEventKind::Down(MouseButton::Left)
+                                if matches!(hit, Hit::Switch(_)) =>
+                            {
+                                KeyCode::Enter
+                            }
+                            MouseEventKind::Down(MouseButton::Left) => KeyCode::Null,
+                            MouseEventKind::ScrollUp => KeyCode::Char(']'),
+                            MouseEventKind::ScrollDown => KeyCode::Char('['),
+                            _ => return None,
+                        };
+                        self.deck.knob = i;
+                        Some(code.into())
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn toggle(&mut self) -> Result<()> {
+        if self.session.monitor.is_some() {
+            if self.tools.page == Page::Calibrate {
+                self.tools.back();
+            }
+            return self.session.stop();
+        }
+        self.session.start()?;
+        if let (Some(track), Some(m)) = (&self.tools.audio, &mut self.session.monitor) {
+            m.practice.load(track.clone());
+            m.practice.region(self.tools.a, self.tools.b);
+        }
+        Ok(())
+    }
+    fn apply(&mut self, next: Preset) -> Result<()> {
+        self.session.apply(next)?;
+        if self.tools.page == Page::Calibrate {
+            self.tools.back();
+        }
+        Ok(())
+    }
+    fn recall(&mut self, next: Preset) -> Result<()> {
+        self.session.recall(next)?;
+        if self.tools.page == Page::Calibrate {
+            self.tools.back();
+        }
+        self.tools.reset_cursor();
+        Ok(())
+    }
+    fn sync(&self) {
+        self.session.sync();
+        if let Some(m) = &self.session.monitor {
+            m.practice.update(self.tools.mix);
+            m.practice.transpose(self.tools.key);
+        }
+    }
+    fn dispatch(&mut self, k: KeyEvent, settings: &Settings) -> Result<bool> {
+        self.tools.learn = None;
+        let live = self.session.monitor.is_some();
+        self.message.clear();
+        if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
+            return Ok(true);
+        }
+        if self.tools.page == Page::Library && self.tools.filter_key(k.code) {
+            return Ok(false);
+        }
+        if self.tools.page == Page::Save {
+            self.save_key(k.code, settings)?;
+            return Ok(false);
+        }
+        match k.code {
+            KeyCode::Esc if self.deck.help => self.deck.help = false,
+            KeyCode::Char('?') | KeyCode::F(1) => self.deck.help = !self.deck.help,
+            KeyCode::Char('m' | 'M') => self.session.change(3, None)?,
+            _ if self.deck.help => {}
+            KeyCode::Esc if self.tools.page != Page::Board => self.tools.back(),
+            KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok(true),
+            KeyCode::Char(' ') if k.kind == KeyEventKind::Press => self.toggle()?,
+            KeyCode::Char('+' | '=') => self.session.change(3, Some(1))?,
+            KeyCode::Char('-') => self.session.change(3, Some(-1))?,
+            KeyCode::Char('b' | 'B') if self.tools.page != Page::Jam => {
+                self.session.bypass = !self.session.bypass
+            }
+            KeyCode::Char('g' | 'G') => {
+                if self.session.bypass {
+                    return Err("请先关闭全局旁通".into());
+                }
+                let c = &self
+                    .session
+                    .monitor
+                    .as_ref()
+                    .ok_or("按空格开启监听后再校准")?
+                    .controls()
+                    .calibration;
+                if self.tools.page == Page::Calibrate {
+                    if let Some(report) = c.report() {
+                        let mut next = self.session.board().clone();
+                        next.level_db = report
+                            .level_db(next.level_db)
+                            .ok_or("信号太弱，请重新测量")?;
+                        self.apply(next)?;
+                        self.tools.back();
+                    }
+                } else {
+                    c.begin();
+                    self.tools.page = Page::Calibrate;
+                }
+            }
+            KeyCode::Char('i' | 'I') if self.tools.page == Page::Calibrate => {
+                let report = self
+                    .session
+                    .monitor
+                    .as_ref()
+                    .and_then(|m| m.controls().calibration.report())
+                    .ok_or("等待测量")?;
+                let mut next = self.session.board().clone();
+                next.input_db = report.input_db().ok_or("输入太弱或已削波，检查声卡增益")?;
+                self.apply(next)?;
+                self.tools.back();
+            }
+            KeyCode::Char('x' | 'X') => self.tools.open(Page::Chain),
+            KeyCode::Char('j' | 'J') => self.tools.open(Page::Jam),
+            KeyCode::Char('l' | 'L') => self.browse(settings)?,
+            KeyCode::Char('s' | 'S') => self.tools.begin_save(&self.session.board().name),
+            KeyCode::Char('t' | 'T') => {
+                self.tools.mix.tuner = !self.tools.mix.tuner;
+                self.tools.page = Page::Jam;
+            }
+            KeyCode::Char('r' | 'R') => self.record(settings)?,
+            KeyCode::F(n @ 2..=5) => self.recall(library::slot(&settings.home, n as usize - 1)?)?,
+            KeyCode::Char(n @ '0'..='9') => {
+                self.recall(factory((n as usize - '0' as usize + 9) % 10))?
+            }
+            _ if self.tools.page != Page::Board => self.tool_key(k, settings)?,
+            KeyCode::Char('f' | 'F') => self.deck.compact = !self.deck.compact,
+            KeyCode::Tab | KeyCode::BackTab => {
+                self.deck.knob = cycle(self.deck.knob, 4, k.code == KeyCode::Tab)
+            }
+            KeyCode::Char('[' | '{') => self.session.change(self.deck.knob, Some(-1))?,
+            KeyCode::Char(']' | '}') => self.session.change(self.deck.knob, Some(1))?,
+            KeyCode::Char('e' | 'E') => self.session.change(2, None)?,
+            KeyCode::Enter => self.session.change(self.deck.knob, None)?,
+            KeyCode::Up | KeyCode::Down if !self.session.inputs.is_empty() => {
+                self.message.clear();
+                let i = cycle(
+                    self.session.input.index,
+                    self.session.inputs.len(),
+                    k.code == KeyCode::Down,
+                );
+                self.session
+                    .input
+                    .select(i, default_channel(self.session.inputs.get(i)), live);
+            }
+            KeyCode::Left | KeyCode::Right if !self.session.outputs.is_empty() => {
+                self.message.clear();
+                let i = cycle(
+                    self.session.output.index,
+                    self.session.outputs.len(),
+                    k.code == KeyCode::Right,
+                );
+                self.session.output.select(i, 0, live);
+            }
+            KeyCode::Char('p' | 'P') if !self.session.outputs.is_empty() => {
+                self.message.clear();
+                self.session.output.channel = cycle(
+                    self.session.output.channel,
+                    self.session.outputs[self.session.output.index]
+                        .channels
+                        .div_ceil(2),
+                    true,
+                )
+            }
+            KeyCode::Char('c' | 'C') if !self.session.inputs.is_empty() => {
+                self.message.clear();
+                self.session.input.channel = cycle(
+                    self.session.input.channel,
+                    self.session.inputs[self.session.input.index].channels,
+                    true,
+                )
+            }
+
+            _ => {}
+        }
+        Ok(false)
+    }
+}
+pub fn run(settings: Settings, board: Preset) -> Result<()> {
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err("请在交互终端运行，或使用 --help / --list / --render".into());
+    }
+    let mut midi = settings
+        .midi
+        .map(rifflumen::midi::Input::connect)
+        .transpose()?;
+    let session = Session::discover(board, settings.format(), settings.gain_db)?;
+    terminal::enable_raw_mode()?;
+    let _guard = Restore;
+    execute!(
+        io::stdout(),
+        EnterAlternateScreen,
+        EnableMouseCapture,
+        Hide,
+        Clear(ClearType::All)
+    )?;
+    let mut term = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    let mut p = Panel {
+        session,
+        deck: Deck::new(),
+        tools: Tools::default(),
+        message: String::new(),
+    };
+    if let Err(e) = library::initialize(&settings.home) {
+        p.message = format!("音色库不可写 · {e}");
+    }
+    if let Some(path) = &settings.track {
+        p.load_track(path.clone(), false)?;
+    }
+    'refresh: loop {
+        if let Err(e) = p.poll_track() {
+            p.message = e.to_string();
+        }
+        if let Some(input) = &mut midi {
+            if let Err(e) = p.midi(input, &settings) {
+                p.message = e.to_string();
+            }
+        }
+        if let Err(e) = p.session.poll() {
+            if p.tools.page == Page::Calibrate {
+                p.tools.back();
+            }
+            p.message = e.to_string();
+        }
+        if let Some(m) = &mut p.session.monitor {
+            if p.tools.mix.tuner {
+                p.tools.note = m.practice.tuner.read();
+            }
+        }
+        p.deck.tick(p.session.monitor.as_ref());
+        term.draw(|frame| view::draw(frame.buffer_mut(), &mut p, &settings))?;
+        let deadline = Instant::now() + Duration::from_millis(if midi.is_some() { 16 } else { 50 });
+        let action = loop {
+            if (p.session.monitor.is_some() || midi.is_some() || p.tools.decoding.is_some())
+                && (Instant::now() >= deadline
+                    || !event::poll(deadline.saturating_duration_since(Instant::now()))?)
+            {
+                continue 'refresh;
+            }
+            let e = event::read()?;
+            if matches!(e, Event::Resize(_, _)) {
+                p.tools.chain.drag = None;
+                continue 'refresh;
+            }
+            if let Some(result) = p.input(e, &settings) {
+                break result;
+            }
+        };
+        match action {
+            Ok(true) => break,
+            Ok(false) => {}
+            Err(e) => p.message = e.to_string(),
+        }
+        p.sync();
+    }
+    p.session.stop()
+}
+
+fn cycle(i: usize, n: usize, forward: bool) -> usize {
+    if forward {
+        (i + 1) % n
+    } else {
+        (i + n - 1) % n
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn panel() -> Panel {
+        let settings = Settings::default();
+        Panel {
+            session: Session::new(
+                factory(1),
+                settings.format(),
+                settings.gain_db,
+                vec![],
+                vec![],
+            ),
+            deck: Deck::new(),
+            tools: Tools::default(),
+            message: String::new(),
+        }
+    }
+    #[test]
+    fn layouts_fit_small_normal_and_wide_terminals() {
+        use ratatui_core::buffer::Buffer;
+        let mut p = panel();
+        let s = Settings::default();
+        for (w, h) in [
+            (1, 1),
+            (39, 12),
+            (40, 13),
+            (52, 15),
+            (56, 16),
+            (67, 21),
+            (68, 22),
+            (76, 22),
+            (80, 24),
+            (89, 27),
+            (90, 28),
+            (98, 32),
+            (105, 34),
+            (130, 41),
+            (188, 56),
+        ] {
+            for mode in 0..10 {
+                p.tools.page = match mode {
+                    4 => Page::Chain,
+                    5 => Page::Add,
+                    6 => Page::Library,
+                    7 => Page::Jam,
+                    8 => Page::Save,
+                    9 => Page::Calibrate,
+                    _ => Page::Board,
+                };
+                p.session = Session::new(
+                    if mode == 1 {
+                        Preset::external(
+                            Some(std::path::Path::new("很长的模型名字\x1b[2J\n.nam")),
+                            None,
+                            false,
+                        )
+                    } else {
+                        factory(1)
+                    },
+                    s.format(),
+                    s.gain_db,
+                    vec![],
+                    vec![],
+                );
+                p.deck.compact = mode == 2;
+                p.deck.help = mode == 3;
+                let area = Rect::new(0, 0, w, h);
+                let mut buf = Buffer::empty(area);
+                view::draw(&mut buf, &mut p, &s);
+                assert!(buf
+                    .content
+                    .iter()
+                    .all(|c| !c.symbol().chars().any(char::is_control)));
+                assert!(p
+                    .deck
+                    .hits
+                    .iter()
+                    .all(|(r, _)| r.right() <= w && r.bottom() <= h));
+                if w >= 40 && h >= 13 && p.tools.page == Page::Chain {
+                    for kind in Kind::ALL {
+                        assert_eq!(
+                            p.deck
+                                .hits
+                                .iter()
+                                .filter(|(_, hit)| matches!(hit,Hit::Bank(k) if k==kind))
+                                .count(),
+                            1
+                        );
+                    }
+                }
+                if w >= 40 && !p.deck.help && p.tools.page == Page::Board {
+                    assert_eq!(
+                        p.deck
+                            .hits
+                            .iter()
+                            .filter(|(_, a)| matches!(a, Hit::Knob(_)))
+                            .count(),
+                        4
+                    );
+                    assert_eq!(
+                        p.deck
+                            .hits
+                            .iter()
+                            .filter(|(_, a)| matches!(a, Hit::Switch(_)))
+                            .count(),
+                        4
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dual_delay_knobs_follow_tabs_and_clickable_pages() {
+        let mut p = panel();
+        let settings = Settings::default();
+        p.recall(factory(4)).unwrap();
+        p.tools.page = Page::Chain;
+        p.tools.select(2, 1);
+        for (w, h) in [(52, 16), (80, 24), (104, 28), (130, 40)] {
+            for i in 0..9 {
+                let mut buf = ratatui_core::buffer::Buffer::empty(Rect::new(0, 0, w, h));
+                view::draw(&mut buf, &mut p, &settings);
+                assert_eq!(p.tools.param, i);
+                assert!(p
+                    .deck
+                    .hits
+                    .iter()
+                    .any(|(_, hit)| matches!(hit, Hit::Parameter(k) if *k == i)));
+                p.dispatch(KeyCode::Tab.into(), &settings).unwrap();
+            }
+        }
+        assert_eq!(p.tools.param, 0);
+        let mut buf = ratatui_core::buffer::Buffer::empty(Rect::new(0, 0, 130, 40));
+        view::draw(&mut buf, &mut p, &settings);
+        let (r, _) = p
+            .deck
+            .hits
+            .iter()
+            .find(|(_, hit)| matches!(hit, Hit::Parameter(3)))
+            .unwrap();
+        let click = Event::Mouse(crossterm::event::MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: r.x + 1,
+            row: r.y,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(!p.input(click, &settings).unwrap().unwrap());
+        assert_eq!(p.tools.param, 3);
+        p.dispatch(KeyCode::Right.into(), &settings).unwrap();
+        assert_eq!(p.session.board().lanes[2][0].values[3], 41);
+        p.dispatch(KeyCode::BackTab.into(), &settings).unwrap();
+        assert_eq!(p.tools.param, 2);
+    }
+
+    #[test]
+    fn dragging_from_the_bank_previews_then_commits_once_and_can_be_cancelled() {
+        use crossterm::event::MouseEvent;
+        use MouseEventKind::{Down, Drag, Up};
+        let mut p = panel();
+        let settings = Settings::default();
+        p.tools.page = Page::Chain;
+        let draw = |p: &mut Panel| {
+            view::draw(
+                &mut ratatui_core::buffer::Buffer::empty(Rect::new(0, 0, 104, 28)),
+                p,
+                &settings,
+            );
+        };
+        let pointer = |p: &mut Panel, kind, (column, row)| {
+            let event = Event::Mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            });
+            assert!(!p.input(event, &settings).unwrap().unwrap());
+            draw(p);
+        };
+        draw(&mut p);
+        let find = |accept: fn(Hit) -> bool| {
+            let (rect, _) = p.deck.hits.iter().find(|(_, hit)| accept(*hit)).unwrap();
+            (rect.x + 1, rect.y)
+        };
+        let chorus = find(|h| matches!(h, Hit::Bank(Kind::Chorus)));
+        let b = find(|h| matches!(h, Hit::Pedal(Slot { lane: 1, index: 0 })));
+        let a = find(|h| matches!(h, Hit::Pedal(Slot { lane: 0, index: 0 })));
+        let left = MouseButton::Left;
+        pointer(&mut p, Down(left), chorus);
+        pointer(&mut p, Drag(left), b);
+        assert!(p.session.board().lanes[1].is_empty());
+        pointer(&mut p, Up(left), b);
+        assert_eq!(p.session.board().lanes[1].len(), 1);
+        let saved = p.session.board().clone();
+        pointer(&mut p, Down(left), b);
+        pointer(&mut p, Drag(left), a);
+        pointer(&mut p, Up(left), (0, 0));
+        assert_eq!(p.session.board(), &saved);
+        pointer(&mut p, Down(left), b);
+        pointer(&mut p, Up(left), a);
+        assert!(p.session.board().lanes[1].is_empty());
+        assert_eq!(p.session.board().lanes[0][0], saved.lanes[1][0]);
+    }
+
+    #[test]
+    fn monitoring_starts_at_unity_with_stream_closed() {
+        let mut p = panel();
+        assert!(p.session.monitor.is_none());
+        assert_eq!(p.session.db, 0);
+        p.recall(factory(4)).unwrap();
+        assert_eq!(p.session.db, 0);
+    }
+
+    #[test]
+    fn master_keys_stop_at_symmetric_limits() {
+        let mut p = panel();
+        let s = Settings::default();
+        for (key, count, target) in [('+', 61, 60), ('-', 121, -60), ('+', 60, 0)] {
+            for _ in 0..count {
+                p.dispatch(KeyCode::Char(key).into(), &s).unwrap();
+            }
+            assert_eq!(p.session.db, target);
+        }
+        assert!(!p.session.dirty());
+    }
+
+    #[test]
+    fn presets_and_individual_switches_preserve_master_and_mute() {
+        let mut p = panel();
+        p.session.muted = true;
+        p.session.db = -24;
+        p.session.change(0, None).unwrap();
+        p.session.change(1, None).unwrap();
+        p.session.change(2, None).unwrap();
+        assert!(
+            p.session.dials().drive_off && p.session.dials().tone_off && p.session.dials().echo
+        );
+        p.recall(factory(2)).unwrap();
+        assert_eq!(*p.session.board(), factory(2));
+        assert!(p.session.muted);
+        assert_eq!(p.session.db, -24);
+        p.deck.knob = 2;
+        for _ in 0..100 {
+            p.session.change(2, Some(-1)).unwrap();
+        }
+        assert_eq!(p.session.dials().level, 0);
+        assert!(!p.session.dials().echo);
+        p.session.change(2, None).unwrap();
+        assert!(p.session.dials().echo && p.session.dials().level > 0);
+    }
+
+    #[test]
+    fn peak_decays_and_clip_indicator_expires() {
+        let now = Instant::now();
+        let mut meter = Meter::default();
+        meter.tick(1., now, 0.);
+        meter.tick(0., now + Duration::from_millis(200), 0.5);
+        assert_eq!(meter.level, 0.5);
+        assert!(meter.clip_until.is_some());
+        meter.tick(0., now + Duration::from_secs(1), 0.1);
+        assert!(meter.clip_until.is_none());
+    }
+}

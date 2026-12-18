@@ -1,0 +1,379 @@
+//! Serializable control-plane model. A preset never contains audio buffers,
+//! device selections, or a frontend's cursor state.
+use crate::Result;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const MAX_PEDALS: usize = 32;
+pub const MAX_PARAMS: usize = 9;
+pub const LANES: [&str; 3] = ["A", "B", "POST"];
+
+#[derive(Clone, Copy, Debug)]
+pub struct Parameter {
+    pub name: &'static str,
+    pub unit: &'static str,
+    pub min: i16,
+    pub max: i16,
+    pub default: i16,
+    pub step: i16,
+}
+
+const fn param(
+    name: &'static str,
+    unit: &'static str,
+    min: i16,
+    max: i16,
+    default: i16,
+    step: i16,
+) -> Parameter {
+    Parameter {
+        name,
+        unit,
+        min,
+        max,
+        default,
+        step,
+    }
+}
+const fn pct(name: &'static str, default: i16) -> Parameter {
+    param(name, "%", 0, 100, default, 1)
+}
+const fn db(name: &'static str, default: i16) -> Parameter {
+    param(name, "dB", -18, 18, default, 1)
+}
+const DRIVE: Parameter = param("Drive", "dB", -36, 18, 0, 1);
+const LEVEL: Parameter = db("Level", 0);
+const RATE: Parameter = param("Rate", "mHz", 50, 8000, 500, 50);
+const DEPTH: Parameter = pct("Depth", 60);
+const MIX: Parameter = pct("Mix", 35);
+const FEEDBACK: Parameter = param("Feedback", "%", 0, 85, 28, 1);
+const RELEASE: Parameter = param("Release", "ms", 10, 600, 120, 5);
+const THRESHOLD: Parameter = param("Threshold", "dB", -80, 0, -52, 1);
+
+// Single source of truth for value ranges, defaults, editor and MIDI labels.
+macro_rules! catalog {
+    ($($kind:ident => $name:literal [$($param:expr),*]),* $(,)?) => {
+        #[derive(Serialize, Deserialize, Copy, Clone, PartialEq, Eq, Debug)]
+        #[serde(rename_all="snake_case")]
+        pub enum Kind { $($kind),* }
+        impl Kind {
+            pub const ALL: &'static [Kind] = &[$(Self::$kind),*];
+            pub fn name(self) -> &'static str {match self {$(Self::$kind => $name),*}}
+            pub fn parameters(self) -> &'static [Parameter] {
+                match self {$(Self::$kind => { const P: &[Parameter] = &[$($param),*]; P }),*}
+            }
+        }
+    };
+}
+catalog! {
+    Gate => "Noise Gate" [THRESHOLD, RELEASE, param("Range","dB",6,80,55,1)],
+    Compressor => "Compressor" [param("Threshold","dB",-60,0,-24,1),param("Ratio",":1",1,20,4,1),db("Makeup",4)],
+    Overdrive => "Overdrive" [param("Gain","dB",0,42,19,1),pct("Tone",55),db("Level",-6)],
+    Distortion => "Distortion" [param("Gain","dB",0,60,32,1),pct("Tone",48),db("Level",-8)],
+    Crunch => "Classic Amp" [DRIVE, LEVEL],
+    Strike => "British 800" [DRIVE, LEVEL],
+    Nam => "NAM" [DRIVE, LEVEL],
+    Ir => "Cabinet IR" [param("Level","dB",-48,18,0,1)],
+    Gain => "Gain" [param("Trim","dB",-36,18,0,1)],
+    Tilt => "Tone" [pct("Tilt",50)],
+    Eq => "3 Band EQ" [db("120 Hz",0),db("800 Hz",0),db("3.2 kHz",0)],
+    Peak => "Parametric EQ" [param("Freq","Hz",30,16000,1000,10),db("Gain",0),param("Q","×0.1",2,100,10,1)],
+    Wah => "Wah" [pct("Pedal",50),param("Q","×0.1",4,80,23,1),MIX],
+    Chorus => "Chorus" [RATE,DEPTH,MIX],
+    Flanger => "Flanger" [RATE,DEPTH,MIX],
+    Phaser => "Phaser" [RATE,DEPTH,MIX],
+    Tremolo => "Tremolo" [param("Rate","mHz",50,15000,4200,50),DEPTH,pct("Spread",25)],
+    Pitch => "Pitch Shift" [param("Shift","st",-24,24,-12,1),pct("Mix",100)],
+    Doubler => "Doubler" [param("Width","ms",4,45,18,1),MIX],
+    Echo => "Twin Echo" [pct("Mix",55)],
+    Delay => "Delay" [param("Time","ms",10,2000,375,5),FEEDBACK,pct("Mix",25)],
+    Tape => "Tape Echo" [param("Time","ms",10,2000,500,5),FEEDBACK,pct("Mix",20)],
+    Reverb => "Room" [pct("Decay",52),pct("Damping",50),pct("Mix",18)],
+    Pan => "Pan" [param("Pan","%",-100,100,0,1), LEVEL],
+    Limiter => "Limiter" [param("Ceiling","dB",-24,0,-1,1), RELEASE],
+    CustomGate => "Custom Gate" [pct("Threshold",35),pct("Attack",25),pct("Release",60)],
+    MagicWah => "Magic Wah" [pct("Range",50),pct("Q",50),pct("Volume",50),pct("Position",100)],
+    GreenDrive => "Green Drive" [pct("Gain",0),pct("Tone",80),pct("Volume",60)],
+    Brit2204 => "Brit 2204" [pct("Gain",50),pct("Presence",60),pct("Master",50),
+        pct("Bass",50),pct("Middle",30),pct("Treble",50)],
+    V30 => "V30 4x12" [pct("Volume",50),param("Low Cut","Hz",19,2000,19,1),
+        param("High Cut","Hz",2000,20001,20001,1)],
+    Volume => "Volume" [pct("Volume",100)],
+    DualDelay => "Dual Delay" [param("Tempo","BPM",40,300,120,1),pct("FB L",30),pct("Mix",13),
+        pct("FB R",40),pct("L to R",10),pct("R to L",10),
+        param("Low Cut","Hz",100,1000,400,10),param("High Cut","Hz",1000,10000,10000,100),pct("Level",50)],
+    Concert => "Concert" [param("Pre Delay","ms",0,300,60,1),pct("Decay",45),pct("Mix",18),
+        pct("Low Damp",75),pct("Hi Damp",50),pct("Mod",50)],
+}
+
+impl Kind {
+    pub fn needs_file(self) -> bool {
+        matches!(self, Self::Nam | Self::Ir)
+    }
+    pub fn is_head(self) -> bool {
+        matches!(
+            self,
+            Self::Nam | Self::Crunch | Self::Strike | Self::Brit2204
+        )
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Pedal {
+    pub kind: Kind,
+    pub enabled: bool,
+    /// Existing v1 pedals keep their three entries, including padding.
+    pub values: Vec<i16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+    /// Original v1 bindings: first three knobs, then the footswitch.
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub midi: [Option<u8>; 4],
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub extra_midi: [Option<u8>; MAX_PARAMS - 3],
+}
+fn unassigned<const N: usize>(v: &[Option<u8>; N]) -> bool {
+    v.iter().all(Option::is_none)
+}
+impl Pedal {
+    pub fn new(kind: Kind) -> Self {
+        let mut values = vec![0; kind.parameters().len().max(3)];
+        for (dst, p) in values.iter_mut().zip(kind.parameters()) {
+            *dst = p.default;
+        }
+        Self {
+            kind,
+            enabled: true,
+            values,
+            file: None,
+            midi: [None; 4],
+            extra_midi: [None; MAX_PARAMS - 3],
+        }
+    }
+    pub fn asset(kind: Kind, path: PathBuf) -> Self {
+        Self {
+            file: Some(path),
+            ..Self::new(kind)
+        }
+    }
+    pub fn with(mut self, values: &[i16]) -> Self {
+        for (i, v) in values.iter().enumerate() {
+            self.set(i, *v);
+        }
+        self
+    }
+    pub fn set(&mut self, index: usize, value: i16) {
+        if let Some(p) = self.kind.parameters().get(index) {
+            self.values[index] = value.clamp(p.min, p.max);
+        }
+    }
+    pub fn cc(&self, index: usize) -> Option<u8> {
+        if index < 3 {
+            self.midi[index]
+        } else {
+            self.extra_midi.get(index - 3).copied().flatten()
+        }
+    }
+    pub fn bind(&mut self, index: usize, number: u8) {
+        if index < 3 {
+            self.midi[index] = Some(number);
+        } else if let Some(slot) = self.extra_midi.get_mut(index - 3) {
+            *slot = Some(number);
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Preset {
+    pub version: u8,
+    pub name: String,
+    pub input_db: i16,
+    pub level_db: i16,
+    /// B's share of the linear parallel mix. With B empty, A passes at unity.
+    pub blend: u8,
+    /// Parallel paths A and B, followed by the common serial bus.
+    pub lanes: [Vec<Pedal>; 3],
+}
+
+impl Preset {
+    pub fn empty(name: &str) -> Self {
+        Self {
+            version: 1,
+            name: name.to_owned(),
+            input_db: 0,
+            level_db: 0,
+            blend: 50,
+            lanes: Default::default(),
+        }
+    }
+    pub fn pedals(&self) -> impl Iterator<Item = &Pedal> {
+        self.lanes.iter().flatten()
+    }
+    pub fn validate(&self) -> Result<()> {
+        if self.version != 1 {
+            return Err(format!("Unsupported preset version {}", self.version).into());
+        }
+        if self.name.trim().is_empty()
+            || self.name.len() > 160
+            || self.name.chars().any(char::is_control)
+        {
+            return Err("Invalid preset name".into());
+        }
+        if !(-24..=24).contains(&self.input_db)
+            || !(-48..=24).contains(&self.level_db)
+            || self.blend > 100
+        {
+            return Err("Preset level or blend out of range".into());
+        }
+        if self.pedals().count() > MAX_PEDALS {
+            return Err(format!("Maximum {MAX_PEDALS} pedals").into());
+        }
+        for pedal in self.pedals() {
+            let count = pedal.kind.parameters().len();
+            if count > MAX_PARAMS || pedal.values.len() != count.max(3) {
+                return Err(format!("{}: invalid parameter count", pedal.kind.name()).into());
+            }
+            if pedal
+                .midi
+                .iter()
+                .chain(&pedal.extra_midi)
+                .flatten()
+                .any(|&cc| cc >= 120)
+            {
+                return Err("MIDI CC must be 0–119".into());
+            }
+            if pedal.kind.needs_file() != pedal.file.is_some()
+                || pedal
+                    .file
+                    .as_ref()
+                    .is_some_and(|p| p.as_os_str().is_empty())
+            {
+                return Err(format!("{}: invalid asset", pedal.kind.name()).into());
+            }
+            for (v, p) in pedal.values.iter().zip(pedal.kind.parameters()) {
+                if !(p.min..=p.max).contains(v) {
+                    return Err(format!("{} / {} out of range", pedal.kind.name(), p.name).into());
+                }
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn same_topology(&self, other: &Self) -> bool {
+        self.lanes.iter().zip(&other.lanes).all(|(a, b)| {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|(x, y)| x.kind == y.kind && x.file == y.file)
+        })
+    }
+    pub fn external(nam: Option<&Path>, ir: Option<&Path>, echo: bool) -> Self {
+        let mut p = Self::empty("EXTERNAL");
+        let path = &mut p.lanes[0];
+        path.push(nam.map_or_else(
+            || Pedal::new(Kind::Gain),
+            |f| Pedal::asset(Kind::Nam, f.into()),
+        ));
+        if let Some(f) = ir {
+            path.push(Pedal::asset(Kind::Ir, f.into()));
+        }
+        path.push(Pedal::new(Kind::Tilt));
+        p.lanes[2].push(Pedal {
+            enabled: echo,
+            ..Pedal::new(Kind::Echo)
+        });
+        p
+    }
+}
+
+pub const FACTORY: [&str; 10] = [
+    "CLEAN", "CRUNCH", "LEAD", "SPACE", "STRIKE", "BASS DI", "GLASS", "HEAVY", "SWELL", "DUAL",
+];
+pub fn factory(index: usize) -> Preset {
+    use Kind::*;
+    let index = if index < FACTORY.len() { index } else { 1 };
+    let mut p = Preset::empty(FACTORY[index]);
+    let a = &mut p.lanes[0];
+    let pedal = Pedal::new;
+    match index {
+        0..=3 => {
+            // Compensation measured with the same DI, independent of master gain.
+            let (drive, tone, echo, on, trim) = [
+                (-30, 60, 32, false, 9),
+                (0, 50, 55, false, 1),
+                (10, 42, 24, true, 0),
+                (-20, 38, 64, true, 1),
+            ][index];
+            p.level_db = trim;
+            a.push(pedal(Crunch).with(&[drive]));
+            a.push(pedal(Tilt).with(&[tone]));
+            p.lanes[2].push(Pedal {
+                enabled: on,
+                ..pedal(Echo).with(&[echo])
+            });
+        }
+        4 => {
+            // A00-1 wraps its serial chain onto row B. Here B is parallel,
+            // so delay and hall go on the serial POST bus.
+            a.extend([
+                pedal(CustomGate),
+                Pedal {
+                    enabled: false,
+                    ..pedal(MagicWah)
+                },
+                pedal(GreenDrive),
+                pedal(Brit2204),
+                pedal(V30),
+                pedal(Volume),
+            ]);
+            p.lanes[2] = vec![pedal(DualDelay), pedal(Concert)];
+            p.level_db = 3;
+        }
+        5 => {
+            a.extend([pedal(Compressor), pedal(Eq).with(&[3, -2, 2])]);
+            p.lanes[1] = vec![
+                pedal(Overdrive).with(&[14, 35, -6]),
+                pedal(Crunch).with(&[-13]),
+            ];
+            p.blend = 30;
+            p.level_db = 5;
+        }
+        6 => {
+            a.extend([
+                pedal(Compressor),
+                pedal(Crunch).with(&[-32]),
+                pedal(Tilt).with(&[66]),
+            ]);
+            p.lanes[2] = vec![pedal(Chorus), pedal(Reverb).with(&[72, 35, 28])];
+            p.level_db = 17;
+        }
+        7 => {
+            a.extend([
+                pedal(Gate).with(&[-46]),
+                pedal(Overdrive).with(&[11, 65, -5]),
+                pedal(Strike).with(&[5]),
+                pedal(Eq).with(&[2, -4, 2]),
+            ]);
+            p.lanes[2] = vec![pedal(Doubler)];
+        }
+        8 => {
+            a.extend([
+                pedal(Crunch).with(&[-24]),
+                pedal(Tremolo).with(&[2200, 70, 85]),
+            ]);
+            p.lanes[2] = vec![
+                pedal(Delay).with(&[480, 55, 42]),
+                pedal(Reverb).with(&[82, 58, 40]),
+            ];
+            p.level_db = 6;
+        }
+        _ => {
+            a.extend([pedal(Crunch).with(&[-10]), pedal(Pan).with(&[-85])]);
+            p.lanes[1] = vec![pedal(Strike), pedal(Pan).with(&[85])];
+            p.lanes[2] = vec![pedal(Delay).with(&[320, 20, 14]), pedal(Reverb)];
+            p.level_db = 5;
+        }
+    }
+    p
+}

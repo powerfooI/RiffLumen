@@ -1,0 +1,465 @@
+//! Fixed-block stereo DSP. Only preparation and file export perform I/O.
+//! Distinct lanes own their history; no processor points back into an editor.
+mod level;
+mod rig;
+mod time;
+
+use crate::{
+    cabinet::impulse,
+    cabinet::Cabinet,
+    crunch::Crunch,
+    preset::{Kind, Pedal, Preset, MAX_PARAMS, MAX_PEDALS},
+    strike::Amp,
+    Result,
+};
+pub(crate) use level::Dynamics;
+use nam_rs::{Model, NamModel};
+
+pub type Frame = [f32; 2];
+pub fn db(value: f32) -> f32 {
+    10_f32.powf(value * 0.05)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Format {
+    pub rate: u32,
+    pub size: usize,
+}
+impl Format {
+    pub fn validate(self) -> Result<()> {
+        if !matches!(self.size, 64 | 128 | 256 | 512) || !(32_000..=192_000).contains(&self.rate) {
+            return Err("Use 64/128/256/512 frames and 32–192 kHz".into());
+        }
+        Ok(())
+    }
+}
+enum Processor {
+    CustomGate(rig::Gate),
+    Green(rig::Green),
+    Head(Box<rig::Head>),
+    Dual(time::Dual),
+    Concert(Box<time::Hall>),
+    Classic(Crunch),
+    British(Box<Amp>),
+    Neural(Box<Model>),
+    Cabinet(Box<[Cabinet; 2]>, rig::CabFilter),
+    Drive(level::Drive),
+    Filter(Box<level::Equalizer>),
+    Dynamics(Dynamics),
+    Delay(time::Delay),
+    Reverb(time::Room),
+    Mod(time::Modulator),
+    Level,
+}
+struct Unit {
+    kind: Kind,
+    processor: Processor,
+    values: [f32; MAX_PARAMS],
+    on: bool,
+    mix: f32,
+    trim: f32,
+    ir_tail: usize,
+}
+
+fn values(p: &Pedal) -> [i16; MAX_PARAMS] {
+    let mut out = [0; MAX_PARAMS];
+    out[..p.values.len()].copy_from_slice(&p.values);
+    out
+}
+impl Unit {
+    fn prepare(p: &Pedal, format: Format) -> Result<Self> {
+        let Format { rate, size } = format;
+        use Kind::*;
+        let mut ir_tail = 0;
+        let processor = match p.kind {
+            CustomGate => Processor::CustomGate(rig::Gate::default()),
+            GreenDrive => Processor::Green(rig::Green::new(rate)),
+            Brit2204 => Processor::Head(Box::new(rig::Head::new(rate))),
+            DualDelay => Processor::Dual(time::Dual::new(rate)),
+            Concert => Processor::Concert(Box::new(time::Hall::new(rate))),
+            Crunch => Processor::Classic(crate::crunch::Crunch::new(rate)),
+            Strike => Processor::British(Box::new(Amp::new(rate))),
+            Nam => {
+                let path = p.file.as_ref().ok_or("Missing NAM")?;
+                let file =
+                    NamModel::from_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let mut model = Model::from_nam(&file)?;
+                if model.expected_sample_rate() != rate as f64 {
+                    return Err(format!(
+                        "NAM expects {} Hz, got {rate} Hz",
+                        model.expected_sample_rate()
+                    )
+                    .into());
+                }
+                if let Some(container) = model.as_slimmable_mut() {
+                    container.set_slim_size(1.);
+                }
+                Processor::Neural(Box::new(model))
+            }
+            Ir | V30 => {
+                let ir = if p.kind == V30 {
+                    vec![rig::v30(rate)]
+                } else {
+                    impulse(p.file.as_ref().ok_or("Missing IR")?, rate)?
+                };
+                ir_tail = ir[0].len() - 1;
+                Processor::Cabinet(
+                    Box::new(std::array::from_fn(|ch| {
+                        Cabinet::new(&ir[ch % ir.len()], size)
+                    })),
+                    rig::CabFilter::default(),
+                )
+            }
+            Gain | Pan | Volume => Processor::Level,
+            Overdrive | Distortion => Processor::Drive(level::Drive::new(rate)),
+            Tilt | Eq | Peak | Wah | MagicWah => {
+                Processor::Filter(Box::new(level::Equalizer::new(rate)))
+            }
+            Compressor | Gate | Limiter => Processor::Dynamics(Dynamics::new(rate)),
+            Echo | Delay | Tape | Doubler => Processor::Delay(time::Delay::new(rate, p.kind)),
+            Chorus | Flanger | Phaser | Tremolo | Pitch => {
+                Processor::Mod(time::Modulator::new(rate))
+            }
+            Reverb => Processor::Reverb(time::Room::new(rate)),
+        };
+        let values = values(p).map(f32::from);
+        Ok(Self {
+            kind: p.kind,
+            processor,
+            values,
+            on: p.enabled,
+            mix: u8::from(p.enabled) as f32,
+            trim: initial_trim(p.kind, values[0]),
+            ir_tail,
+        })
+    }
+    fn tail(&self, rate: usize) -> usize {
+        if !self.on {
+            return 0;
+        }
+        let [time, feedback, ..] = self.values;
+        match self.kind {
+            Kind::DualDelay => time::Dual::tail(rate, &self.values),
+            Kind::Concert => time::Hall::tail(rate, &self.values),
+            Kind::Echo => rate * 6 / 10,
+            Kind::Delay | Kind::Tape => {
+                let repeats = if feedback <= 0. {
+                    1.
+                } else {
+                    1. + (0.001_f32.ln() / (feedback * 0.01).ln()).ceil()
+                };
+                (time * repeats * rate as f32 / 1000.) as usize
+            }
+            Kind::Reverb => {
+                ((0.044 * 0.001_f32.ln() / (0.51 + 0.0045 * time).ln()).ceil() * rate as f32)
+                    as usize
+            }
+            Kind::Chorus | Kind::Pitch | Kind::Flanger | Kind::Doubler => rate / 16,
+            _ => self.ir_tail,
+        }
+    }
+    fn reset(&mut self, rate: u32) {
+        match &mut self.processor {
+            Processor::CustomGate(f) => *f = rig::Gate::default(),
+            Processor::Green(f) => *f = rig::Green::new(rate),
+            Processor::Head(f) => **f = rig::Head::new(rate),
+            Processor::Dual(f) => f.reset(),
+            Processor::Concert(f) => f.reset(),
+            Processor::Classic(amp) => *amp = Crunch::new(rate),
+            Processor::British(amp) => **amp = Amp::new(rate),
+            Processor::Neural(amp) => amp.reset(),
+            Processor::Cabinet(cabs, filter) => {
+                *filter = rig::CabFilter::default();
+                for cab in cabs.iter_mut() {
+                    cab.reset();
+                }
+            }
+            Processor::Drive(f) => *f = level::Drive::new(rate),
+            Processor::Filter(f) => **f = level::Equalizer::new(rate),
+            Processor::Dynamics(f) => *f = Dynamics::new(rate),
+            Processor::Delay(f) => f.reset(),
+            Processor::Reverb(f) => f.reset(),
+            Processor::Mod(f) => f.reset(),
+            Processor::Level => {}
+        }
+        self.trim = initial_trim(self.kind, self.values[0]);
+    }
+    fn run(&mut self, data: &mut [Frame], tmp: &mut Scratch, valid: usize, rate: f32) {
+        if !self.on && self.mix == 0. {
+            return;
+        }
+        let target = u8::from(self.on) as f32;
+        if target != self.mix {
+            tmp.dry.copy_from_slice(data);
+        }
+        let [a, b, c, ..] = self.values;
+        let p = [a, b, c];
+        match &mut self.processor {
+            Processor::CustomGate(f) => f.run(data, rate, p),
+            Processor::Green(f) => f.run(data, rate, p),
+            Processor::Head(f) => f.run(data, rate, &self.values),
+            Processor::Dual(f) => f.run(data, rate, &self.values),
+            Processor::Concert(f) => f.run(data, rate, &self.values),
+            Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => {
+                let drive = db(p[0]);
+                let step = (drive - self.trim) / data.len() as f32;
+                for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
+                    self.trim += step;
+                    *out = (x[0] + x[1]) * 0.5 * self.trim;
+                }
+                self.trim = drive;
+                let mut level = db(p[1]);
+                if self.kind != Kind::Nam {
+                    level *= drive.sqrt().recip().clamp(1., 5.);
+                }
+                match &mut self.processor {
+                    Processor::Classic(amp) => amp.process(&mut tmp.mono),
+                    Processor::British(amp) => amp.process(&mut tmp.mono),
+                    Processor::Neural(amp) => {
+                        // A delay, reverb or IR may precede this model. Include
+                        // upstream tails but avoid exciting a DC-biased model
+                        // once the whole upstream path has fallen silent.
+                        let end = if valid == tmp.mono.len() {
+                            valid
+                        } else {
+                            tmp.mono[valid..]
+                                .iter()
+                                .rposition(|&v| v != 0.)
+                                .map_or(valid, |i| valid + i + 1)
+                        };
+                        if end > 0 {
+                            amp.process_buffer(&mut tmp.mono[..end]);
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+                for (x, s) in data.iter_mut().zip(&tmp.mono) {
+                    *x = [s * level; 2];
+                }
+            }
+            Processor::Cabinet(cabs, filter) => {
+                let gain = if self.kind == Kind::V30 {
+                    p[0] * 0.02
+                } else {
+                    db(p[0])
+                };
+                for ch in 0..2 {
+                    for (s, x) in tmp.mono.iter_mut().zip(data.iter()) {
+                        *s = x[ch];
+                    }
+                    cabs[ch].process(&mut tmp.mono);
+                    for (x, s) in data.iter_mut().zip(&tmp.mono) {
+                        x[ch] = s * gain;
+                    }
+                }
+                if self.kind == Kind::V30 {
+                    filter.run(data, rate, p);
+                }
+            }
+            Processor::Level if self.kind == Kind::Volume => {
+                let gain = p[0] * 0.01;
+                ramp(data, self.trim, gain);
+                self.trim = gain;
+            }
+            Processor::Level => {
+                let (l, r) = if self.kind == Kind::Pan {
+                    let pan = p[0] * 0.01;
+                    let g = db(p[1]);
+                    (g * (1. - pan.max(0.)), g * (1. + pan.min(0.)))
+                } else {
+                    (db(p[0]), db(p[0]))
+                };
+                for x in data.iter_mut() {
+                    x[0] *= l;
+                    x[1] *= r;
+                }
+            }
+            Processor::Drive(f) => f.run(self.kind, data, rate, p),
+            Processor::Filter(f) if self.kind == Kind::MagicWah => {
+                let position = 50. + (self.values[3] - 50.) * (0.5 + p[0] * 0.01);
+                f.run(
+                    Kind::Wah,
+                    data,
+                    rate,
+                    [position.clamp(0., 100.), 8. + p[1] * 0.3, 100.],
+                );
+                let gain = p[2] * 0.02;
+                ramp(data, gain, gain);
+            }
+            Processor::Filter(f) => f.run(self.kind, data, rate, p),
+            Processor::Dynamics(f) => f.run(self.kind, data, p),
+            Processor::Delay(f) => f.run(self.kind, data, rate, p),
+            Processor::Reverb(f) => f.run(data, rate, p),
+            Processor::Mod(f) => f.run(self.kind, data, rate, p),
+        }
+        if target != self.mix {
+            crossfade(&tmp.dry, data, self.mix, target);
+            self.mix = target;
+        }
+    }
+}
+
+fn initial_trim(kind: Kind, value: f32) -> f32 {
+    match kind {
+        Kind::Volume => value * 0.01,
+        Kind::Nam | Kind::Crunch | Kind::Strike => db(value),
+        _ => 1.,
+    }
+}
+
+pub(crate) fn crossfade(old: &[Frame], new: &mut [Frame], from: f32, to: f32) {
+    let step = (to - from) / new.len() as f32;
+    for (i, (a, b)) in old.iter().zip(new).enumerate() {
+        let t = from + (i + 1) as f32 * step;
+        for c in 0..2 {
+            b[c] = a[c] * (1. - t) + b[c] * t;
+        }
+    }
+}
+
+struct Scratch {
+    mono: Vec<f32>,
+    dry: Vec<Frame>,
+}
+
+/// A compact, topology-independent snapshot. Only applied to the matching graph.
+pub(crate) struct Parameters {
+    input: f32,
+    level: f32,
+    blend: f32,
+    pedals: [(bool, [i16; MAX_PARAMS]); MAX_PEDALS],
+}
+impl Parameters {
+    pub fn new(p: &Preset) -> Self {
+        let mut pedals = [(false, [0; MAX_PARAMS]); MAX_PEDALS];
+        for (dst, x) in pedals.iter_mut().zip(p.pedals()) {
+            *dst = (x.enabled, values(x));
+        }
+        Self {
+            input: db(p.input_db as f32),
+            level: db(p.level_db as f32),
+            blend: p.blend as f32 * 0.01,
+            pedals,
+        }
+    }
+}
+
+/// Prepared, stateful processor. Call `process` with exactly `format.size` frames.
+pub struct Rack {
+    format: Format,
+    paths: [Vec<Unit>; 3],
+    parallel: Vec<Frame>,
+    tmp: Scratch,
+    input: f32,
+    level: f32,
+    blend: f32,
+    targets: [f32; 3],
+}
+impl Rack {
+    pub fn prepare(preset: &Preset, format: Format) -> Result<Self> {
+        format.validate()?;
+        preset.validate()?;
+        let mut paths: [Vec<Unit>; 3] = Default::default();
+        for (dst, src) in paths.iter_mut().zip(&preset.lanes) {
+            for pedal in src {
+                dst.push(Unit::prepare(pedal, format)?);
+            }
+        }
+        let size = format.size;
+        let params = Parameters::new(preset);
+        Ok(Self {
+            format,
+            paths,
+            parallel: vec![[0.; 2]; size],
+            tmp: Scratch {
+                mono: vec![0.; size],
+                dry: vec![[0.; 2]; size],
+            },
+            input: params.input,
+            level: params.level,
+            blend: params.blend,
+            targets: [params.input, params.level, params.blend],
+        })
+    }
+    pub fn format(&self) -> Format {
+        self.format
+    }
+    pub fn tail(&self) -> usize {
+        let [a, b, post] = self.paths.each_ref().map(|path| {
+            path.iter()
+                .map(|unit| unit.tail(self.format.rate as usize))
+                .sum::<usize>()
+        });
+        (a.max(b) + post).min(self.format.rate as usize * 60)
+    }
+    /// Clear histories without reallocating delay lines, models or FFT plans.
+    pub fn reset(&mut self) {
+        for fx in self.paths.iter_mut().flatten() {
+            fx.reset(self.format.rate);
+            fx.mix = u8::from(fx.on) as f32;
+        }
+        [self.input, self.level, self.blend] = self.targets;
+    }
+
+    /// Host automation. A missing target is ignored and values are clamped to
+    /// the same published ranges used by editors. No I/O or allocation.
+    pub fn set_value(&mut self, lane: usize, slot: usize, param: usize, value: i16) {
+        if let Some(fx) = self.paths.get_mut(lane).and_then(|path| path.get_mut(slot)) {
+            if let Some(spec) = fx.kind.parameters().get(param) {
+                fx.values[param] = value.clamp(spec.min, spec.max) as f32;
+            }
+        }
+    }
+
+    pub(crate) fn apply(&mut self, state: &Parameters) {
+        self.targets = [state.input, state.level, state.blend];
+        for (fx, (on, p)) in self.paths.iter_mut().flatten().zip(state.pedals) {
+            fx.values = p.map(f32::from);
+            if on && !fx.on {
+                fx.reset(self.format.rate);
+            }
+            fx.on = on;
+        }
+    }
+    pub fn process(&mut self, block: &mut [Frame]) {
+        self.process_valid(block, block.len());
+    }
+    pub(crate) fn process_valid(&mut self, block: &mut [Frame], valid: usize) {
+        assert_eq!(block.len(), self.format.size);
+        let rate = self.format.rate as f32;
+        let [input, level, blend] = self.targets;
+        ramp(block, self.input, input);
+        self.input = input;
+        let [a, b, post] = &mut self.paths;
+        if !b.is_empty() {
+            self.parallel.copy_from_slice(block);
+        }
+        for unit in a {
+            unit.run(block, &mut self.tmp, valid, rate);
+        }
+        if !b.is_empty() {
+            for unit in b {
+                unit.run(&mut self.parallel, &mut self.tmp, valid, rate);
+            }
+            crossfade(&self.parallel, block, 1. - self.blend, 1. - blend);
+        }
+        self.blend = blend;
+        for unit in post {
+            unit.run(block, &mut self.tmp, valid, rate);
+        }
+        ramp(block, self.level, level);
+        self.level = level;
+    }
+}
+
+pub(crate) fn ramp(data: &mut [Frame], from: f32, to: f32) {
+    if from == 1. && to == 1. {
+        return;
+    }
+    let step = (to - from) / data.len() as f32;
+    for (i, frame) in data.iter_mut().enumerate() {
+        let g = from + step * (i + 1) as f32;
+        frame[0] *= g;
+        frame[1] *= g;
+    }
+}

@@ -1,0 +1,11 @@
+/target
+.DS_Store
+*.wav
+*.nam
+*.flac
+*.mp3
+*.m4a
+*.ogg
+*.aac
+*.tmp
+__pycache__/
