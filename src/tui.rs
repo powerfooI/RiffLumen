@@ -193,6 +193,7 @@ impl Panel {
                     }
                     (Hit::Category(i), MouseEventKind::Down(MouseButton::Left)) => {
                         t.query = None;
+                        t.shelf.filter = 0;
                         t.category = i;
                         Some(KeyCode::Char('u').into())
                     }

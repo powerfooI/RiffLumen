@@ -114,7 +114,7 @@ impl Tools {
         }
     }
     pub fn refilter(&mut self) {
-        let section = if self.category == 0 {
+        let section = if self.category <= 2 {
             self.shelf.section()
         } else {
             None
@@ -132,7 +132,7 @@ impl Tools {
             KeyCode::Backspace => {
                 query.pop();
             }
-            KeyCode::Char('*') if self.category == 0 => return false,
+            KeyCode::Char('*') if self.category <= 2 => return false,
             KeyCode::Char(c) if !c.is_control() && query.len() < 128 => query.push(c),
             KeyCode::Up
             | KeyCode::Down
@@ -509,6 +509,7 @@ impl Panel {
                 } else {
                     AssetTarget::Auto
                 };
+                t.shelf.filter = 0;
                 t.category = if matches!(selected, Some(Kind::Ir | Kind::V30 | Kind::Speaker)) {
                     2
                 } else {
@@ -544,6 +545,7 @@ impl Panel {
         let t = &mut self.tools;
         match k {
             KeyCode::Right | KeyCode::Left | KeyCode::Tab | KeyCode::BackTab => {
+                t.shelf.filter = 0;
                 t.category = cycle(
                     t.category,
                     Category::ALL.len(),
@@ -557,12 +559,12 @@ impl Panel {
                 t.row = 0;
                 t.param = 0;
             }
-            KeyCode::Char('f' | 'F') if t.category == 0 => {
+            KeyCode::Char('f' | 'F') if t.category <= 2 => {
                 t.shelf.filter = cycle(t.shelf.filter, 3, true);
                 t.index = 0;
                 t.refilter();
             }
-            KeyCode::Char('*') if t.category == 0 => {
+            KeyCode::Char('*') if t.category <= 2 => {
                 if let Some(entry) = t.catalog.get(t.index).cloned() {
                     t.shelf.toggle(entry);
                     t.refilter();
@@ -601,10 +603,17 @@ impl Panel {
                             Kind::Ir
                         };
                         let target = t.asset_target;
-                        let (trim, info) =
-                            load_asset_with_info(&mut next, t.lane, target, kind, path, s.rate)?;
+                        let (trim, info) = load_asset_with_info(
+                            &mut next,
+                            t.lane,
+                            target,
+                            kind,
+                            path.clone(),
+                            s.rate,
+                        )?;
                         self.apply(next)?;
                         self.tools.param = 0;
+                        self.tools.visit(library::Entry::File(path));
                         self.message = self.lang.loaded(kind.name(), trim);
                         if let Some(ir) = info.filter(|ir| ir.period < ir.taps) {
                             self.message

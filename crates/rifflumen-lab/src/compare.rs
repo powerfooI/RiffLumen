@@ -22,14 +22,24 @@ pub struct Comparison {
 }
 
 pub(crate) fn read(path: &Path) -> Result<(u32, Vec<Frame>)> {
+    read_bounded(path, false)
+}
+
+pub(crate) fn read_bounded(path: &Path, ir: bool) -> Result<(u32, Vec<Frame>)> {
     let mut file = hound::WavReader::open(path)?;
     let spec = file.spec();
     let rate = spec.sample_rate;
     if !(32000..=192000).contains(&rate)
         || !(1..=2).contains(&spec.channels)
-        || !(rate / 10..=rate * 60).contains(&file.duration())
+        || !(if ir { 1 } else { rate / 10 }..=rate * if ir { 10 } else { 60 })
+            .contains(&file.duration())
     {
-        return Err("Expected 0.1–60 s mono or stereo WAV at 32–192 kHz".into());
+        return Err(if ir {
+            "Expected a nonempty mono/stereo IR up to ten seconds at 32–192 kHz"
+        } else {
+            "Expected 0.1–60 s mono or stereo WAV at 32–192 kHz"
+        }
+        .into());
     }
     let frames = file.duration() as usize;
     let mut data = Vec::with_capacity(frames);

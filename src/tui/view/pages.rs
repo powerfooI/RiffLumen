@@ -245,7 +245,7 @@ impl Screen<'_> {
             ),
             _ => (help, detail),
         };
-        let detail = if t.page == Page::Library && t.category == 0 {
+        let detail = if t.page == Page::Library && t.category <= 2 {
             self.lang.shelf_detail()
         } else {
             detail
@@ -352,8 +352,8 @@ impl Screen<'_> {
                 DIM,
             );
         }
-        let presets = t.category == 0;
-        if presets {
+        let collections = t.category <= 2;
+        if collections {
             let labels = [
                 self.lang.shelf_all(),
                 self.lang.shelf_fav(),
@@ -374,9 +374,9 @@ impl Screen<'_> {
                 w,
                 if t.query.is_some() {
                     self.lang.no_results()
-                } else if presets && t.shelf.filter == 1 {
+                } else if collections && t.shelf.filter == 1 {
                     self.lang.no_favorites()
-                } else if presets && t.shelf.filter == 2 {
+                } else if collections && t.shelf.filter == 2 {
                     self.lang.no_recent()
                 } else {
                     self.lang.empty_dir()
@@ -384,11 +384,11 @@ impl Screen<'_> {
                 INK,
             );
         }
-        let offset = if presets && h >= 12 { 4 } else { 3 };
+        let offset = if collections && h >= 12 { 4 } else { 3 };
         let list = Rect::new(x, y + offset, w, h - offset);
         for (row, i) in window(t.index, t.catalog.len(), list.height as usize).enumerate() {
             let mut line = list;
-            if presets {
+            if collections {
                 let star = Rect::new(x, list.y + row as u16, 3, 1);
                 let marked = t
                     .catalog
