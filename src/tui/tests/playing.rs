@@ -389,3 +389,74 @@ fn scene_snapshots_follow_pedals_and_validate_before_recall() {
     assert!(saved.recall_scene(0).is_err());
     assert_eq!(before, saved);
 }
+
+#[test]
+fn learned_scene_cc_only_fires_on_press_and_respects_other_bindings() {
+    use rifflumen::midi::Message::Control;
+    let s = Settings {
+        midi: Some(0),
+        ..Settings::default()
+    };
+    let mut p = panel();
+    keys(&mut p, &s, "5vd1z");
+    let cc = |value| Control { number: 80, value };
+    p.midi_events([cc(127), cc(0)], &s).unwrap();
+    assert_eq!(p.session.board().scene_cc, [Some(80), None, None]);
+    keys(&mut p, &s, "3z");
+    assert!(p.midi_events([cc(127)], &s).is_err());
+    p.midi_events([cc(0), cc(127)], &s).unwrap();
+    assert!(p.session.board().scene_matches(0));
+    keys(&mut p, &s, "2");
+    p.midi_events([cc(123), cc(64), cc(0)], &s).unwrap();
+    assert!(p.session.board().scene_matches(1));
+    p.midi_events([cc(64)], &s).unwrap();
+    assert!(p.session.board().scene_matches(0));
+    keys(&mut p, &s, "w");
+    assert_eq!(p.session.board().scene_cc[0], Some(80));
+    keys(&mut p, &s, "u]");
+    assert_eq!(p.session.board().scene_cc[0], Some(80));
+    p.dispatch(KeyCode::Delete.into(), &s).unwrap();
+    assert_eq!(p.session.board().scene_cc[0], None);
+}
+
+#[test]
+fn a_single_expression_sweep_controls_opposing_parameters_and_a_switch() {
+    use rifflumen::midi::Message::Control;
+    let s = Settings {
+        midi: Some(0),
+        ..Settings::default()
+    };
+    let mut p = panel();
+    keys(&mut p, &s, "2x");
+    p.tools.select(0, 1);
+    let cc = |value| Control { number: 11, value };
+    keys(&mut p, &s, "z");
+    p.midi_events([cc(127)], &s).unwrap();
+    keys(&mut p, &s, "y");
+    p.midi_events([cc(0)], &s).unwrap();
+    // After setting heel to the max, move the parameter with the keyboard.
+    keys(&mut p, &s, &"[".repeat(30));
+    keys(&mut p, &s, "Y");
+    p.tools.select(0, 2);
+    keys(&mut p, &s, "z");
+    p.midi_events([cc(0)], &s).unwrap();
+    keys(&mut p, &s, "Z");
+    p.midi_events([cc(0)], &s).unwrap();
+    let b = p.session.board();
+    assert_eq!(b.lanes[0][0].values[0], 18);
+    assert_eq!(b.lanes[0][1].values[0], 0);
+    assert!(!b.lanes[0][1].enabled);
+    let roundtrip: Preset = serde_json::from_str(&serde_json::to_string(b).unwrap()).unwrap();
+    assert_eq!(b, &roundtrip);
+    p.midi_events([cc(64), cc(127)], &s).unwrap();
+    let b = p.session.board();
+    assert_eq!(b.lanes[0][0].values[0], -12);
+    assert_eq!(b.lanes[0][1].values[0], 100);
+    assert!(b.lanes[0][1].enabled);
+    let mut invalid = b.clone();
+    invalid.lanes[0][0].expression[0] = Some([-50, 50]);
+    assert!(invalid.validate().is_err());
+    p.tools.select(0, 1);
+    keys(&mut p, &s, "u");
+    assert_eq!(p.session.board().lanes[0][0].expression[0], None);
+}

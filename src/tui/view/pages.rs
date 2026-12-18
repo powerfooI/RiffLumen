@@ -57,12 +57,19 @@ impl Screen<'_> {
                 } else {
                     self.lang.scene_short()
                 };
-                let hint = if p.session.board().scenes.iter().all(Option::is_none) {
-                    self.lang.scene_new()
+                let (hint, compact) = if p.session.board().scenes.iter().all(Option::is_none) {
+                    (self.lang.scene_new(), self.lang.scene_start())
                 } else {
-                    self.lang.scene_hint()
+                    (self.lang.scene_hint(), self.lang.scene_mini())
                 };
-                (keys, hint)
+                (
+                    keys,
+                    if super::width(hint) <= width {
+                        hint
+                    } else {
+                        compact
+                    },
+                )
             }
             Page::Compare => {
                 self.compare(p, area);

@@ -146,7 +146,12 @@ labels! {
     scene_isolated: "A/B isolated", "A/B 隔离";
     scene_keys: "← → Select   1–3 Recall   W Store   Del Clear   S Save preset   Esc Back", "← → 选择    1–3 切换    W 写入    Del 清空    S 保存预设    Esc 返回";
     scene_short: "1–3 Recall  W Store  P Trails  Esc", "1–3 切换  W 写入  P 尾音  Esc 返回";
-    scene_hint: "F10–F12 recall scenes. Changes stay in this preset.", "F10–F12 随时切换场景，按 S 随预设一起保存。";
+    scene_hint: "F10–F12 Recall   [ ] Set CC   Z Learn   U Unbind", "F10–F12 切换场景    [ ] 设 CC    Z 学习    U 解绑";
+    cc_conflict: "CC in use. Unbind it first.", "此 CC 已占用，请先解绑";
+    cc_first: "Learn a parameter with Z first.", "请先用 Z 为参数学习 CC";
+    cc_range: "Y Heel   ⇧Y Toe   U Unbind", "Y 踏板起点   ⇧Y 终点   U 解绑";
+    scene_mini: "F10–12  [ ] CC  Z Learn  U Clear CC", "F10–12 切换  [ ] CC  Z 学习  U 解绑";
+    scene_start: "D Create trio  W Store current tone", "D 生成三场景  W 写入当前音色";
     scene_new: "D creates Clean, Rhythm and Lead from this rig. W stores the current settings.", "D 从当前音色生成清音、节奏和主音场景，W 单独写入当前设置。";
     scene_keep: "Clear all slots before creating a new trio.", "请先清空三个场景再重新生成";
     scene_help: "Scenes / recall", "场景 / 切换";
@@ -279,6 +284,7 @@ messages! {
     saved(path: impl Display): "Saved  {path}", "已保存  {path}";
     saved_slot(slot: usize): "Saved to User {slot} · Reload the plug-in to apply", "已写入插件 User {slot} · 重新载入插件后生效";
     saved_take(seconds: f32): "Saved dry and wet takes  ·  {seconds:.1} s  ·  L → TAKES", "已保存干声与效果声  ·  {seconds:.1} s  ·  L → TAKES";
+    expression(heel:i16,toe:i16): "Expression  {heel} → {toe}   ·   Y Heel   ⇧Y Toe", "表情踏板  {heel} → {toe}   ·   Y 起点   ⇧Y 终点";
     bound_cc(number: u8): "Mapped CC {number} · S saves the preset", "已绑定 CC {number} · S 保存到预设";
     loaded(name: &str, trim: i16): "Loaded {name} · {trim:+} dB", "已载入 {name} · {trim:+} dB";
     repeated_ir(count: usize, taps: usize): " · {count} × {taps} taps · X to adjust Dedup", " · 原文件重复 {count} × {taps} 点 · X 页可调 Dedup";

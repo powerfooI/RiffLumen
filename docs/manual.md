@@ -201,6 +201,16 @@ cargo run --release -- --midi 0
 
 MIDI starts disconnected. After you select an input port, RiffLumen accepts Program Change and CC 0–119 on all channels. Using the raw MIDI numbers, PC 0–9 recall factory presets and 10–13 recall shared user slots. From 14 onward, program numbers select files in `presets` sorted by path. Fixed slots work best for live use. Switches turn off at values 0–63 and on at 64–127. Press **S** to save bindings.
 
+### Scene footswitches
+
+On the **V** page select a stored scene with the arrows. Press **Z** and step on a momentary footswitch. To set the number without a connected pedal, press **[** or **]**. The first assignment starts at CC 80, 81 or 82 for the corresponding scene and skips occupied numbers. **U** removes the assignment. A press triggers once at 64 or above. Send a value below 64 to rearm it. A scene CC is reserved for that slot. Rewriting the slot retains the binding and clearing the scene removes it.
+
+### Expression and grouped controls
+
+In **X**, select a pedal and parameter. Press **Z** and move the expression pedal. By default CC 0–127 spans the full parameter range. Adjust the knob to the desired heel value and press **Y**. Adjust it to the toe value and press **Shift+Y**. The endpoints can appear in either order. Use **U** to clear all bindings and ranges on the selected pedal.
+
+Repeat the learn step on more parameters or use **Shift+Z** for an effect switch, moving the same physical controller each time. For example, let CC 11 increase a drive setting while reducing output level and enabling a delay in the upper half of the sweep. Scene recalls restore stored knob values. Later CC events take control again. Save the preset with **S**. Presets containing scenes or expression ranges require a reader that supports those optional fields.
+
 ## Offline rendering
 
 ```sh

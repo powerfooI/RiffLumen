@@ -4,12 +4,13 @@ use super::{
 };
 use rifflumen::{
     editor::{load_asset_with_info, AssetTarget, Slot},
-    preset::{Kind, MAX_PEDALS},
+    preset::{Kind, Preset, MAX_PEDALS},
     Result,
 };
 use std::{fs, path::PathBuf};
 
 pub(super) enum Learn {
+    Scene(usize),
     Parameter(usize),
     Switch,
 }
@@ -60,6 +61,7 @@ pub(super) struct Tools {
     pub duration: f32,
     pub jam: usize,
     pub learn: Option<Learn>,
+    switches: rifflumen::midi::Footswitches,
     pub take: Option<PathBuf>,
     previous: Page,
 }
@@ -261,10 +263,21 @@ impl Panel {
         }
     }
     pub(super) fn midi(&mut self, input: &mut rifflumen::midi::Input, s: &Settings) -> Result<()> {
+        self.midi_events(std::iter::from_fn(|| input.poll()).take(512), s)
+    }
+    pub(super) fn midi_events(
+        &mut self,
+        events: impl IntoIterator<Item = rifflumen::midi::Message>,
+        s: &Settings,
+    ) -> Result<()> {
         use rifflumen::midi::{control, Message};
-        let mut next = None;
-        for _ in 0..512 {
-            let Some(event) = input.poll() else { break };
+        let mut next: Option<Preset> = None;
+        for event in events {
+            let pressed = if let Message::Control { number, value } = event {
+                self.tools.switches.press(number, value)
+            } else {
+                false
+            };
             if self.tools.page == Save {
                 continue;
             }
@@ -296,14 +309,39 @@ impl Panel {
                     self.sync();
                 }
                 Message::Control { number, value } => {
+                    let learn = self.tools.learn.take();
+                    let board = next.as_ref().unwrap_or_else(|| self.session.board());
+                    if let Some(Learn::Scene(i)) = learn {
+                        if !board.scene_cc_available(i, number) {
+                            return Err(self.lang.cc_conflict().into());
+                        }
+                        let mut mapped = board.clone();
+                        mapped.scene_cc[i] = Some(number);
+                        next = Some(mapped);
+                        self.message = self.lang.bound_cc(number);
+                        continue;
+                    }
+                    if let Some(i) = board.scene_cc.iter().position(|&n| n == Some(number)) {
+                        if learn.is_some() {
+                            return Err(self.lang.cc_conflict().into());
+                        }
+                        if pressed {
+                            if let Some(board) = next.take() {
+                                self.apply(board)?;
+                            }
+                            self.choose_scene(i)?;
+                        }
+                        continue;
+                    }
                     let board = next.get_or_insert_with(|| self.session.board().clone());
-                    let t = &mut self.tools;
-                    if let Some(slot) = t.learn.take() {
+                    let t = &self.tools;
+                    if let Some(slot) = learn {
                         if t.page == Chain && t.row > 0 {
                             let fx = &mut board.lanes[t.lane][t.row - 1];
                             match slot {
                                 Learn::Switch => fx.midi[3] = Some(number),
                                 Learn::Parameter(i) => fx.bind(i, number),
+                                Learn::Scene(_) => unreachable!(),
                             }
                             self.message = self.lang.bound_cc(number);
                         }
@@ -341,10 +379,23 @@ impl Panel {
                 });
                 self.message = self.lang.midi_learn().into();
             }
+            KeyCode::Char('y' | 'Y') if row > 0 => {
+                let mut next = board.clone();
+                let fx = &mut next.lanes[lane][idx];
+                if fx.cc(knob).is_none() {
+                    return Err(self.lang.cc_first().into());
+                }
+                let spec = fx.kind.parameters()[knob];
+                let ends = fx.expression[knob].get_or_insert([spec.min, spec.max]);
+                ends[usize::from(k.code == KeyCode::Char('Y'))] = fx.values[knob];
+                self.message = self.lang.expression(ends[0], ends[1]);
+                self.apply(next)?;
+            }
             KeyCode::Char('u' | 'U') if row > 0 => {
                 let mut next = board.clone();
                 next.lanes[lane][idx].midi = [None; 4];
                 next.lanes[lane][idx].extra_midi.fill(None);
+                next.lanes[lane][idx].expression.fill(None);
                 self.apply(next)?;
             }
             KeyCode::Char('V') if row > 0 => {

@@ -240,6 +240,9 @@ pub fn load_asset_with_info(
         AssetTarget::Replace(i) if i < effects.len() => {
             if effects[i].kind == kind {
                 fx.midi = effects[i].midi;
+                fx.extra_midi = effects[i].extra_midi;
+                fx.expression = effects[i].expression;
+                fx.scenes.clone_from(&effects[i].scenes);
                 for (index, v) in fx.values.iter_mut().enumerate() {
                     if !kind.choices(index).is_empty() {
                         *v = effects[i].values[index];

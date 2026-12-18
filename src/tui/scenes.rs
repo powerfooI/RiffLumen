@@ -15,7 +15,7 @@ impl Panel {
         Ok(())
     }
 
-    pub(super) fn scene_key(&mut self, key: KeyCode, _s: &Settings) -> Result<()> {
+    pub(super) fn scene_key(&mut self, key: KeyCode, s: &Settings) -> Result<()> {
         let i = self.tools.scene;
         match key {
             KeyCode::Left
@@ -31,6 +31,35 @@ impl Panel {
                 );
             }
             KeyCode::Enter => self.choose_scene(i)?,
+            KeyCode::Char('z' | 'Z' | 'u' | 'U' | '[' | ']') => {
+                let mut next = self.session.board().clone();
+                if next.scenes[i].is_none() {
+                    return Err(self.lang.scene_empty().into());
+                }
+                match key {
+                    KeyCode::Char('z' | 'Z') => {
+                        if s.midi.is_none() {
+                            return Err(self.lang.midi_disabled().into());
+                        }
+                        self.tools.learn = Some(super::workbench::Learn::Scene(i));
+                        self.message = self.lang.midi_learn().into();
+                        return Ok(());
+                    }
+                    KeyCode::Char('u' | 'U') => next.scene_cc[i] = None,
+                    _ => {
+                        let step = if key == KeyCode::Char(']') { 1 } else { -1 };
+                        let start =
+                            next.scene_cc[i].map_or(80 + i as i16, |cc| i16::from(cc) + step);
+                        let cc = (0..120)
+                            .map(|n| (start + n * step).rem_euclid(120) as u8)
+                            .find(|&v| next.scene_cc_available(i, v))
+                            .ok_or(self.lang.cc_conflict())?;
+                        next.scene_cc[i] = Some(cc);
+                        self.message = self.lang.bound_cc(cc);
+                    }
+                }
+                self.apply(next)?;
+            }
             KeyCode::Char('p' | 'P') => self.session.trails = !self.session.trails,
             KeyCode::Char('d' | 'D' | 'w' | 'W') | KeyCode::Delete | KeyCode::Backspace => {
                 let mut next = self.session.board().clone();

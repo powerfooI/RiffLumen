@@ -44,6 +44,7 @@ impl Preset {
             return Err("Invalid scene".into());
         }
         self.scenes[i] = None;
+        self.scene_cc[i] = None;
         for fx in self.lanes.iter_mut().flatten() {
             fx.scenes[i] = None;
         }
@@ -96,8 +97,27 @@ impl Preset {
         }
         Ok(())
     }
+    pub fn scene_cc_available(&self, slot: usize, number: u8) -> bool {
+        number < 120
+            && self
+                .scene_cc
+                .iter()
+                .enumerate()
+                .all(|(i, x)| i == slot || *x != Some(number))
+            && !self.pedals().any(|fx| {
+                fx.midi
+                    .iter()
+                    .chain(&fx.extra_midi)
+                    .any(|cc| *cc == Some(number))
+            })
+    }
+
     pub(super) fn validate_scenes(&self) -> Result<()> {
         for (i, scene) in self.scenes.iter().enumerate() {
+            if self.scene_cc[i].is_some_and(|cc| scene.is_none() || !self.scene_cc_available(i, cc))
+            {
+                return Err("Invalid or conflicting scene CC".into());
+            }
             if scene.is_some_and(|s| {
                 !(-24..=24).contains(&s.input_db)
                     || !(-48..=24).contains(&s.level_db)

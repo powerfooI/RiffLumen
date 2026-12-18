@@ -195,6 +195,9 @@ pub struct Pedal {
     pub midi: [Option<u8>; 4],
     #[serde(default, skip_serializing_if = "unassigned")]
     pub extra_midi: [Option<u8>; MAX_PARAMS - 3],
+    /// Optional heel and toe values in the parameter's native units.
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub expression: [Option<[i16; 2]>; MAX_PARAMS],
 }
 fn unassigned<T, const N: usize>(v: &[Option<T>; N]) -> bool {
     v.iter().all(Option::is_none)
@@ -213,6 +216,7 @@ impl Pedal {
             file: None,
             midi: [None; 4],
             extra_midi: [None; MAX_PARAMS - 3],
+            expression: [None; MAX_PARAMS],
         }
     }
     pub fn asset(kind: Kind, path: PathBuf) -> Self {
@@ -254,6 +258,8 @@ pub struct Preset {
     pub version: u8,
     #[serde(default, skip_serializing_if = "unassigned")]
     pub scenes: [Option<Scene>; SCENES],
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub scene_cc: [Option<u8>; SCENES],
     pub name: String,
     pub input_db: i16,
     pub level_db: i16,
@@ -267,6 +273,7 @@ impl Preset {
     pub fn empty(name: &str) -> Self {
         Self {
             version: 1,
+            scene_cc: [None; SCENES],
             scenes: Default::default(),
             name: name.to_owned(),
             input_db: 0,
@@ -311,6 +318,19 @@ impl Preset {
                 .any(|&cc| cc >= 120)
             {
                 return Err("MIDI CC must be 0–119".into());
+            }
+            for (i, range) in pedal.expression.iter().enumerate() {
+                if let Some(ends) = range {
+                    if pedal.cc(i).is_none()
+                        || !pedal
+                            .kind
+                            .parameters()
+                            .get(i)
+                            .is_some_and(|p| ends.iter().all(|x| (p.min..=p.max).contains(x)))
+                    {
+                        return Err("Invalid expression range".into());
+                    }
+                }
             }
             if pedal.kind.needs_file() != pedal.file.is_some()
                 || pedal

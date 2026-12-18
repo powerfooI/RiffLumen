@@ -46,10 +46,13 @@ impl Screen<'_> {
                 self.lang.scene_ready()
             };
             if !wide {
+                if let Some(cc) = board.scene_cc[i] {
+                    self.text(left + w - 6, top, 6, &format!("CC {cc}"), tint);
+                }
                 self.text(
                     left + 15,
                     top,
-                    w - 15,
+                    w - if board.scene_cc[i].is_some() { 22 } else { 15 },
                     status,
                     if active { JADE } else { DIM },
                 );
@@ -63,6 +66,9 @@ impl Screen<'_> {
                 status,
                 bold(if active { tint } else { DIM }),
             );
+            if let Some(cc) = board.scene_cc[i] {
+                self.text(left + card_w - 8, top + 2, 7, &format!("CC {cc}"), tint);
+            }
             if let Some(s) = board.scenes[i] {
                 let level = format!("IN {:+}   OUT {:+} dB", s.input_db, s.level_db);
                 self.text(left + 2, top + 3, card_w - 3, &level, INK);
