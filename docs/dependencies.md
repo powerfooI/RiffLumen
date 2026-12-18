@@ -9,6 +9,7 @@ The RiffLumen sources use the [MIT license](../LICENSE). Cargo.lock records reso
 | Lock-free handoff | crossbeam-utils, rtrb |
 | Wave and backing files | hound, symphonia |
 | Preset serialization and asset checksums | serde, serde_json, sha2 |
+| Offline Ampero converter | base64, lzo |
 | Terminal | crossterm, ratatui-core, ratatui-crossterm, unicode-width |
 | Plug-in adapters | nice-plug, clap-wrapper on macOS |
 

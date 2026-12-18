@@ -9,6 +9,8 @@ If you still hear amplified guitar through your headphones after pressing **M**,
 
 See [pages 60–63 of the Hotone manual](https://res.hotoneaudio.com/prod/support/Ampero%20II%20Stomp_Online%20Manual_EN_Firmware%20V2.5.0.1785405982280.pdf#page=63). RiffLumen selects audio channels within the application and leaves hardware settings untouched.
 
+For saved patches, see [Convert an Ampero II Stomp export](ampero-conversion.md). The converter runs offline and writes a separate preset for editing and rendering.
+
 ## STRIKE preset
 
 Press **5** to recall STRIKE and **X** to inspect its eight blocks. The built-in preset runs without an Ampero, a NAM model or an external IR.
