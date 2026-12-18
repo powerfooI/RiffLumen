@@ -1,6 +1,7 @@
 mod chain;
 mod compare;
 mod dial;
+mod looper;
 mod scenes;
 mod state;
 mod view;
@@ -283,6 +284,8 @@ impl Panel {
         self.session.sync();
         if let Some(m) = &self.session.monitor {
             m.practice.update(self.tools.mix);
+            m.practice.drums(self.tools.drums);
+            m.practice.looper.configure(self.tools.loop_options);
             m.practice.transpose(self.tools.key);
         }
     }
@@ -403,6 +406,11 @@ impl Panel {
                 self.tools.back();
             }
             KeyCode::Char('x' | 'X') => self.tools.open(Page::Chain),
+            KeyCode::Char('u' | 'U')
+                if matches!(self.tools.page, Page::Board | Page::Jam | Page::Looper) =>
+            {
+                self.tools.open(Page::Looper)
+            }
             KeyCode::Char('j' | 'J') => self.tools.open(Page::Jam),
             KeyCode::Char('l' | 'L') => self.browse(settings)?,
             KeyCode::Char('s' | 'S') => self.tools.begin_save(&self.session.board().name),
@@ -620,6 +628,7 @@ mod tests {
             (Page::Add, "ADD EFFECT"),
             (Page::Library, "LOCAL LIBRARY"),
             (Page::Jam, "PRACTICE"),
+            (Page::Looper, "LOOPER"),
             (Page::Scenes, "SCENES"),
             (Page::Calibrate, "GAIN CALIBRATION"),
             (Page::Save, "SAVE PRESET"),
@@ -705,7 +714,7 @@ mod tests {
         ] {
             for lang in [Language::English, Language::Chinese] {
                 p.lang = lang;
-                for mode in 0..13 {
+                for mode in 0..14 {
                     p.tools.page = match mode {
                         4 => Page::Chain,
                         5 => Page::Add,
@@ -716,6 +725,7 @@ mod tests {
                         10 => Page::Compare,
                         11 => Page::Performance,
                         12 => Page::Scenes,
+                        13 => Page::Looper,
                         _ => Page::Board,
                     };
                     p.session = Session::new(

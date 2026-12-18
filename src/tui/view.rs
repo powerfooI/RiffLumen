@@ -1,5 +1,6 @@
 mod audition;
 mod chain;
+mod looper;
 mod pages;
 mod scenes;
 use super::{dial, is_stomp, Hit, KeyCode, Language, Meter, Page, Panel, Settings, FACTORY};

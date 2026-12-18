@@ -21,6 +21,8 @@ T      Tuner      R  Record          ?  Help             Q  Quit
 B      Bypass     E  Echo            M  Mute             G  Calibrate
 ↑↓ / ←→  Input / output devices       C / P  Input / output channels
 
+U  Looper / drums     Enter Record / Dub    P Stop    W Export WAV
+
 --help, -h        Show this guide.
 --version, -V     Show the application version.
 --list            List audio devices.

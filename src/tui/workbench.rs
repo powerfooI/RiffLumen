@@ -23,6 +23,7 @@ pub(super) enum Page {
     Add,
     Library,
     Jam,
+    Looper,
     Calibrate,
     Compare,
     Performance,
@@ -50,6 +51,8 @@ pub(super) struct Tools {
     pub confirm: bool,
     pub slot: usize,
     pub mix: Mix,
+    pub loop_options: rifflumen::practice::looper::Options,
+    pub drums: u8,
     pub key: i8,
     pub note: Option<Note>,
     pub track: Option<(PathBuf, bool)>,
@@ -245,6 +248,13 @@ impl Panel {
             Add => self.add_key(key.code, s),
             Library => self.library_key(key.code, s),
             Jam => self.jam_key(key.code),
+            Looper
+                if key.kind == crossterm::event::KeyEventKind::Repeat
+                    && !matches!(key.code, KeyCode::Left | KeyCode::Right) =>
+            {
+                Ok(())
+            }
+            Looper => self.loop_key(key.code, s),
             Compare => match key.code {
                 KeyCode::Tab | KeyCode::BackTab => self.swap(),
                 KeyCode::Right if !self.session.side_b() => self.swap(),
@@ -307,6 +317,21 @@ impl Panel {
                     }
                     next = None;
                     self.sync();
+                }
+                Message::Control {
+                    number: n @ 90..=92,
+                    ..
+                } if self.tools.page == Looper
+                    && self.session.board().scene_cc_available(0, n)
+                    && !self.session.board().scene_cc.contains(&Some(n)) =>
+                {
+                    if pressed {
+                        self.loop_key(
+                            [KeyCode::Enter, KeyCode::Char('p'), KeyCode::Char('y')]
+                                [(n - 90) as usize],
+                            s,
+                        )?;
+                    }
                 }
                 Message::Control { number, value } => {
                     let learn = self.tools.learn.take();

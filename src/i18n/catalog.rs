@@ -30,6 +30,35 @@ macro_rules! messages {
 }
 
 labels! {
+    loop_title:"LOOPER    /    RHYTHM","LOOPER    /    循环与节奏";
+    loop_keys:"Enter Record / Dub   P Stop   Y Undo / Redo   W WAV   Del Clear   Esc Back","Enter 录制 / 叠录    P 停止    Y 撤销 / 重做    W 导出    Del 清空    Esc 返回";
+    loop_hint:"Space Monitor   ← → Tempo   K Click   D Drums   MIDI 90 / 91 / 92","空格 监听    ← → 速度    K 节拍    D 鼓机    MIDI 90 / 91 / 92";
+    loop_short:"Enter Rec  P Stop  Y Undo  W WAV","Enter 录制  P 停止  Y 撤销  W 导出";
+    loop_tip:"← → BPM   K Click   Del Clear   Esc","← → 速度   K 节拍   Del 清空   Esc";
+    loop_empty:"Ready","待录制";
+    loop_armed:"Waiting for bar","等待小节";
+    loop_record:"Recording","录制中";
+    loop_closing:"End at bar","小节末结束";
+    loop_play:"Playing","播放中";
+    loop_dub:"Overdub","叠录中";
+    loop_stop:"Stopped","已停止";
+    loop_delete:"Delete the loop before changing the recording tap.","先清空循环，再切换干湿录制位置";
+    loop_save:"Press P to stop the loop before export.","请先按 P 停止循环再导出";
+    loop_normal:"Return to forward 1× playback to overdub.","叠录前请切回正向原速";
+    loop_saved:"Loop saved to takes","循环已保存至 takes";
+    loop_bar:"Bar sync","小节同步";
+    loop_free:"Free","自由录制";
+    loop_dry:"Dry","干声";
+    loop_wet:"Wet","湿声";
+    loop_rev:"Reverse","反向";
+    loop_fwd:"Forward","正向";
+    loop_drums:"Drums off","关闭鼓机";
+    loop_main:"Record / Dub","录制 / 叠录";
+    loop_pause:"Stop","停止";
+    loop_undo:"Undo / Redo","撤销 / 重做";
+    loop_offline:"Space  Start monitoring","空格  开始监听";
+    loop_limit:"30 s max  ·  Stop the loop with P and export before leaving monitoring.","最长 30 秒  ·  关闭监听前请按 P 停止循环并导出";
+
 
     // Board and help
     quit_button: " Q Quit ", " Q 退出 ";

@@ -29,6 +29,7 @@ impl Screen<'_> {
             Page::Save => self.lang.save_title(),
             Page::Calibrate => self.lang.gain_title(),
             Page::Jam => self.lang.jam_title(),
+            Page::Looper => self.lang.loop_title(),
             Page::Compare => self.lang.compare_title(),
             Page::Performance => self.lang.perf_title(),
             Page::Scenes => self.lang.scenes_title(),
@@ -203,6 +204,14 @@ impl Screen<'_> {
                         self.lang.name_hint()
                     },
                 )
+            }
+            Page::Looper => {
+                self.looper(p, area);
+                if width >= 78 {
+                    (self.lang.loop_keys(), self.lang.loop_hint())
+                } else {
+                    (self.lang.loop_short(), self.lang.loop_tip())
+                }
             }
             Page::Jam => {
                 self.practice(p, area);
