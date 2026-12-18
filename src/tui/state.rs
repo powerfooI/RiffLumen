@@ -14,6 +14,8 @@ const FILE: &str = "session.json";
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Shelf {
     pub favorites: Vec<Entry>,
+    #[serde(default)]
+    pub setlist: Vec<Preset>,
     recent: Vec<Entry>,
     #[serde(skip)]
     pub filter: usize,
@@ -90,7 +92,7 @@ struct State {
     compact: bool,
 }
 
-fn absolute_assets(mut board: Preset) -> Result<Preset> {
+pub(super) fn absolute_assets(mut board: Preset) -> Result<Preset> {
     for pedal in board.lanes.iter_mut().flatten() {
         if let Some(file) = &mut pedal.file {
             *file = std::path::absolute(&*file)?;
@@ -160,6 +162,13 @@ impl Panel {
         if state.version != 1 || !(-MASTER_LIMIT_DB..=MASTER_LIMIT_DB).contains(&state.gain_db) {
             return Err(self.lang.session_invalid().into());
         }
+        if state.shelf.setlist.len() > super::stage::SONGS {
+            return Err(self.lang.session_invalid().into());
+        }
+        for board in &state.shelf.setlist {
+            board.validate()?;
+        }
+        self.tools.song = 0;
         if !s.explicit.language {
             self.lang = Language::parse(&state.language)?;
         }

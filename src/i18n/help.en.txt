@@ -16,11 +16,12 @@ X      Chain      L  Library         S  Save             J  Practice
 A      Compare    F7  Swap A/B       N  Match loudness   H  DSP performance
 V      Scenes     D  Create trio     F10–F12  Recall scene
 Z      Learn CC   Y / Shift+Y  Set expression heel / toe in Chain
-Ctrl+Z Undo       Ctrl+Y Redo        In Presets, * stars a rig and F cycles lists
+Ctrl+Z Undo       Ctrl+Y Redo        In Library, * stars an item and F cycles lists
 T      Tuner      R  Record          ?  Help             Q  Quit
 B      Bypass     E  Echo            M  Mute             G  Calibrate
 ↑↓ / ←→  Input / output devices       C / P  Input / output channels
 
+W  Routing   D  Setlist   W inside Setlist appends the current rig
 U  Looper / drums     Enter Record / Dub    P Stop    W Export WAV
 
 --help, -h        Show this guide.

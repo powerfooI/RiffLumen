@@ -24,6 +24,8 @@ pub(super) enum Page {
     Library,
     Jam,
     Looper,
+    Setlist,
+    Routing,
     Calibrate,
     Compare,
     Performance,
@@ -34,6 +36,8 @@ pub(super) enum Page {
 pub(super) struct Tools {
     pub page: Page,
     pub scene: usize,
+    pub song: usize,
+    pub route_cursor: usize,
     pub chain: super::chain::Chain,
     pub lane: usize,
     pub row: usize,
@@ -244,6 +248,14 @@ impl Panel {
     }
     pub(super) fn tool_key(&mut self, key: KeyEvent, s: &Settings) -> Result<()> {
         match self.tools.page {
+            Routing => self.route_key(key.code),
+            Setlist
+                if key.kind == crossterm::event::KeyEventKind::Repeat
+                    && !matches!(key.code, KeyCode::Up | KeyCode::Down) =>
+            {
+                Ok(())
+            }
+            Setlist => self.song_key(key.code),
             Chain => self.chain_key(key, s),
             Add => self.add_key(key.code, s),
             Library => self.library_key(key.code, s),
@@ -331,6 +343,23 @@ impl Panel {
                                 [(n - 90) as usize],
                             s,
                         )?;
+                    }
+                }
+                Message::Control {
+                    number: n @ 93..=94,
+                    ..
+                } if self.tools.page == Setlist
+                    && self.session.board().scene_cc_available(0, n)
+                    && !self.session.board().scene_cc.contains(&Some(n)) =>
+                {
+                    if pressed && !self.tools.shelf.setlist.is_empty() {
+                        self.song_key(if n == 93 {
+                            KeyCode::PageUp
+                        } else {
+                            KeyCode::PageDown
+                        })?;
+                        next = None;
+                        self.sync();
                     }
                 }
                 Message::Control { number, value } => {

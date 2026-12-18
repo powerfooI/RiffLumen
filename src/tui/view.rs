@@ -855,6 +855,7 @@ impl Screen<'_> {
             ("1–0 / F2–5", self.lang.help_presets()),
             ("X / L / S", self.lang.help_pages()),
             ("J / T / R", self.lang.help_practice()),
+            ("U / W / D", self.lang.help_stage()),
             ("Tab / [ ]", self.lang.help_knobs()),
             ("A / N / H", self.lang.help_compare()),
             ("V / F10–12", self.lang.scene_help()),
@@ -867,10 +868,12 @@ impl Screen<'_> {
             ("G / F / Q", self.lang.help_tools()),
             ("? / Esc", self.lang.help_back()),
         ];
-        let start = y + 1 + h.saturating_sub(16) / 2;
+        let start = y + 1 + h.saturating_sub(17) / 2;
         for (i, (key, desc)) in rows
             .iter()
-            .filter(|(key, _)| h >= 16 || !matches!(*key, "Enter" | "? / Esc" | "Tab / [ ]"))
+            .filter(|(key, _)| {
+                h >= 17 || !matches!(*key, "Enter" | "? / Esc" | "Tab / [ ]" | "B / E / M")
+            })
             .enumerate()
         {
             self.text(x + 2, start + i as u16, 12, key, bold(AMBER));

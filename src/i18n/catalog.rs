@@ -30,6 +30,28 @@ macro_rules! messages {
 }
 
 labels! {
+    help_stage:"Looper / routing / setlist","循环 / 路由 / 曲目";
+    routing_title:"ROUTING    /    A + B","ROUTING    /    双链路由";
+    list_title:"SETLIST    /    LIVE","SETLIST    /    演出曲目";
+    list_full:"Setlist full (24 rigs or 1 MiB).","曲目已满，最多 24 项或 1 MiB";
+    list_empty:"Press W to add the current rig.","按 W 添加当前音色";
+    list_keys:"↑↓ Select   Enter Recall   W Add   ← → Move   Del Remove   Esc Back","↑↓ 选择   Enter 调用   W 添加   ← → 移动   Del 删除   Esc 返回";
+    list_hint:"PgUp / PgDn or MIDI CC 93 / 94 to recall the previous / next rig","PgUp / PgDn 或 MIDI CC 93 / 94 切换上一个 / 下一个音色";
+    list_short:"W Add   Enter Load   ← → Move   Del","W 添加   Enter 调用   ← → 移动   Del";
+    route_keys:"↑↓ Select    ← → Adjust    { } ×10    Del Reset    S Save    Esc Back","↑↓ 选择    ← → 调节    { } 十倍    Del 重置    S 保存    Esc 返回";
+    route_short:"↑↓ Select   ← → Adjust   Del Reset","↑↓ 选择   ← → 调节   Del 重置";
+    route_hint:"Shared A slots → A + B → POST     Crossover sends lows to A and highs to B.","共用 A 链前段 → A + B → POST    开启分频后，低频走 A，高频走 B";
+    route_empty:"Add an effect to B in X to activate routing.","按 X 给 B 链添加效果器后路由生效";
+    route_prefix:"Shared A slots","共用 A 前段";
+    route_split:"Crossover","分频点";
+    route_mix:"Blend","混合比例";
+    route_full:"Full range","全频";
+    route_level:"Trim","增益";
+    route_pan:"Pan","声像";
+    route_delay:"Delay","延时";
+    route_phase:"Polarity","极性";
+    route_normal:"Normal","正常";
+    route_invert:"Inverted","反相";
     loop_title:"LOOPER    /    RHYTHM","LOOPER    /    循环与节奏";
     loop_keys:"Enter Record / Dub   P Stop   Y Undo / Redo   W WAV   Del Clear   Esc Back","Enter 录制 / 叠录    P 停止    Y 撤销 / 重做    W 导出    Del 清空    Esc 返回";
     loop_hint:"Space Monitor   ← → Tempo   K Click   D Drums   MIDI 90 / 91 / 92","空格 监听    ← → 速度    K 节拍    D 鼓机    MIDI 90 / 91 / 92";
@@ -155,8 +177,8 @@ labels! {
     shelf_all: "All", "全部";
     shelf_fav: "Favorites", "收藏";
     shelf_recent: "Recent", "最近";
-    no_favorites: "Press * on a preset to add it here.", "在预设上按 * 加入收藏";
-    no_recent: "Load a preset to see it here.", "加载预设后会显示在这里";
+    no_favorites: "Press * to add a favorite.", "按 * 加入收藏";
+    no_recent: "Load an item to see it here.", "加载后会显示在这里";
     shelf_detail: "* Star   F All / Favorites / Recent", "* 收藏   F 全部 / 收藏 / 最近";
     session_invalid: "Invalid session file", "会话文件无效";
     route_missing: "Saved route unavailable. Check devices and levels before monitoring.", "上次的设备或通道不可用，开始监听前请检查设备和电平";

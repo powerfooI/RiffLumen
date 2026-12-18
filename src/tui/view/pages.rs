@@ -29,6 +29,8 @@ impl Screen<'_> {
             Page::Save => self.lang.save_title(),
             Page::Calibrate => self.lang.gain_title(),
             Page::Jam => self.lang.jam_title(),
+            Page::Routing => self.lang.routing_title(),
+            Page::Setlist => self.lang.list_title(),
             Page::Looper => self.lang.loop_title(),
             Page::Compare => self.lang.compare_title(),
             Page::Performance => self.lang.perf_title(),
@@ -51,6 +53,149 @@ impl Screen<'_> {
             );
         }
         let (help, detail) = match t.page {
+            Page::Setlist => {
+                let list = &t.shelf.setlist;
+                if list.is_empty() {
+                    self.text(x, area.y, width, self.lang.list_empty(), DIM);
+                }
+                for (row, i) in window(t.song, list.len(), area.height as usize).enumerate() {
+                    let rig = &list[i];
+                    let active = if rig == p.session.board() { "●" } else { " " };
+                    let title = format!(
+                        "{:02}  {active}  {:22}    {:02} FX    {:+} dB",
+                        i + 1,
+                        rig.name,
+                        rig.pedals().count(),
+                        rig.level_db
+                    );
+                    self.item(area, row, i, i == t.song, &title);
+                }
+                (self.lang.list_keys(), self.lang.list_hint())
+            }
+            Page::Routing => {
+                let l = self.lang;
+                let board = p.session.board();
+                let r = board.routing;
+                let mut controls = area;
+                if width >= 72 && area.height >= 13 {
+                    controls.width = 38;
+                    let col = x + 40;
+                    let w = width - 40;
+                    let [a, b, post] = &board.lanes;
+                    let (shared, a) = a.split_at(if b.is_empty() {
+                        0
+                    } else {
+                        (r.prefix as usize).min(a.len())
+                    });
+                    let bands = r.hz > 0 && !b.is_empty();
+                    for (offset, label, units, tint) in [
+                        (0, "IN  →  PRE", shared, AMBER),
+                        (3, if bands { "┌  A   ·   LOW" } else { "┌  A" }, a, JADE),
+                        (
+                            6,
+                            if bands {
+                                "└  B   ·   HIGH"
+                            } else {
+                                "└  B"
+                            },
+                            b.as_slice(),
+                            LILAC,
+                        ),
+                        (9, "POST  →  OUT", post.as_slice(), BLUE),
+                    ] {
+                        let top = area.y + offset;
+                        self.paint(Rect::new(col, top, w, 3), BAR);
+                        self.text(col + 2, top, w - 4, label, bold(tint));
+                        let names = units
+                            .iter()
+                            .map(|fx| {
+                                if fx.enabled {
+                                    fx.kind.name().to_owned()
+                                } else {
+                                    format!("({})", fx.kind.name())
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" → ");
+                        self.text(
+                            col + 2,
+                            top + 1,
+                            w - 4,
+                            if names.is_empty() { "—" } else { &names },
+                            INK,
+                        );
+                    }
+                }
+                let mut rows = vec![
+                    (
+                        l.route_prefix(),
+                        format!(
+                            "{} / {}",
+                            (r.prefix as usize).min(board.lanes[0].len()),
+                            board.lanes[0].len()
+                        ),
+                    ),
+                    (
+                        l.route_split(),
+                        if r.hz == 0 {
+                            l.route_full().into()
+                        } else {
+                            format!("{} Hz", r.hz)
+                        },
+                    ),
+                    (
+                        l.route_mix(),
+                        format!("A {}%   B {}%", 100 - board.blend, board.blend),
+                    ),
+                ];
+                for b in r.branches {
+                    rows.extend([
+                        (l.route_level(), format!("{:+} dB", b.db)),
+                        (l.route_pan(), format!("{:+}", b.pan)),
+                        (l.route_delay(), format!("{} smp", b.delay)),
+                        (
+                            l.route_phase(),
+                            if b.invert {
+                                l.route_invert()
+                            } else {
+                                l.route_normal()
+                            }
+                            .into(),
+                        ),
+                    ]);
+                }
+                debug_assert_eq!(rows.len(), crate::tui::stage::ROUTE_ROWS);
+                for (row, i) in window(t.route_cursor, rows.len(), area.height as usize).enumerate()
+                {
+                    let (name, value) = &rows[i];
+                    let bus = match i {
+                        0..=2 => "IN",
+                        3..=6 => " A",
+                        _ => " B",
+                    };
+                    let gap = 15usize.saturating_sub(super::width(name) as usize);
+                    let extra = if area.height >= 14 {
+                        usize::from(i >= 3) + usize::from(i >= 7)
+                    } else {
+                        0
+                    };
+                    self.item(
+                        controls,
+                        row + extra,
+                        i,
+                        t.route_cursor == i,
+                        &format!("{bus}   {name}{:gap$}{value}", ""),
+                    );
+                }
+                (
+                    l.route_keys(),
+                    if board.lanes[1].is_empty() {
+                        l.route_empty()
+                    } else {
+                        l.route_hint()
+                    },
+                )
+            }
             Page::Scenes => {
                 self.scenes(p, area);
                 let keys = if super::width(self.lang.scene_keys()) <= width {
@@ -227,6 +372,8 @@ impl Screen<'_> {
             }
         };
         let (help, detail) = match t.page {
+            Page::Routing => (fit(help, self.lang.route_short()), detail),
+            Page::Setlist => (fit(help, self.lang.list_short()), detail),
             Page::Library if t.query.is_none() => (
                 fit(help, self.lang.library_narrow()),
                 fit(detail, self.lang.library_tip()),

@@ -3,6 +3,7 @@ mod compare;
 mod dial;
 mod looper;
 mod scenes;
+mod stage;
 mod state;
 mod view;
 
@@ -209,6 +210,14 @@ impl Panel {
                     }
                     (Hit::Row(i), MouseEventKind::Down(MouseButton::Left)) => {
                         let activate = match t.page {
+                            Page::Routing => {
+                                t.route_cursor = i;
+                                false
+                            }
+                            Page::Setlist => {
+                                t.song = i;
+                                true
+                            }
                             Page::Library | Page::Add => {
                                 t.index = i;
                                 true
@@ -405,6 +414,12 @@ impl Panel {
                 next.input_db = report.input_db().ok_or(self.lang.input_problem())?;
                 self.apply(next)?;
                 self.tools.back();
+            }
+            KeyCode::Char('w' | 'W') if matches!(self.tools.page, Page::Board | Page::Routing) => {
+                self.tools.open(Page::Routing)
+            }
+            KeyCode::Char('d' | 'D') if matches!(self.tools.page, Page::Board | Page::Setlist) => {
+                self.tools.open(Page::Setlist)
             }
             KeyCode::Char('x' | 'X') => self.tools.open(Page::Chain),
             KeyCode::Char('u' | 'U')
@@ -630,6 +645,8 @@ mod tests {
             (Page::Library, "LOCAL LIBRARY"),
             (Page::Jam, "PRACTICE"),
             (Page::Looper, "LOOPER"),
+            (Page::Routing, "ROUTING"),
+            (Page::Setlist, "SETLIST"),
             (Page::Scenes, "SCENES"),
             (Page::Calibrate, "GAIN CALIBRATION"),
             (Page::Save, "SAVE PRESET"),
@@ -715,7 +732,7 @@ mod tests {
         ] {
             for lang in [Language::English, Language::Chinese] {
                 p.lang = lang;
-                for mode in 0..14 {
+                for mode in 0..16 {
                     p.tools.page = match mode {
                         4 => Page::Chain,
                         5 => Page::Add,
@@ -727,6 +744,8 @@ mod tests {
                         11 => Page::Performance,
                         12 => Page::Scenes,
                         13 => Page::Looper,
+                        14 => Page::Routing,
+                        15 => Page::Setlist,
                         _ => Page::Board,
                     };
                     p.session = Session::new(
