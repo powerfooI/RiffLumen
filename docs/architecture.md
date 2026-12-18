@@ -25,6 +25,14 @@ cargo doc --locked --no-deps --open
 
 A preset stores three ordered lists. Path A is the primary path. B runs in parallel from the same input, with a linear blend expressed as B's percentage. Empty B disables the split. The third list runs after the merge. Input trim precedes the split, preset level follows the common bus. Pedals may repeat. Each processor owns independent state. A frame is two f32 samples, with mono guitar input duplicated. The amp stages intentionally sum to mono. The post bus can generate and preserve width.
 
+### Real-time processing
+
+- The ARM64 NEON WaveNet backend packs each matrix once. A layer writes its residual into the next layer's input window. It keeps up to 512 extra history rows per layer to reduce copying on short callbacks. Padding fills the last SIMD tile, but only valid frames advance the window. Auto retains the model's activation functions. Fast remains opt-in.
+- The cabinet processes its first partition immediately. Each later stage starts at an offset equal to its partition length. Its forward FFT runs when the input partition fills, and its inverse FFT runs when the next callback needs the result. This spreads the work across callbacks without delaying the first tap. Reset discards any pending inverse FFT.
+- Green Drive, Overdrive and Distortion share one channel state while the two input channels are bit-identical. Before processing the first differing block, they copy the current state to the right channel. Both channels then advance independently until reset, including through silence and mono passages.
+
+Use [Lab](lab.md) to check the preset bank against a saved release baseline. Per-block processing time excludes device buffering and converter latency.
+
 ## Adding a frontend
 
 A desktop frontend can enable the devices and media features without terminal. Keep UI cursors and view state private to the frontend. Construct a session on the control thread, then drive the same public API used by the TUI.

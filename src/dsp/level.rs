@@ -1,4 +1,4 @@
-use super::{db, Frame, Kind};
+use super::{db, DrivePair, Frame, Kind};
 use crate::{crunch::Biquad, strike::Peak};
 use std::f32::consts::TAU;
 
@@ -134,46 +134,45 @@ impl Equalizer {
     }
 }
 
-pub(super) struct Drive {
-    hp: Frame,
-    prev: Frame,
-    lp: Frame,
-    anti_alias: [Biquad; 2],
+#[derive(Clone)]
+struct DriveChannel {
+    hp: f32,
+    prev: f32,
+    lp: f32,
+    anti_alias: Biquad,
 }
+pub(super) struct Drive(DrivePair<DriveChannel>);
 impl Drive {
     pub fn new(rate: u32) -> Self {
-        let lpf = Biquad::lowpass(rate as f32 * 4., 12000., 0.707);
-        Self {
-            hp: [0.; 2],
-            prev: [0.; 2],
-            lp: [0.; 2],
-            anti_alias: [lpf.clone(), lpf],
-        }
+        Self(DrivePair::new(DriveChannel {
+            hp: 0.,
+            prev: 0.,
+            lp: 0.,
+            anti_alias: Biquad::lowpass(rate as f32 * 4., 12000., 0.707),
+        }))
     }
     pub fn run(&mut self, kind: Kind, block: &mut [Frame], rate: f32, p: [f32; 3]) {
         let gain = db(p[0]);
         let trim = db(p[2]);
         let high = 1. - (-TAU * 350. / rate).exp();
         let low = 1. - (-TAU * (700. + p[1] * 85.) / rate).exp();
-        for x in block {
-            for (ch, v) in x.iter_mut().enumerate() {
-                self.hp[ch] += high * (*v - self.hp[ch]);
-                let target = gain * (*v - 0.65 * self.hp[ch]);
-                let delta = (target - self.prev[ch]) * 0.25;
-                let mut out = 0.;
-                for k in 1..=4 {
-                    let s = self.prev[ch] + delta * k as f32;
-                    let clipped = if kind == Kind::Distortion {
-                        s.clamp(-0.8, 0.8)
-                    } else {
-                        s.tanh()
-                    };
-                    out = self.anti_alias[ch].tick(clipped);
-                }
-                self.prev[ch] = target;
-                self.lp[ch] += low * (out - self.lp[ch]);
-                *v = self.lp[ch] * trim;
+        self.0.process(block, |state, v| {
+            state.hp += high * (v - state.hp);
+            let target = gain * (v - 0.65 * state.hp);
+            let delta = (target - state.prev) * 0.25;
+            let mut out = 0.;
+            for k in 1..=4 {
+                let s = state.prev + delta * k as f32;
+                let clipped = if kind == Kind::Distortion {
+                    s.clamp(-0.8, 0.8)
+                } else {
+                    s.tanh()
+                };
+                out = state.anti_alias.tick(clipped);
             }
-        }
+            state.prev = target;
+            state.lp += low * (out - state.lp);
+            state.lp * trim
+        });
     }
 }

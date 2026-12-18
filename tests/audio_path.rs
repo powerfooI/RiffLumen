@@ -10,6 +10,40 @@ const FORMAT: Format = Format {
 };
 
 #[test]
+fn drives_keep_independent_histories_after_a_mono_source_splits() {
+    for kind in [Kind::GreenDrive, Kind::Distortion, Kind::Overdrive] {
+        let mut board = Preset::empty("Drive");
+        board.lanes[0].push(Pedal::new(kind));
+        let prepare = || Rack::prepare(&board, FORMAT).unwrap();
+        let mut stereo = prepare();
+        let mut mono = [prepare(), prepare()];
+        for _ in 0..2 {
+            for i in 0..5 {
+                let mut block = [[0.18; 2]; 128];
+                if i == 2 {
+                    block[127][1] = -0.45;
+                }
+                let input = block;
+                stereo.process(&mut block);
+                for ch in 0..2 {
+                    let mut reference = input.map(|v| [v[ch]; 2]);
+                    mono[ch].process(&mut reference);
+                    assert_eq!(
+                        block.map(|v| v[ch]),
+                        reference.map(|v| v[0]),
+                        "{kind:?} block {i}"
+                    );
+                }
+            }
+            stereo.reset();
+            for rack in &mut mono {
+                rack.reset();
+            }
+        }
+    }
+}
+
+#[test]
 fn parallel_stereo_post_bus_and_linked_safety_ceiling() {
     let mut board = Preset::empty("Split");
     board.lanes[0].push(Pedal::new(Kind::Pan).with(&[-100]));

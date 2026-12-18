@@ -33,6 +33,43 @@ impl Format {
         Ok(())
     }
 }
+// A mono guitar input remains bit-identical on both channels until a
+// stereo effect or source separates them. While linked, only advance the
+// left state. Fork it before the first differing block, then keep both
+// histories independent even if subsequent blocks contain identical input.
+struct DrivePair<T> {
+    left: T,
+    right: T,
+    linked: bool,
+}
+
+impl<T: Clone> DrivePair<T> {
+    fn new(left: T) -> Self {
+        Self {
+            right: left.clone(),
+            left,
+            linked: true,
+        }
+    }
+
+    fn process(&mut self, data: &mut [Frame], tick: impl Fn(&mut T, f32) -> f32) {
+        if self.linked {
+            if data.iter().all(|[l, r]| l.to_bits() == r.to_bits()) {
+                for x in data {
+                    *x = [tick(&mut self.left, x[0]); 2];
+                }
+                return;
+            }
+            self.right.clone_from(&self.left);
+            self.linked = false;
+        }
+        for [l, r] in data {
+            *l = tick(&mut self.left, *l);
+            *r = tick(&mut self.right, *r);
+        }
+    }
+}
+
 enum Processor {
     CustomGate(rig::Gate),
     Green(rig::Green),
@@ -205,12 +242,18 @@ impl Unit {
             Processor::Concert(f) => f.run(data, rate, &self.values),
             Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => {
                 let drive = db(p[0]);
-                let step = (drive - self.trim) / data.len() as f32;
-                for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
-                    self.trim += step;
-                    *out = (x[0] + x[1]) * 0.5 * self.trim;
+                if drive == self.trim {
+                    for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
+                        *out = (x[0] + x[1]) * 0.5 * drive;
+                    }
+                } else {
+                    let step = (drive - self.trim) / data.len() as f32;
+                    for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
+                        self.trim += step;
+                        *out = (x[0] + x[1]) * 0.5 * self.trim;
+                    }
+                    self.trim = drive;
                 }
-                self.trim = drive;
                 let mut level = db(p[1]);
                 if self.kind != Kind::Nam {
                     level *= drive.sqrt().recip().clamp(1., 5.);
@@ -512,7 +555,12 @@ impl Rack {
 }
 
 pub(crate) fn ramp(data: &mut [Frame], from: f32, to: f32) {
-    if from == 1. && to == 1. {
+    if from == to {
+        if from != 1. {
+            for sample in data.as_flattened_mut() {
+                *sample *= from;
+            }
+        }
         return;
     }
     let step = (to - from) / data.len() as f32;
