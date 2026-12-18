@@ -1,7 +1,9 @@
 mod chain;
 mod compare;
 mod dial;
+mod looper;
 mod scenes;
+mod stage;
 mod state;
 mod view;
 
@@ -175,6 +177,14 @@ impl Panel {
                             .seek(progress * t.duration);
                         Some(KeyCode::Null.into())
                     }
+                    // B on the keyboard marks a region in Practice. The header
+                    // badge still controls global bypass.
+                    (Hit::Key(KeyCode::Char('b')), MouseEventKind::Down(MouseButton::Left))
+                        if t.page == Page::Jam =>
+                    {
+                        self.session.bypass = false;
+                        Some(KeyCode::Null.into())
+                    }
                     (Hit::Key(code), MouseEventKind::Down(MouseButton::Left)) => Some(code.into()),
                     (Hit::Lane(i), MouseEventKind::Down(MouseButton::Left)) => {
                         t.select(i, 0);
@@ -191,8 +201,7 @@ impl Panel {
                         Some(KeyCode::Char('*').into())
                     }
                     (Hit::Category(i), MouseEventKind::Down(MouseButton::Left)) => {
-                        t.query = None;
-                        t.category = i;
+                        t.change_category(i);
                         Some(KeyCode::Char('u').into())
                     }
                     (Hit::Parameter(i), kind) => {
@@ -207,6 +216,14 @@ impl Panel {
                     }
                     (Hit::Row(i), MouseEventKind::Down(MouseButton::Left)) => {
                         let activate = match t.page {
+                            Page::Routing => {
+                                t.route_cursor = i;
+                                false
+                            }
+                            Page::Setlist => {
+                                t.song = i;
+                                true
+                            }
                             Page::Library | Page::Add => {
                                 t.index = i;
                                 true
@@ -283,6 +300,8 @@ impl Panel {
         self.session.sync();
         if let Some(m) = &self.session.monitor {
             m.practice.update(self.tools.mix);
+            m.practice.drums(self.tools.drums);
+            m.practice.looper.configure(self.tools.loop_options);
             m.practice.transpose(self.tools.key);
         }
     }
@@ -304,18 +323,20 @@ impl Panel {
         if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
             return Ok(true);
         }
-        if k.modifiers.contains(KeyModifiers::CONTROL)
-            && (self.tools.page == Page::Save
-                || (self.tools.page == Page::Library && self.tools.query.is_some()))
-        {
-            return Ok(false);
-        }
-        if self.tools.page == Page::Library && self.tools.filter_key(k.code) {
-            return Ok(false);
-        }
-        if self.tools.page == Page::Save {
-            self.save_key(k.code, settings)?;
-            return Ok(false);
+        if !self.deck.help && self.tools.typing() && k.code != KeyCode::F(1) {
+            if k.modifiers.contains(KeyModifiers::CONTROL) {
+                return Ok(false);
+            }
+            if self.tools.page == Page::Save {
+                // Holding Enter must not confirm an overwrite on key repeat.
+                if k.code != KeyCode::Enter || k.kind == KeyEventKind::Press {
+                    self.save_key(k.code, settings)?;
+                }
+                return Ok(false);
+            }
+            if self.tools.filter_key(k.code) {
+                return Ok(false);
+            }
         }
         match k.code {
             KeyCode::Esc if self.deck.help => self.deck.help = false,
@@ -363,7 +384,10 @@ impl Panel {
             KeyCode::Char('+' | '=') => self.session.change(3, Some(1))?,
             KeyCode::Char('-') => self.session.change(3, Some(-1))?,
             KeyCode::Char('b' | 'B') if self.tools.page != Page::Jam => {
-                self.session.bypass = !self.session.bypass
+                self.session.bypass = !self.session.bypass;
+                if self.tools.page == Page::Calibrate {
+                    self.tools.back();
+                }
             }
             KeyCode::Char('g' | 'G') => {
                 if self.session.bypass {
@@ -402,7 +426,18 @@ impl Panel {
                 self.apply(next)?;
                 self.tools.back();
             }
+            KeyCode::Char('w' | 'W') if matches!(self.tools.page, Page::Board | Page::Routing) => {
+                self.tools.open(Page::Routing)
+            }
+            KeyCode::Char('d' | 'D') if matches!(self.tools.page, Page::Board | Page::Setlist) => {
+                self.tools.open(Page::Setlist)
+            }
             KeyCode::Char('x' | 'X') => self.tools.open(Page::Chain),
+            KeyCode::Char('u' | 'U')
+                if matches!(self.tools.page, Page::Board | Page::Jam | Page::Looper) =>
+            {
+                self.tools.open(Page::Looper)
+            }
             KeyCode::Char('j' | 'J') => self.tools.open(Page::Jam),
             KeyCode::Char('l' | 'L') => self.browse(settings)?,
             KeyCode::Char('s' | 'S') => self.tools.begin_save(&self.session.board().name),
@@ -578,6 +613,7 @@ fn cycle(i: usize, n: usize, forward: bool) -> usize {
 
 #[cfg(test)]
 mod tests {
+    mod acceptance;
     mod playing;
     use super::*;
 
@@ -620,6 +656,9 @@ mod tests {
             (Page::Add, "ADD EFFECT"),
             (Page::Library, "LOCAL LIBRARY"),
             (Page::Jam, "PRACTICE"),
+            (Page::Looper, "LOOPER"),
+            (Page::Routing, "ROUTING"),
+            (Page::Setlist, "SETLIST"),
             (Page::Scenes, "SCENES"),
             (Page::Calibrate, "GAIN CALIBRATION"),
             (Page::Save, "SAVE PRESET"),
@@ -705,7 +744,7 @@ mod tests {
         ] {
             for lang in [Language::English, Language::Chinese] {
                 p.lang = lang;
-                for mode in 0..13 {
+                for mode in 0..16 {
                     p.tools.page = match mode {
                         4 => Page::Chain,
                         5 => Page::Add,
@@ -716,6 +755,9 @@ mod tests {
                         10 => Page::Compare,
                         11 => Page::Performance,
                         12 => Page::Scenes,
+                        13 => Page::Looper,
+                        14 => Page::Routing,
+                        15 => Page::Setlist,
                         _ => Page::Board,
                     };
                     p.session = Session::new(

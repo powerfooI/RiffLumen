@@ -1,5 +1,6 @@
 //! Practice transport. Re-amping replaces the instrument before the graph;
 //! a backing track and metronome are mixed after the recording tap.
+pub mod looper;
 pub mod loudness;
 #[cfg(feature = "media")]
 mod media;
@@ -129,6 +130,7 @@ struct Shared {
     playing: AtomicBool,
     cursor: AtomicU32,
     beat: AtomicU8,
+    drums: AtomicU8,
     seek: AtomicU32,
     region: AtomicCell<Region>,
 }
@@ -139,6 +141,7 @@ pub struct Practice {
     old: Consumer<Box<Track>>,
     pub tuner: Tuner,
     pub recorder: record::Recorder,
+    pub looper: looper::Looper,
 }
 pub struct Player {
     state: Arc<Shared>,
@@ -148,6 +151,8 @@ pub struct Player {
     tap: tuner::Tap,
     capture: record::Capture,
     clock: Click,
+    looper: looper::Transport,
+    bars: Vec<bool>,
     stretch: stretch::Stretch,
     dry: Vec<Frame>,
     backing: Vec<Frame>,
@@ -157,6 +162,7 @@ pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
     let state = Arc::new(Shared::default());
     let (retired, old) = RingBuffer::new(2);
     let (recorder, capture) = record::pair(rate);
+    let (looper, transport) = looper::pair(rate);
     let (tuner, tap) = tuner::pair(rate);
     (
         Practice {
@@ -164,6 +170,7 @@ pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
             old,
             tuner,
             recorder,
+            looper,
         },
         Player {
             state,
@@ -173,6 +180,8 @@ pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
             tap,
             capture,
             clock: Click::default(),
+            looper: transport,
+            bars: vec![false; size],
             stretch: stretch::Stretch::new(rate),
             rate,
             dry: vec![[0.; 2]; size],
@@ -181,6 +190,10 @@ pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
     )
 }
 impl Practice {
+    /// Zero disables accompaniment. Patterns share the metronome clock.
+    pub fn drums(&self, pattern: u8) {
+        self.state.drums.store(pattern.min(3), Relaxed);
+    }
     pub fn transpose(&self, semitones: i8) {
         self.state
             .semitones
@@ -295,7 +308,17 @@ impl Player {
                 .cursor
                 .store(((self.pos / fs) as f32).to_bits(), Relaxed);
         }
+        let sync = self.looper.begin();
+        self.clock.add(
+            &mut self.backing,
+            self.rate,
+            mix,
+            self.state.drums.load(Relaxed),
+            sync,
+            &mut self.bars,
+        );
         self.dry.copy_from_slice(block);
+        self.looper.mix(block, &self.bars, false);
     }
     pub fn dry(&self) -> &[Frame] {
         &self.dry
@@ -305,6 +328,8 @@ impl Player {
     }
 
     pub(crate) fn after_with_trim(&mut self, block: &mut [Frame], from: f32, to: f32) {
+        self.looper.mix(block, &self.bars, true);
+        self.looper.publish();
         self.capture.send(&self.dry, block);
         if from == to {
             crate::dsp::ramp(block, from, to);
@@ -320,8 +345,6 @@ impl Player {
                 frame[1] *= gain;
             }
         }
-        let mix = self.state.mix.load();
-        self.clock.add(&mut self.backing, self.rate, mix);
         self.state.beat.store(
             if self.clock.running {
                 self.clock.beat + 1
@@ -339,27 +362,72 @@ impl Player {
 
 #[derive(Default)]
 struct Click {
-    phase: f64,
+    phase: u64,
+    noise: u32,
     age: u32,
     beat: u8,
     running: bool,
 }
 impl Click {
-    fn add(&mut self, block: &mut [Frame], rate: u32, mix: Mix) {
-        if mix.click == 0 {
+    // Each mask is one bar of eighth notes, LSB first. Oscillators and
+    // seeded noise keep the backing self-contained and repeatable.
+    fn drums(&mut self, pattern: u8, eighth: u8, t: f32) -> f32 {
+        let (kick, snare, hats) = match pattern {
+            1 => (0x11, 0x44, 0xff),
+            2 => (0x55, 0x44, 0xaa),
+            _ => (0x29, 0x44, 0xb7),
+        };
+        let hit = 1 << (eighth % 8);
+        self.noise = self.noise.wrapping_mul(1664525).wrapping_add(1013904223);
+        let noise = self.noise as i32 as f32 / 2147483648.;
+        let mut out = 0.;
+        if kick & hit != 0 {
+            let phase = std::f32::consts::TAU * (54. * t + 2.5 * (1. - (-40. * t).exp()));
+            out += 0.22 * phase.sin() * (-28. * t).exp();
+        }
+        if snare & hit != 0 {
+            out +=
+                (0.13 * noise + 0.06 * (std::f32::consts::TAU * 185. * t).sin()) * (-35. * t).exp()
+        }
+        if hats & hit != 0 {
+            out += 0.055 * noise * (-120. * t).exp()
+        }
+        out
+    }
+    fn add(
+        &mut self,
+        block: &mut [Frame],
+        rate: u32,
+        mix: Mix,
+        drums: u8,
+        sync: bool,
+        bars: &mut [bool],
+    ) {
+        bars.fill(false);
+        if mix.click == 0 && drums == 0 && !sync {
             self.running = false;
             return;
         }
         if !self.running {
-            self.phase = 0.;
+            self.phase = 0;
             self.age = 0;
             self.beat = 0;
             self.running = true;
         }
         self.beat %= mix.beats.clamp(1, 16);
-        let step = mix.bpm.clamp(30, 300) as f64 / (60. * rate as f64);
-        for x in block {
-            if self.age < rate / 20 {
+        let step = u64::from(mix.bpm.clamp(30, 300));
+        let period = 60 * u64::from(rate);
+        for (x, bar) in block.iter_mut().zip(bars) {
+            *bar = self.age == 0 && self.beat == 0;
+            if drums > 0 {
+                let half = period / 2;
+                let eighth = self.beat * 2 + u8::from(self.phase >= half);
+                let t = (self.phase % half) as f32 / (step as f32 * rate as f32);
+                let level = self.drums(drums, eighth, t);
+                x[0] += level;
+                x[1] += level;
+            }
+            if mix.click > 0 && self.age < rate / 20 {
                 let t = self.age as f32 / rate as f32;
                 let freq = if self.beat == 0 { 1760. } else { 1174.66 };
                 let v = (std::f32::consts::TAU * t * freq).sin()
@@ -371,9 +439,9 @@ impl Click {
             }
             self.phase += step;
             self.age += 1;
-            if self.phase >= 1. {
+            if self.phase >= period {
                 self.age = 0;
-                self.phase -= 1.;
+                self.phase -= period;
                 self.beat = (self.beat + 1) % mix.beats.clamp(1, 16);
             }
         }

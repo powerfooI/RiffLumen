@@ -2,9 +2,9 @@ use super::*;
 use library::Entry;
 use std::fs;
 
-struct Fixture(Settings);
+pub(super) struct Fixture(pub(super) Settings);
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let home = std::env::temp_dir().join(format!("rl-play-{}-{name}", std::process::id()));
         fs::create_dir(&home).unwrap();
         library::initialize(&home).unwrap();
@@ -19,7 +19,7 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.0.home);
     }
 }
-fn keys(p: &mut Panel, s: &Settings, chars: &str) {
+pub(super) fn keys(p: &mut Panel, s: &Settings, chars: &str) {
     for c in chars.chars() {
         assert!(!p.dispatch(KeyCode::Char(c).into(), s).unwrap());
     }
@@ -459,4 +459,55 @@ fn a_single_expression_sweep_controls_opposing_parameters_and_a_switch() {
     p.tools.select(0, 1);
     keys(&mut p, &s, "u");
     assert_eq!(p.session.board().lanes[0][0].expression[0], None);
+}
+
+#[test]
+fn routing_edits_and_setlist_snapshots_survive_restore_and_midi() {
+    use rifflumen::midi::Message;
+    let s = Fixture::new("setlist");
+    let mut p = panel();
+    keys(&mut p, &s.0, "6w]");
+    assert_eq!(p.session.board().routing.prefix, 1);
+    p.dispatch(KeyCode::Down.into(), &s.0).unwrap();
+    keys(&mut p, &s.0, "]");
+    let saved = p.session.board().clone();
+    assert_eq!(saved.routing.hz, 800);
+    ctrl(&mut p, &s.0, 'z');
+    assert_eq!(p.session.board().routing.hz, 0);
+    ctrl(&mut p, &s.0, 'y');
+    keys(&mut p, &s.0, "wdw5w");
+    p.dispatch(KeyCode::Left.into(), &s.0).unwrap();
+    assert_eq!(p.tools.shelf.setlist, [factory(4), saved.clone()]);
+    p.remember(&s.0).unwrap();
+    let mut q = panel();
+    q.restore(&s.0).unwrap();
+    keys(&mut q, &s.0, "d");
+    let next = Message::Control {
+        number: 94,
+        value: 127,
+    };
+    q.midi_events([next, next], &s.0).unwrap();
+    assert_eq!(q.session.board(), &saved);
+    q.dispatch(KeyCode::Delete.into(), &s.0).unwrap();
+    q.dispatch(KeyCode::Enter.into(), &s.0).unwrap();
+    assert_eq!(q.session.board(), &factory(4));
+    assert_eq!(q.tools.shelf.setlist.len(), 1);
+}
+
+#[test]
+fn models_and_cabinets_have_independent_favorite_views() {
+    let f = Fixture::new("asset-favorites");
+    for name in ["models/amp.nam", "cabs/mic.wav"] {
+        fs::write(f.0.home.join(name), []).unwrap();
+    }
+    let mut p = panel();
+    keys(&mut p, &f.0, "l");
+    for _ in 0..2 {
+        p.dispatch(KeyCode::Right.into(), &f.0).unwrap();
+        keys(&mut p, &f.0, "f");
+        assert!(p.tools.catalog.is_empty());
+        keys(&mut p, &f.0, "ff*f");
+        assert_eq!(p.tools.catalog.len(), 1);
+    }
+    assert_eq!(p.tools.shelf.favorites.len(), 2);
 }

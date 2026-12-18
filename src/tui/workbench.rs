@@ -23,6 +23,9 @@ pub(super) enum Page {
     Add,
     Library,
     Jam,
+    Looper,
+    Setlist,
+    Routing,
     Calibrate,
     Compare,
     Performance,
@@ -33,6 +36,8 @@ pub(super) enum Page {
 pub(super) struct Tools {
     pub page: Page,
     pub scene: usize,
+    pub song: usize,
+    pub route_cursor: usize,
     pub chain: super::chain::Chain,
     pub lane: usize,
     pub row: usize,
@@ -50,6 +55,8 @@ pub(super) struct Tools {
     pub confirm: bool,
     pub slot: usize,
     pub mix: Mix,
+    pub loop_options: rifflumen::practice::looper::Options,
+    pub drums: u8,
     pub key: i8,
     pub note: Option<Note>,
     pub track: Option<(PathBuf, bool)>,
@@ -66,6 +73,20 @@ pub(super) struct Tools {
     previous: Page,
 }
 impl Tools {
+    pub fn typing(&self) -> bool {
+        self.page == Save || (self.page == Library && self.query.is_some())
+    }
+
+    pub fn change_category(&mut self, category: usize) {
+        // A replacement slot belongs to the previously selected effect type.
+        if self.category != category && matches!(self.asset_target, AssetTarget::Replace(_)) {
+            self.asset_target = AssetTarget::Auto;
+        }
+        self.category = category;
+        self.query = None;
+        self.shelf.filter = 0;
+    }
+
     pub fn reset_cursor(&mut self) {
         self.chain = Default::default();
         self.asset_target = AssetTarget::Auto;
@@ -111,7 +132,7 @@ impl Tools {
         }
     }
     pub fn refilter(&mut self) {
-        let section = if self.category == 0 {
+        let section = if self.category <= 2 {
             self.shelf.section()
         } else {
             None
@@ -129,7 +150,7 @@ impl Tools {
             KeyCode::Backspace => {
                 query.pop();
             }
-            KeyCode::Char('*') if self.category == 0 => return false,
+            KeyCode::Char('*') if self.category <= 2 => return false,
             KeyCode::Char(c) if !c.is_control() && query.len() < 128 => query.push(c),
             KeyCode::Up
             | KeyCode::Down
@@ -208,7 +229,7 @@ impl Panel {
             self.tools.back();
         } else {
             if self.tools.page == Compare {
-                self.tools.category = 0;
+                self.tools.change_category(0);
             }
             self.tools.library_return = if self.tools.page == Compare {
                 Compare
@@ -241,10 +262,25 @@ impl Panel {
     }
     pub(super) fn tool_key(&mut self, key: KeyEvent, s: &Settings) -> Result<()> {
         match self.tools.page {
+            Routing => self.route_key(key.code),
+            Setlist
+                if key.kind == crossterm::event::KeyEventKind::Repeat
+                    && !matches!(key.code, KeyCode::Up | KeyCode::Down) =>
+            {
+                Ok(())
+            }
+            Setlist => self.song_key(key.code),
             Chain => self.chain_key(key, s),
             Add => self.add_key(key.code, s),
             Library => self.library_key(key.code, s),
             Jam => self.jam_key(key.code),
+            Looper
+                if key.kind == crossterm::event::KeyEventKind::Repeat
+                    && !matches!(key.code, KeyCode::Left | KeyCode::Right) =>
+            {
+                Ok(())
+            }
+            Looper => self.loop_key(key.code, s),
             Compare => match key.code {
                 KeyCode::Tab | KeyCode::BackTab => self.swap(),
                 KeyCode::Right if !self.session.side_b() => self.swap(),
@@ -307,6 +343,38 @@ impl Panel {
                     }
                     next = None;
                     self.sync();
+                }
+                Message::Control {
+                    number: n @ 90..=92,
+                    ..
+                } if self.tools.page == Looper
+                    && self.session.board().scene_cc_available(0, n)
+                    && !self.session.board().scene_cc.contains(&Some(n)) =>
+                {
+                    if pressed {
+                        self.loop_key(
+                            [KeyCode::Enter, KeyCode::Char('p'), KeyCode::Char('y')]
+                                [(n - 90) as usize],
+                            s,
+                        )?;
+                    }
+                }
+                Message::Control {
+                    number: n @ 93..=94,
+                    ..
+                } if self.tools.page == Setlist
+                    && self.session.board().scene_cc_available(0, n)
+                    && !self.session.board().scene_cc.contains(&Some(n)) =>
+                {
+                    if pressed && !self.tools.shelf.setlist.is_empty() {
+                        self.song_key(if n == 93 {
+                            KeyCode::PageUp
+                        } else {
+                            KeyCode::PageDown
+                        })?;
+                        next = None;
+                        self.sync();
+                    }
                 }
                 Message::Control { number, value } => {
                     let learn = self.tools.learn.take();
@@ -446,13 +514,15 @@ impl Panel {
                 next.lanes[lane][idx].enabled = !path[idx].enabled;
                 self.apply(next)?;
             }
-            KeyCode::Left | KeyCode::Right | KeyCode::Char('[' | ']') => {
-                let dir = if matches!(k.code, KeyCode::Right | KeyCode::Char(']')) {
+            KeyCode::Left | KeyCode::Right | KeyCode::Char('[' | ']' | '{' | '}') => {
+                let dir = if matches!(k.code, KeyCode::Right | KeyCode::Char(']' | '}')) {
                     1_i16
                 } else {
                     -1
                 };
-                let step = if k.modifiers.contains(KeyModifiers::SHIFT) {
+                let step = if k.modifiers.contains(KeyModifiers::SHIFT)
+                    || matches!(k.code, KeyCode::Char('{' | '}'))
+                {
                     dir * 5
                 } else {
                     dir
@@ -484,6 +554,7 @@ impl Panel {
                 } else {
                     AssetTarget::Auto
                 };
+                t.shelf.filter = 0;
                 t.category = if matches!(selected, Some(Kind::Ir | Kind::V30 | Kind::Speaker)) {
                     2
                 } else {
@@ -519,11 +590,11 @@ impl Panel {
         let t = &mut self.tools;
         match k {
             KeyCode::Right | KeyCode::Left | KeyCode::Tab | KeyCode::BackTab => {
-                t.category = cycle(
+                t.change_category(cycle(
                     t.category,
                     Category::ALL.len(),
                     matches!(k, KeyCode::Right | KeyCode::Tab),
-                );
+                ));
                 t.refresh(s)?;
             }
             KeyCode::Char('v' | 'V') => {
@@ -532,12 +603,12 @@ impl Panel {
                 t.row = 0;
                 t.param = 0;
             }
-            KeyCode::Char('f' | 'F') if t.category == 0 => {
+            KeyCode::Char('f' | 'F') if t.category <= 2 => {
                 t.shelf.filter = cycle(t.shelf.filter, 3, true);
                 t.index = 0;
                 t.refilter();
             }
-            KeyCode::Char('*') if t.category == 0 => {
+            KeyCode::Char('*') if t.category <= 2 => {
                 if let Some(entry) = t.catalog.get(t.index).cloned() {
                     t.shelf.toggle(entry);
                     t.refilter();
@@ -576,10 +647,17 @@ impl Panel {
                             Kind::Ir
                         };
                         let target = t.asset_target;
-                        let (trim, info) =
-                            load_asset_with_info(&mut next, t.lane, target, kind, path, s.rate)?;
+                        let (trim, info) = load_asset_with_info(
+                            &mut next,
+                            t.lane,
+                            target,
+                            kind,
+                            path.canonicalize()?,
+                            s.rate,
+                        )?;
                         self.apply(next)?;
                         self.tools.param = 0;
+                        self.tools.visit(library::Entry::File(path));
                         self.message = self.lang.loaded(kind.name(), trim);
                         if let Some(ir) = info.filter(|ir| ir.period < ir.taps) {
                             self.message
@@ -659,7 +737,9 @@ impl Panel {
         let t = &mut self.tools;
         let mix = &mut t.mix;
         match k {
-            KeyCode::Up | KeyCode::Down | KeyCode::Tab => t.jam = cycle(t.jam, 6, k != KeyCode::Up),
+            KeyCode::Up | KeyCode::Down | KeyCode::Tab | KeyCode::BackTab => {
+                t.jam = cycle(t.jam, 6, matches!(k, KeyCode::Down | KeyCode::Tab))
+            }
             KeyCode::Right | KeyCode::Left => {
                 let d = if k == KeyCode::Right { 1_i16 } else { -1 };
                 match t.jam {

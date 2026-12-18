@@ -85,7 +85,7 @@ pub fn align(a: &[Frame], b: &[Frame], rate: usize) -> (isize, f32) {
     (lag, (f64::from(score(lag)) / denom).clamp(-1., 1.) as f32)
 }
 
-fn bands(data: &[Frame], rate: usize) -> [f32; 10] {
+pub(crate) fn bands(data: &[Frame], rate: usize) -> [f32; 10] {
     const N: usize = 4096;
     let fft = FftPlanner::new().plan_fft_forward(N);
     let mut bins = vec![Complex32::default(); N];

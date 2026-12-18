@@ -30,6 +30,59 @@ macro_rules! messages {
 }
 
 labels! {
+    help_stage:"Looper / routing / setlist","循环 / 路由 / 曲目";
+    routing_title:"ROUTING    /    A + B","ROUTING    /    双链路由";
+    list_title:"SETLIST    /    LIVE","SETLIST    /    演出曲目";
+    list_full:"Setlist full (24 rigs or 1 MiB).","曲目已满，最多 24 项或 1 MiB";
+    list_empty:"Press W to add the current rig.","按 W 添加当前音色";
+    list_keys:"↑↓ Select   Enter Recall   W Add   ← → Move   Del Remove   Esc Back","↑↓ 选择   Enter 调用   W 添加   ← → 移动   Del 删除   Esc 返回";
+    list_hint:"PgUp / PgDn or MIDI CC 93 / 94 to recall the previous / next rig","PgUp / PgDn 或 MIDI CC 93 / 94 切换上一个 / 下一个音色";
+    list_tip:"PgUp / PgDn   Previous / Next","PgUp / PgDn   上一个 / 下一个";
+    list_short:"W Add   Enter Load   ← → Move   Del","W 添加   Enter 调用   ← → 移动   Del";
+    route_keys:"↑↓ Select    ← → Adjust    { } ×10    Del Reset    S Save    Esc Back","↑↓ 选择    ← → 调节    { } 十倍    Del 重置    S 保存    Esc 返回";
+    route_short:"↑↓ Select   ← → Adjust   Del Reset","↑↓ 选择   ← → 调节   Del 重置";
+    route_hint:"Shared A slots → A + B → POST     Crossover sends lows to A and highs to B.","共用 A 链前段 → A + B → POST    开启分频后，低频走 A，高频走 B";
+    route_tip:"Crossover   A lows  ·  B highs","分频后，低频走 A，高频走 B";
+    route_empty:"Press X and add an effect to B.","按 X 给 B 链添加效果器后路由生效";
+    route_prefix:"Shared A slots","共用 A 前段";
+    route_split:"Crossover","分频点";
+    route_mix:"Blend","混合比例";
+    route_full:"Full range","全频";
+    route_level:"Trim","增益";
+    route_pan:"Pan","声像";
+    route_delay:"Delay","延时";
+    route_phase:"Polarity","极性";
+    route_normal:"Normal","正常";
+    route_invert:"Inverted","反相";
+    loop_title:"LOOPER    /    RHYTHM","LOOPER    /    循环与节奏";
+    loop_keys:"Enter Record / Dub   P Stop   Y Undo / Redo   W WAV   Del Clear   Esc Back","Enter 录制 / 叠录    P 停止    Y 撤销 / 重做    W 导出    Del 清空    Esc 返回";
+    loop_hint:"Space Monitor   ← → Tempo   K Click   D Drums   MIDI 90 / 91 / 92","空格 监听    ← → 速度    K 节拍    D 鼓机    MIDI 90 / 91 / 92";
+    loop_short:"Enter Rec  P Stop  Y Undo  W WAV","Enter 录制  P 停止  Y 撤销  W 导出";
+    loop_tip:"← → BPM   K Click   Del Clear   Esc","← → 速度   K 节拍   Del 清空   Esc";
+    loop_empty:"Ready","待录制";
+    loop_armed:"Waiting for bar","等待小节";
+    loop_record:"Recording","录制中";
+    loop_closing:"End at bar","小节末结束";
+    loop_play:"Playing","播放中";
+    loop_dub:"Overdub","叠录中";
+    loop_stop:"Stopped","已停止";
+    loop_delete:"Delete the loop before changing the recording tap.","先清空循环，再切换干湿录制位置";
+    loop_save:"Press P to stop the loop before export.","请先按 P 停止循环再导出";
+    loop_normal:"Return to forward 1× playback to overdub.","叠录前请切回正向原速";
+    loop_saved:"Loop saved to takes","循环已保存至 takes";
+    loop_bar:"Bar sync","小节同步";
+    loop_free:"Free","自由录制";
+    loop_dry:"Dry","干声";
+    loop_wet:"Wet","湿声";
+    loop_rev:"Reverse","反向";
+    loop_fwd:"Forward","正向";
+    loop_drums:"Drums off","关闭鼓机";
+    loop_main:"Record / Dub","录制 / 叠录";
+    loop_pause:"Stop","停止";
+    loop_undo:"Undo / Redo","撤销 / 重做";
+    loop_offline:"Space  Start monitoring","空格  开始监听";
+    loop_limit:"30 s max  ·  Stop the loop with P and export before leaving monitoring.","最长 30 秒  ·  关闭监听前请按 P 停止循环并导出";
+
 
     // Board and help
     quit_button: " Q Quit ", " Q 退出 ";
@@ -126,8 +179,8 @@ labels! {
     shelf_all: "All", "全部";
     shelf_fav: "Favorites", "收藏";
     shelf_recent: "Recent", "最近";
-    no_favorites: "Press * on a preset to add it here.", "在预设上按 * 加入收藏";
-    no_recent: "Load a preset to see it here.", "加载预设后会显示在这里";
+    no_favorites: "Press * to add a favorite.", "按 * 加入收藏";
+    no_recent: "Load an item to see it here.", "加载后会显示在这里";
     shelf_detail: "* Star   F All / Favorites / Recent", "* 收藏   F 全部 / 收藏 / 最近";
     session_invalid: "Invalid session file", "会话文件无效";
     route_missing: "Saved route unavailable. Check devices and levels before monitoring.", "上次的设备或通道不可用，开始监听前请检查设备和电平";

@@ -84,6 +84,14 @@ Press **V** on the board. Each preset can hold three snapshots named Clean, Rhyt
 - Press **V** or **Esc** to edit the current board. To update a scene, return with **V**, select the destination with the arrows and press **W**. Recalling a scene discards unstored changes to those controls. **Ctrl+Z** undoes a recall, store or clear. Press **S** to save the whole preset.
 - Scenes store input trim, output level, parallel blend, effect switches and all parameter values. Routing, files and MIDI assignments are shared. Settings follow moved pedals. A newly inserted pedal keeps its current settings until you store it in that scene. MASTER, mute, bypass and transport remain unchanged.
 
+## Setlist
+
+Press **D** on the board to open the setlist. Press **W** to append the current board, including unsaved settings and all three scenes. Load a different factory sound with **1–9** or **0** and press **W** again. The filled dot marks a match with the playing board. The cursor selects the row to edit.
+
+- **↑ ↓** select a row. **← →** move it. **Delete** removes it. **Enter** or a click recalls it.
+- **Page Up / Page Down** recall the previous or next entry with wraparound. On this page only, free MIDI CC 93 and 94 perform the same actions on press. Existing mappings take precedence.
+- The setlist is saved with the session on normal exit, up to 24 boards or 1 MiB. It references the original NAM and IR files and leaves master volume outside the snapshot. Press **Esc** to return.
+
 ## Delay and reverb trails
 
 Press **P** on the Scenes page to toggle trails for the standalone session. Full preset recalls and scene changes that replace active time effects let the outgoing delay and reverb ring for up to eight seconds. The old chain stops receiving your playing over one block. A further recall fades the oldest tail so only one previous rig stays active. Active A/B pairs keep isolated crossfades for comparison. Bypass, mute, MASTER and peak protection still apply to the mix. An overlapping tail is part of the wet recording. The plug-ins and offline renderer keep their original behavior.
@@ -123,6 +131,16 @@ On the board, DRIVE controls the first amp or gain block found in A, POST, then 
 
 For [STRIKE](ampero.md#strike-preset), DRIVE adjusts Brit 2204 Gain and TONE adjusts Green Drive Tone. AMBI links Dual Delay and Concert. Press **E** to toggle both or **X** to edit them independently.
 
+## Parallel routing
+
+Load **6** (BASS DI) and press **W** from the board. Press **→** to share the first compressor. Move down to Crossover and press **→** for 800 Hz. The compressor now processes both paths before the split. The EQ receives the lows and the drive and amp receive the highs. The right pane shows the resulting order on wider terminals.
+
+Choose a row with **↑ ↓**, **Tab** or a click. Adjust with **← →** or **[ ]**, use **{ }** for larger steps, **Delete** for the default and **S** to save. **Ctrl+Z** undoes an edit.
+
+- Shared A slots counts from the start of A. An empty B bypasses routing. Press **X** to add a B pedal.
+- Full range duplicates the signal. The crossover spans 40–12,000 Hz. Its complementary bands sum to the input with neutral processing and a 50/50 mix. Moving the mix to an extreme can boost one band by up to 6 dB.
+- Each return has trim from −24 to +12 dB, stereo balance, an alignment delay of 0–2048 samples and polarity inversion. The linear blend feeds POST. Scenes can change the blend. The split and return settings are shared across scenes.
+
 ## NAM and cabinet processing
 
 Press **X**, select a block with **↑ ↓**, choose a parameter with **Tab** and change it with **← →** or the mouse wheel. Press **S** to save your choices. Replacing a file with one of the same type preserves these settings. Older presets default to `Auto`, `Full` and `Dedup Off`.
@@ -157,12 +175,12 @@ The library defaults to `$XDG_DATA_HOME/rifflumen` or, when unset, `~/.local/sha
 | `models` | Local .nam files, including the full-size model from an A2 container. |
 | `cabs` | Mono or stereo WAV cabinet IRs, 32–192 kHz, up to two seconds long. |
 | `tracks` | Mono or stereo WAV, MP3, FLAC, Ogg Vorbis, AAC or AAC in M4A. |
-| `takes` | A pair of timestamped WAV files for each recording. |
+| `takes` | Paired dry and wet WAVs from recording, plus exported loops. |
 | `plugin` | Shared DAW slots `1.json` through `4.json`. |
 
 Press **L**, change categories with **← →**, select a file with **↑ ↓**, load it with **Enter** and refresh with **U**. Press **/** to search filenames, relative paths and factory preset names in the current category. Separate terms with spaces. Press **Esc** to clear the search. You can organize models and cabinets in subdirectories.
 
-On the PRESETS tab, click the star beside a preset or press `*` to add or remove a favorite, including while searching. Click the collection tabs or press **F** outside the search field to cycle All, Favorites and Recent. Recent lists up to 20 distinct built-in or local presets, newest first. Entries use file paths or factory indices so duplicate names stay distinct. Missing files disappear when you refresh. Collection order leaves MIDI program numbers unchanged.
+In the preset, NAM and cabinet tabs, click the star beside an item or press `*` to add or remove a favorite, including while searching. Click the collection tabs or press **F** outside the search field to cycle All, Favorites and Recent. Recent keeps the 20 latest distinct entries across these tabs, newest first. Each tab shows only entries in the current index. Entries use file paths or factory indices so duplicate names stay distinct. Missing files disappear when you refresh. Collection order leaves MIDI program numbers unchanged.
 
 Press **V** to change the target lane. Loading a NAM from the library replaces the first amp in that lane and keeps the existing cabinet. Full-rig models usually include a cabinet, so bypass any redundant IR. A failed load leaves the current board intact. Models must match the engine sample rate.
 
@@ -181,6 +199,18 @@ cargo run --release -- --import MyRig
 The first command creates a new folder. Copy the entire folder to another computer, then use the second command to audition the preset directly or the third to import it into the local library.
 
 Each package contains `preset.json` and the referenced NAM models and cabinet IRs. Each asset can be up to 64 MiB. Import verifies SHA-256 checksums and deduplicates by content. Repeated imports reuse existing files. A name collision with different content produces an error. Checksums help detect corruption. Use trusted sources and check redistribution rights for models and IRs before sharing.
+
+## Phrase looper and drums
+
+Press **U** from the board or Practice. Use **Space** to start monitoring. Keep the monitor running until you export the loop. Closing or replacing the audio stream discards the in-memory phrase.
+
+1. Before recording, **F** selects dry or wet. Dry playback passes through the current board. Wet playback keeps the original processing. **I** toggles bar sync for the first take.
+2. **← →** set tempo. **K** toggles the click. **D** cycles Off, Rock, Dance and Funk. The drums follow the practice transport. Backing audio, click and drums stay outside the recorded loop.
+3. Press **Enter** to record and again to close the phrase and play. With bar sync, each boundary waits for a downbeat. Recording ends automatically at 30 seconds. Tempo changes do not stretch an existing phrase.
+4. **Enter** during normal playback overdubs one complete lap. **Y** cancels an unfinished pass or toggles the most recently completed pass. **Z** reverses playback. **O** toggles half speed. Return to forward 1× playback before overdubbing.
+5. **P** stops the loop and **Enter** restarts it. **W** while stopped writes a stereo float WAV to the takes directory at original speed and direction. **Delete** clears the loop.
+
+On this page, free MIDI CC 90, 91 and 92 correspond to **Enter**, **P** and **Y**. The first recording allocates two stereo buffers on the control thread, about 22 MiB at 48 kHz.
 
 ## Practice and recording
 
