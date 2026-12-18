@@ -1,5 +1,6 @@
 //! Practice transport. Re-amping replaces the instrument before the graph;
 //! a backing track and metronome are mixed after the recording tap.
+pub mod loudness;
 #[cfg(feature = "media")]
 mod media;
 pub mod record;
@@ -300,7 +301,25 @@ impl Player {
         &self.dry
     }
     pub fn after(&mut self, block: &mut [Frame]) {
+        self.after_with_trim(block, 1., 1.);
+    }
+
+    pub(crate) fn after_with_trim(&mut self, block: &mut [Frame], from: f32, to: f32) {
         self.capture.send(&self.dry, block);
+        if from == to {
+            crate::dsp::ramp(block, from, to);
+        } else {
+            // The raw racks crossfade linearly. Interpolate inverse gains so
+            // matched copies stay level instead of peaking midway through.
+            // Both endpoints are strictly positive (monitor trim is -60..0 dB).
+            let step = 1. / block.len() as f32;
+            for (i, frame) in block.iter_mut().enumerate() {
+                let t = (i + 1) as f32 * step;
+                let gain = (from * to) / (to * (1. - t) + from * t);
+                frame[0] *= gain;
+                frame[1] *= gain;
+            }
+        }
         let mix = self.state.mix.load();
         self.clock.add(&mut self.backing, self.rate, mix);
         self.state.beat.store(

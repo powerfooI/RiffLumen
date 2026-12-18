@@ -1,5 +1,7 @@
 mod chain;
+mod compare;
 mod dial;
+mod state;
 mod view;
 
 mod workbench;
@@ -58,6 +60,8 @@ enum Hit {
     Parameter(usize),
     Row(usize),
     Category(usize),
+    Collection(usize),
+    Favorite(usize),
     Timeline,
 }
 
@@ -175,6 +179,16 @@ impl Panel {
                         t.select(i, 0);
                         Some(KeyCode::Null.into())
                     }
+                    (Hit::Collection(i), MouseEventKind::Down(MouseButton::Left)) => {
+                        t.shelf.filter = i;
+                        t.index = 0;
+                        t.refilter();
+                        Some(KeyCode::Null.into())
+                    }
+                    (Hit::Favorite(i), MouseEventKind::Down(MouseButton::Left)) => {
+                        t.index = i;
+                        Some(KeyCode::Char('*').into())
+                    }
                     (Hit::Category(i), MouseEventKind::Down(MouseButton::Left)) => {
                         t.query = None;
                         t.category = i;
@@ -289,6 +303,12 @@ impl Panel {
         if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
             return Ok(true);
         }
+        if k.modifiers.contains(KeyModifiers::CONTROL)
+            && (self.tools.page == Page::Save
+                || (self.tools.page == Page::Library && self.tools.query.is_some()))
+        {
+            return Ok(false);
+        }
         if self.tools.page == Page::Library && self.tools.filter_key(k.code) {
             return Ok(false);
         }
@@ -301,6 +321,33 @@ impl Panel {
             KeyCode::Char('?') | KeyCode::F(1) => self.deck.help = !self.deck.help,
             KeyCode::Char('m' | 'M') => self.session.change(3, None)?,
             _ if self.deck.help => {}
+            KeyCode::Char(c @ ('z' | 'y')) if k.modifiers.contains(KeyModifiers::CONTROL) => {
+                if c == 'z' {
+                    self.session.undo()?;
+                } else {
+                    self.session.redo()?;
+                }
+                self.tools.reset_cursor();
+                if matches!(self.tools.page, Page::Calibrate | Page::Add) {
+                    self.tools.back();
+                }
+                let (undo, redo) = self.session.history();
+                self.message = self.lang.history(undo, redo);
+            }
+            KeyCode::F(7) => self.swap()?,
+            KeyCode::Char('n' | 'N') | KeyCode::F(8) => {
+                self.tools.compare.enabled = !self.tools.compare.enabled
+            }
+            KeyCode::Char('h' | 'H') if self.tools.page != Page::Jam => {
+                self.tools.open(Page::Performance)
+            }
+            KeyCode::F(9) => self.tools.open(Page::Performance),
+            KeyCode::Char('a' | 'A') if self.tools.page == Page::Board => {
+                if self.session.alternate().is_none() {
+                    self.swap()?;
+                }
+                self.tools.open(Page::Compare);
+            }
             KeyCode::Esc if self.tools.page != Page::Board => self.tools.back(),
             KeyCode::Esc | KeyCode::Char('q' | 'Q') => return Ok(true),
             KeyCode::Char(' ') if k.kind == KeyEventKind::Press => self.toggle()?,
@@ -357,7 +404,9 @@ impl Panel {
             KeyCode::Char('r' | 'R') => self.record(settings)?,
             KeyCode::F(n @ 2..=5) => self.recall(library::slot(&settings.home, n as usize - 1)?)?,
             KeyCode::Char(n @ '0'..='9') => {
-                self.recall(factory((n as usize - '0' as usize + 9) % 10))?
+                let index = (n as usize - '0' as usize + 9) % 10;
+                self.recall(factory(index))?;
+                self.tools.visit(library::Entry::Factory(index));
             }
             _ if self.tools.page != Page::Board => self.tool_key(k, settings)?,
             KeyCode::Char('f' | 'F') => self.deck.compact = !self.deck.compact,
@@ -438,8 +487,15 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         tools: Tools::default(),
         message: String::new(),
     };
-    if let Err(e) = library::initialize(&settings.home) {
-        p.message = lang.home_readonly(e);
+    let writable = match library::initialize(&settings.home) {
+        Ok(()) => true,
+        Err(e) => {
+            p.message = lang.home_readonly(e);
+            false
+        }
+    };
+    if let Err(e) = p.restore(&settings) {
+        p.message = p.lang.resume_error(p.lang.describe(e.as_ref()));
     }
     if let Some(path) = &settings.track {
         p.load_track(path.clone(), false)?;
@@ -464,11 +520,17 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
                 p.tools.note = m.practice.tuner.read();
             }
         }
+        if let Err(e) = p.poll_match() {
+            p.message = p.lang.describe(e.as_ref());
+        }
         p.deck.tick(p.session.monitor.as_ref());
         term.draw(|frame| view::draw(frame.buffer_mut(), &mut p, &settings))?;
         let deadline = Instant::now() + Duration::from_millis(if midi.is_some() { 16 } else { 50 });
         let action = loop {
-            if (p.session.monitor.is_some() || midi.is_some() || p.tools.decoding.is_some())
+            if (p.session.monitor.is_some()
+                || midi.is_some()
+                || p.tools.decoding.is_some()
+                || p.tools.compare.pending())
                 && (Instant::now() >= deadline
                     || !event::poll(deadline.saturating_duration_since(Instant::now()))?)
             {
@@ -490,7 +552,11 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         }
         p.sync();
     }
-    p.session.stop()
+    let stopped = p.session.stop();
+    if writable {
+        p.remember(&settings).map_err(|e| p.lang.home_readonly(e))?;
+    }
+    stopped
 }
 
 fn cycle(i: usize, n: usize, forward: bool) -> usize {
@@ -503,6 +569,7 @@ fn cycle(i: usize, n: usize, forward: bool) -> usize {
 
 #[cfg(test)]
 mod tests {
+    mod playing;
     use super::*;
 
     fn panel() -> Panel {
@@ -628,7 +695,7 @@ mod tests {
         ] {
             for lang in [Language::English, Language::Chinese] {
                 p.lang = lang;
-                for mode in 0..10 {
+                for mode in 0..12 {
                     p.tools.page = match mode {
                         4 => Page::Chain,
                         5 => Page::Add,
@@ -636,6 +703,8 @@ mod tests {
                         7 => Page::Jam,
                         8 => Page::Save,
                         9 => Page::Calibrate,
+                        10 => Page::Compare,
+                        11 => Page::Performance,
                         _ => Page::Board,
                     };
                     p.session = Session::new(

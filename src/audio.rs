@@ -28,6 +28,15 @@ pub struct Endpoint {
     device: Device,
 }
 
+impl Endpoint {
+    pub fn id(&self) -> String {
+        self.device
+            .id()
+            .map(|id| id.to_string())
+            .unwrap_or_else(|_| self.name.clone())
+    }
+}
+
 pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
     let host = cpal::default_host();
     let mut inputs = Vec::new();
@@ -59,6 +68,11 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
 #[derive(Default)]
 pub struct Controls {
     gain: AtomicU32,
+    initial_listen: Option<f32>,
+    dsp_ns: AtomicU32,
+    worst_ns: AtomicU32,
+    queued: AtomicUsize,
+    capacity: AtomicUsize,
     bypass: AtomicBool,
     pub calibration: calibration::Calibration,
     pub input: AtomicU32,
@@ -67,7 +81,35 @@ pub struct Controls {
     pub failed: AtomicBool,
 }
 
+/// Last completed processing block, and worst time since monitoring started.
+/// Queue occupancy is sampled at the producer, just after a block is sent.
+#[derive(Debug, Copy, Clone)]
+pub struct Performance {
+    pub micros: f32,
+    pub max_micros: f32,
+    pub queued: usize,
+    pub capacity: usize,
+    pub xruns: u32,
+}
+
 impl Controls {
+    pub fn performance(&self) -> Performance {
+        Performance {
+            micros: self.dsp_ns.load(Relaxed) as f32 * 0.001,
+            max_micros: self.worst_ns.load(Relaxed) as f32 * 0.001,
+            queued: self.queued.load(Relaxed),
+            capacity: self.capacity.load(Relaxed),
+            xruns: self.xruns.load(Relaxed),
+        }
+    }
+
+    pub(crate) fn with_listen_gain(gain: f32) -> Self {
+        Self {
+            initial_listen: Some(gain),
+            ..Self::default()
+        }
+    }
+
     pub fn update(&self, gain: f32, bypass: bool) {
         self.gain.store(gain.to_bits(), Relaxed);
         self.bypass.store(bypass, Relaxed);
@@ -130,6 +172,7 @@ struct Input {
     practice: Player,
     window: calibration::Window,
     master: f32,
+    listen: f32,
     tx: Producer<Frame>,
 }
 
@@ -145,8 +188,12 @@ impl Input {
                 meter(&ctl.input, self.block.as_flattened());
                 let gain = f32::from_bits(ctl.gain.load(Relaxed));
                 self.practice.before(&mut self.block);
-                self.engine
-                    .process(&mut self.block, 1., ctl.bypass.load(Relaxed));
+                let bypass = ctl.bypass.load(Relaxed);
+                let start = Instant::now();
+                self.engine.process(&mut self.block, 1., bypass);
+                let elapsed = start.elapsed().as_nanos().min(u32::MAX as u128) as u32;
+                ctl.dsp_ns.store(elapsed, Relaxed);
+                ctl.worst_ns.fetch_max(elapsed, Relaxed);
                 if !self.block.as_flattened().iter().all(|x| x.is_finite()) {
                     self.block.fill([0.; 2]);
                     ctl.failed.store(true, Relaxed);
@@ -157,7 +204,10 @@ impl Input {
                     &self.block,
                     self.engine.format().rate,
                 );
-                self.practice.after(&mut self.block);
+                let listen = if bypass { 1. } else { self.engine.listen_gain };
+                self.practice
+                    .after_with_trim(&mut self.block, self.listen, listen);
+                self.listen = listen;
                 crate::dsp::ramp(&mut self.block, self.master, gain);
                 self.master = gain;
                 meter(&ctl.output, self.block.as_flattened());
@@ -165,6 +215,9 @@ impl Input {
                 if self.tx.push_entire_slice(&self.block).is_err() {
                     ctl.xruns.fetch_add(1, Relaxed);
                 }
+                let capacity = self.tx.buffer().capacity();
+                ctl.queued.store(capacity - self.tx.slots(), Relaxed);
+                ctl.capacity.store(capacity, Relaxed);
             }
         }
     }
@@ -432,7 +485,8 @@ pub fn start(
         return Err("Channel unavailable".into());
     }
     let Format { size, rate } = format;
-    let (controller, engine) = live::prepare(preset, format, 1.)?;
+    let listen = controls.initial_listen.unwrap_or(1.);
+    let (controller, engine) = live::prepare_with_trim(preset, format, 1., listen)?;
     let (practice, player) = practice::pair(rate, size);
     let (tx, rx) = RingBuffer::new(size * 4);
     let setup = Setup {
@@ -443,6 +497,7 @@ pub fn start(
             block: vec![[0.; 2]; size],
             practice: player,
             master: 0.,
+            listen,
             window: Default::default(),
             filled: 0,
             engine,
@@ -488,11 +543,101 @@ mod tests {
                 filled: 0,
                 practice,
                 master: 1.,
+                listen: 1.,
                 window: Default::default(),
             },
             Output { rx, running: false },
         )
     }
+    #[test]
+    fn matched_switches_keep_equal_signals_level_across_the_entire_block() {
+        let (ctl, mut input, mut output) = harness(128, false);
+        let quiet = Preset::empty("quiet");
+        let mut loud = Preset::empty("loud");
+        loud.level_db = 20;
+        let (mut controller, engine) = live::prepare(&quiet, input.engine.format(), 1.).unwrap();
+        input.engine = engine;
+        let route = Route { from: 0, to: 0 };
+        for (board, trim) in [(&loud, -20.), (&quiet, 0.)] {
+            controller
+                .submit_with_trim(board, crate::dsp::db(trim))
+                .unwrap();
+            let mut stereo = [0.; 256];
+            input.feed(&[0.05; 128], 1, route, &ctl);
+            output.play(&mut stereo, 2, route, &ctl);
+            let peak = stereo.iter().copied().fold(0., f32::max);
+            assert!(
+                stereo.iter().all(|x| (*x - 0.05).abs() < 1e-6),
+                "peak {peak}"
+            );
+        }
+    }
+
+    #[test]
+    fn queued_trim_keeps_the_graph_and_survives_a_rejected_switch() {
+        let (mut controller, mut engine) = live::prepare_with_trim(
+            &Preset::empty("first"),
+            Format {
+                rate: 48000,
+                size: 128,
+            },
+            1.,
+            0.25,
+        )
+        .unwrap();
+        assert_eq!(engine.listen_gain, 0.25);
+        let mut next = Preset::empty("second");
+        next.level_db = 20;
+        controller.submit(&next).unwrap();
+        controller.set_listen_gain(0.1);
+        next.level_db = 2000;
+        assert!(controller.submit_with_trim(&next, 1.).is_err());
+        let mut raw = [[0.05; 2]; 128];
+        engine.process(&mut raw, 1., false);
+        assert!((raw[127][0] - 0.5).abs() < 1e-6);
+        assert_eq!(engine.listen_gain, 0.1);
+    }
+
+    #[test]
+    fn monitor_trim_ramps_after_recording_and_leaves_metering_and_bypass_intact() {
+        let (ctl, mut input, mut output) = harness(128, false);
+        let (mut practice, player) = practice::pair(48000, 128);
+        input.practice = player;
+        let folder = std::env::temp_dir().join(format!("rl-trim-{}", std::process::id()));
+        let take = practice.recorder.start(&folder).unwrap();
+        let route = Route { from: 0, to: 0 };
+        let (mut controller, engine) =
+            live::prepare(&Preset::empty("dry"), input.engine.format(), 1.).unwrap();
+        input.engine = engine;
+        controller.set_listen_gain(crate::dsp::db(-12.));
+        let mut stereo = [0.; 256];
+        let target = 0.5 * crate::dsp::db(-12.);
+        input.feed(&[0.5; 128], 1, route, &ctl);
+        output.play(&mut stereo, 2, route, &ctl);
+        assert!(stereo[0] < 0.5 && stereo[0] > target);
+        assert!((stereo[255] - target).abs() < 1e-6);
+        ctl.output.store(0, Relaxed);
+        input.feed(&[0.5; 128], 1, route, &ctl);
+        output.play(&mut stereo, 2, route, &ctl);
+        assert!(stereo.iter().all(|v| (*v - target).abs() < 1e-6));
+        assert!((f32::from_bits(ctl.output.load(Relaxed)) - target).abs() < 1e-6);
+        let stats = ctl.performance();
+        assert_eq!((stats.queued, stats.capacity, stats.xruns), (128, 128, 0));
+        assert!(stats.max_micros >= stats.micros);
+        output.play(&mut stereo, 2, route, &ctl);
+        assert_eq!(ctl.performance().xruns, 1);
+        ctl.update(1., true);
+        input.feed(&[0.5; 128], 1, route, &ctl);
+        output.play(&mut stereo, 2, route, &ctl);
+        assert!((stereo[255] - 0.5).abs() < 1e-6);
+        assert_eq!(practice.recorder.stop().unwrap(), 384);
+        for file in [take.dry, take.wet] {
+            let mut wav = hound::WavReader::open(file).unwrap();
+            assert!(wav.samples::<f32>().all(|sample| sample.unwrap() == 0.5));
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn live_channels_crossfade_one_callback_including_mono_output() {
         let (ctl, mut input, mut output) = harness(64, false);

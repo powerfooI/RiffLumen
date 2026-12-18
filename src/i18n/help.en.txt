@@ -12,6 +12,8 @@ RiffLumen · Guitar and bass multi-effects processor
 Space  Monitor    1–9 / 0  Presets   F2–F5  User slots   F6  Switch language
 Tab    Select     [ ]  Adjust        Enter  Toggle       +/-  Master volume
 X      Chain      L  Library         S  Save             J  Practice
+A      Compare    F7  Swap A/B       N  Match loudness   H  DSP performance
+Ctrl+Z Undo       Ctrl+Y Redo        In Presets, * stars a rig and F cycles lists
 T      Tuner      R  Record          ?  Help             Q  Quit
 B      Bypass     E  Echo            M  Mute             G  Calibrate
 ↑↓ / ←→  Input / output devices       C / P  Input / output channels
@@ -26,7 +28,7 @@ B      Bypass     E  Echo            M  Mute             G  Calibrate
 --export-preset FILE   Write a JSON preset without overwriting an existing file.
 --nam FILE        Load a NAM amp model.
 --ir FILE         Load a WAV cabinet impulse response.
---lang en|zh      Interface language. Overrides RIFFLUMEN_LANG. Default en.
+--lang en|zh      Interface language. Overrides RIFFLUMEN_LANG and saved language.
 --strike          Eight effects inspired by A00-1. Use --nam or --ir to replace the amp or cabinet.
 --nam-engine auto|fast|reference   Fast uses Fasttanh. Default auto.
 --ir-length full|8192|2048|512     Limit the IR after resampling. Default full.
@@ -36,7 +38,7 @@ B      Bypass     E  Echo            M  Mute             G  Calibrate
 --echo            Enable ambience.
 --rate HZ         44100, 48000 (default) or 96000. NAM and offline input must match. IRs are resampled.
 --buffer FRAMES   64, 128 (default), 256 or 512.
---gain DB         Integer from -{limit} to +{limit} dB. Monitoring and rendering start at 0 dB.
+--gain DB         Integer from -{limit} to +{limit} dB. Overrides the saved master. First run and renders default to 0 dB.
 --midi PORT       Enable MIDI input. In the chain, Z learns a CC and Shift+Z learns a switch.
 --pack DIR        Save the preset and its NAM and IR files in a new folder.
 --import DIR      Verify and import a preset folder.

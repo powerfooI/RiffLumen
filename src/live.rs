@@ -13,6 +13,7 @@ use std::sync::Arc;
 struct Edit {
     rack: Option<Rack>,
     parameters: Parameters,
+    listen_gain: f32,
 }
 type Mailbox = Arc<AtomicCell<Option<Box<Edit>>>>;
 const _: () = assert!(AtomicCell::<Option<Box<Edit>>>::is_lock_free());
@@ -22,6 +23,7 @@ pub struct Controller {
     format: Format,
     next: Mailbox,
     retired: Consumer<Box<Edit>>,
+    listen_gain: f32,
 }
 
 pub struct Live {
@@ -31,11 +33,21 @@ pub struct Live {
     dry: Vec<Frame>,
     previous: Vec<Frame>,
     gain: f32,
+    pub(crate) listen_gain: f32,
     mix: f32,
     limiter: Dynamics,
 }
 
 pub fn prepare(preset: &Preset, format: Format, initial_gain: f32) -> Result<(Controller, Live)> {
+    prepare_with_trim(preset, format, initial_gain, 1.)
+}
+
+pub(crate) fn prepare_with_trim(
+    preset: &Preset,
+    format: Format,
+    initial_gain: f32,
+    listen_gain: f32,
+) -> Result<(Controller, Live)> {
     let active = Rack::prepare(preset, format)?;
     let next = Arc::new(AtomicCell::new(None));
     let (tx, rx) = RingBuffer::new(2);
@@ -45,6 +57,7 @@ pub fn prepare(preset: &Preset, format: Format, initial_gain: f32) -> Result<(Co
             format,
             next: next.clone(),
             retired: rx,
+            listen_gain,
         },
         Live {
             active,
@@ -53,6 +66,7 @@ pub fn prepare(preset: &Preset, format: Format, initial_gain: f32) -> Result<(Co
             dry: vec![[0.; 2]; format.size],
             previous: vec![[0.; 2]; format.size],
             gain: initial_gain,
+            listen_gain,
             mix: 1.,
             limiter: Dynamics::new(format.rate),
         },
@@ -68,26 +82,46 @@ impl Controller {
     /// Prepare structural changes before publication. Invalid files leave the
     /// old sound, including any already queued edits, untouched.
     pub fn submit(&mut self, preset: &Preset) -> Result<()> {
+        self.submit_with_trim(preset, self.listen_gain)
+    }
+
+    // A matched switch must deliver the graph and its monitor gain in one edit.
+    pub(crate) fn submit_with_trim(&mut self, preset: &Preset, listen_gain: f32) -> Result<()> {
         self.collect();
         if *preset == self.preset {
+            self.set_listen_gain(listen_gain);
             return Ok(());
         }
         preset.validate()?;
-        let rebuild = !preset.same_topology(&self.preset) || preset.name != self.preset.name;
+        let rebuild = !preset.same_topology(&self.preset)
+            || preset.name != self.preset.name
+            || listen_gain != self.listen_gain;
         let prepared = if rebuild {
             Some(Rack::prepare(preset, self.format)?)
         } else {
             None
         };
+        self.preset.clone_from(preset);
+        self.queue(prepared, listen_gain);
+        Ok(())
+    }
+
+    pub(crate) fn set_listen_gain(&mut self, gain: f32) {
+        if self.listen_gain != gain {
+            self.collect();
+            self.queue(None, gain);
+        }
+    }
+
+    fn queue(&mut self, prepared: Option<Rack>, listen_gain: f32) {
         let pending = self.next.take();
         let rack = prepared.or_else(|| pending.and_then(|e| e.rack));
-        let edit = Edit {
+        self.listen_gain = listen_gain;
+        self.next.store(Some(Box::new(Edit {
             rack,
-            parameters: Parameters::new(preset),
-        };
-        self.preset.clone_from(preset);
-        self.next.store(Some(Box::new(edit)));
-        Ok(())
+            parameters: Parameters::new(&self.preset),
+            listen_gain,
+        })));
     }
 }
 impl Live {
@@ -108,6 +142,7 @@ impl Live {
                     replaced = true;
                 }
                 self.active.apply(&edit.parameters);
+                self.listen_gain = edit.listen_gain;
                 // Only this producer can consume the slot reserved above.
                 if self.retired.push(edit).is_err() {
                     unreachable!("retirement slot lost");

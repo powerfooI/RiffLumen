@@ -32,7 +32,7 @@ cargo run --release --locked -- --list
 cargo run --release --locked
 ```
 
-1. Monitoring starts off and MASTER starts at 0 dB. **Turn down your headphones or speakers before you start monitoring.** For the previous starting level, run `cargo run --release -- --gain -18`. A terminal of at least 100 × 30 works best. Smaller windows use a compact layout.
+1. Monitoring always starts off. MASTER starts at 0 dB on first use. The TUI restores your last session on subsequent runs. **Turn down your headphones or speakers before you start monitoring.** For the previous starting level, run `cargo run --release -- --gain -18`. A terminal of at least 100 × 30 works best. Smaller windows use a compact layout.
 2. Check that IN receives your dry instrument signal and OUT feeds your headphones or speakers. For an Ampero II Stomp, the defaults are CH 07 in and CH 01–02 out. On macOS, allow your terminal to access audio input when prompted.
 3. Press **Space** to monitor, **5** to try STRIKE and **B** to compare the dry signal. Use **+** and **−** to adjust the level gradually. If you hear the guitar twice, check [direct monitoring](docs/ampero.md).
 4. Press **X** to edit the chain and **S** to save. Press **J** for practice, then **R** to start or stop recording. Press **Y** on the practice page to play the same dry take through different presets.
@@ -40,7 +40,7 @@ cargo run --release --locked
 
 ## Language
 
-The terminal interface and command-line help default to English. Press **F6** or click the language button in the board header to switch between English and Simplified Chinese for the current session.
+The terminal interface and command-line help default to English. Press **F6** or click the language button in the board header to switch between English and Simplified Chinese. The TUI remembers your choice on exit.
 
 ```sh
 cargo run --release -- --lang zh
@@ -84,8 +84,10 @@ RiffLumen records a mono dry track and a stereo effects track together. Replay t
 | Task | Controls |
 | --- | --- |
 | Play | **1–9** and **0** recall factory presets. **F2–F5** recall user slots. **M** mutes the monitor. **G** starts calibration. |
-| Edit | Press **X**. Drag effects from the bank or move cards between A, B and POST. Select a parameter with **Tab** and adjust with the arrow keys or mouse wheel. |
-| Browse and save | Press **L** for the local library and **/** to search. Press **S** to save and **Tab** to target a plug-in slot. |
+| Compare | **A** pins the current rig and selects a copy. Load another preset, then press **Tab** on the comparison page or **F7** while playing. **N** toggles [monitor loudness matching](docs/manual.md#comparing-two-tones). |
+| Performance | **H** on the board or **F9** shows DSP time, queue usage, XRUN and input/output peaks. |
+| Edit | **Ctrl+Z** undoes edits and **Ctrl+Y** redoes them. Press **X**. Drag effects from the bank or move cards between A, B and POST. Select a parameter with **Tab** and adjust with the arrow keys or mouse wheel. |
+| Browse and save | Press **L** for the local library and **/** to search. Use `*` to star a preset and **F** to cycle All, Favorites and Recent. Press **S** to save and **Tab** to target a plug-in slot. |
 | Practice | **T** opens the tuner. In **J**, adjust speed and pitch, press **K** for the metronome, **H** to tap the tempo and **A** and **B** to mark a loop. |
 | Record | **R** records mono dry and stereo wet WAVs together. Backing tracks, clicks and monitor gain stay out of the recording. |
 | MIDI | List inputs with `--midi-list` and connect with `--midi 0`. Select an effect in **X** and press **Z** to learn a parameter CC or **Shift+Z** to learn a switch. |

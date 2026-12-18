@@ -1,0 +1,332 @@
+use super::*;
+use library::Entry;
+use std::fs;
+
+struct Fixture(Settings);
+impl Fixture {
+    fn new(name: &str) -> Self {
+        let home = std::env::temp_dir().join(format!("rl-play-{}-{name}", std::process::id()));
+        fs::create_dir(&home).unwrap();
+        library::initialize(&home).unwrap();
+        Self(Settings {
+            home,
+            ..Settings::default()
+        })
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0.home);
+    }
+}
+fn keys(p: &mut Panel, s: &Settings, chars: &str) {
+    for c in chars.chars() {
+        assert!(!p.dispatch(KeyCode::Char(c).into(), s).unwrap());
+    }
+}
+fn ctrl(p: &mut Panel, s: &Settings, c: char) {
+    let key = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
+    assert!(!p.dispatch(key, s).unwrap());
+}
+
+#[test]
+fn sides_keep_different_dirty_boards_and_history_without_touching_the_transport() {
+    let mut p = panel();
+    let s = Settings::default();
+    p.session.muted = true;
+    p.session.db = -13;
+    p.tools.mix.repeat = true;
+    p.tools.a = 2.5;
+    p.tools.b = 4.5;
+    keys(&mut p, &s, "5]");
+    let a = p.session.board().clone();
+    assert!(p.session.dirty());
+    keys(&mut p, &s, "a0");
+    assert!(p.session.side_b());
+    assert_eq!(p.session.alternate(), Some(&a));
+    p.dispatch(KeyCode::Tab.into(), &s).unwrap();
+    assert_eq!(p.session.board(), &a);
+    ctrl(&mut p, &s, 'z');
+    assert_eq!(p.session.board(), &factory(4));
+    assert!(!p.session.dirty());
+    p.dispatch(KeyCode::F(7).into(), &s).unwrap();
+    assert_eq!(p.session.board(), &factory(9));
+    ctrl(&mut p, &s, 'z');
+    assert_eq!(p.session.board(), &a);
+    ctrl(&mut p, &s, 'y');
+    p.dispatch(KeyCode::Left.into(), &s).unwrap();
+    ctrl(&mut p, &s, 'y');
+    assert_eq!(p.session.board(), &a);
+    keys(&mut p, &s, "c");
+    assert!(p.session.alternate().is_none());
+    assert_eq!(p.tools.page, Page::Board);
+    assert_eq!(p.session.db, -13);
+    assert!(p.session.muted && p.tools.mix.repeat);
+    assert_eq!((p.tools.a, p.tools.b), (2.5, 4.5));
+}
+#[test]
+fn history_is_bounded_transactional_and_tracks_the_save_point() {
+    let mut p = panel();
+    for i in 0..72 {
+        let mut next = p.session.board().clone();
+        next.input_db = (i % 2) + 1;
+        p.apply(next).unwrap();
+    }
+    assert_eq!(p.session.history(), (64, 0));
+    p.session.mark_saved("edited".into());
+    p.session.undo().unwrap();
+    assert!(p.session.dirty());
+    let old = p.session.board().clone();
+    let mut broken = old.clone();
+    broken.level_db = 2000;
+    assert!(p.apply(broken).is_err());
+    assert_eq!(p.session.history(), (63, 1));
+    assert_eq!(p.session.board(), &old);
+    p.session.redo().unwrap();
+    assert!(!p.session.dirty());
+    p.session.undo().unwrap();
+    p.apply(factory(5)).unwrap();
+    assert_eq!(p.session.history(), (64, 0));
+}
+#[test]
+fn favorites_and_recents_survive_restore_and_only_show_indexed_files() {
+    let f = Fixture::new("shelf");
+    let s = &f.0;
+    let file = s.home.join("presets/A07-2 Dual.json");
+    library::save(&factory(9), &file, false).unwrap();
+    let mut p = panel();
+    keys(&mut p, s, "5l/dual*");
+    assert_eq!(p.tools.catalog.len(), 2);
+    p.dispatch(KeyCode::Enter.into(), s).unwrap();
+    assert_eq!(p.session.board(), &factory(9));
+    keys(&mut p, s, "5");
+    p.remember(s).unwrap();
+    let mut p = panel();
+    p.restore(s).unwrap();
+    keys(&mut p, s, "lf");
+    assert_eq!(p.tools.catalog.len(), 1);
+    assert_eq!(p.tools.catalog.get(0), Some(&Entry::File(file.clone())));
+    keys(&mut p, s, "f");
+    assert_eq!(p.tools.catalog.len(), 2);
+    assert_eq!(p.tools.catalog.get(0), Some(&Entry::Factory(4)));
+    fs::remove_file(file).unwrap();
+    keys(&mut p, s, "u");
+    assert_eq!(p.tools.catalog.len(), 1);
+    keys(&mut p, s, "ff");
+    assert!(p.tools.catalog.is_empty());
+}
+
+#[test]
+fn resume_restores_unsaved_board_and_explicit_overrides_win() {
+    let mut f = Fixture::new("restore");
+    let mut p = panel();
+    keys(&mut p, &f.0, "5]n-f");
+    p.lang = Language::Chinese;
+    p.remember(&f.0).unwrap();
+    let mut resumed = panel();
+    resumed.restore(&f.0).unwrap();
+    assert_eq!(resumed.lang, Language::Chinese);
+    assert_eq!(resumed.session.board(), p.session.board());
+    assert_eq!(resumed.session.saved(), &factory(4));
+    assert!(resumed.session.dirty() && resumed.tools.compare.enabled && resumed.deck.compact);
+    assert_eq!(resumed.session.db, -1);
+    assert!(resumed.session.monitor.is_none());
+    let mut cli = panel();
+    f.0.explicit = crate::Overrides {
+        board: true,
+        language: true,
+        gain: true,
+    };
+    cli.restore(&f.0).unwrap();
+    assert_eq!(cli.session.board(), &factory(1));
+    assert_eq!(cli.session.db, 0);
+    assert_eq!(cli.lang, Language::English);
+    fs::write(f.0.home.join("session.json"), "{").unwrap();
+    assert!(cli.restore(&f.0).is_err());
+    assert!(cli.session.monitor.is_none());
+}
+
+#[test]
+fn unavailable_devices_and_models_do_not_start_or_boost_a_fallback_monitor() {
+    let f = Fixture::new("unavailable");
+    let mut p = panel();
+    p.session.db = 23;
+    p.remember(&f.0).unwrap();
+    let path = f.0.home.join("session.json");
+    let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    state["output"] = serde_json::json!({"id":"unplugged","channel":3});
+    fs::write(&path, state.to_string()).unwrap();
+    let mut fallback = panel();
+    fallback.restore(&f.0).unwrap();
+    assert_eq!(fallback.session.db, 0);
+    assert!(fallback.session.monitor.is_none());
+
+    state["output"] = serde_json::Value::Null;
+    let missing = Preset::external(None, Some(&f.0.home.join("missing.wav")), false);
+    state["board"] = serde_json::to_value(missing).unwrap();
+    fs::write(&path, state.to_string()).unwrap();
+    let mut p = panel();
+    assert!(p.restore(&f.0).is_err());
+    assert_eq!(p.session.db, 0);
+    assert_eq!(p.session.board(), &factory(1));
+    assert!(p.session.monitor.is_none());
+    p.remember(&f.0).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), state.to_string());
+}
+
+#[test]
+fn an_unsupported_session_survives_a_normal_quit() {
+    let f = Fixture::new("future");
+    panel().remember(&f.0).unwrap();
+    let path = f.0.home.join("session.json");
+    let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    state["version"] = 2.into();
+    let original = state.to_string();
+    fs::write(&path, &original).unwrap();
+    let mut p = panel();
+    assert!(p.restore(&f.0).is_err());
+    keys(&mut p, &f.0, "5]");
+    p.remember(&f.0).unwrap();
+    let actual = fs::read_to_string(path).unwrap();
+    assert!(actual == original, "the newer session was overwritten");
+}
+
+fn measure(p: &mut Panel) {
+    let start = Instant::now();
+    loop {
+        p.poll_match().unwrap();
+        if !p.tools.compare.pending() {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+#[test]
+fn matching_only_attenuates_and_follows_the_selected_side() {
+    let s = Settings::default();
+    let mut p = panel();
+    let original = Preset::empty("unity");
+    p.recall(original.clone()).unwrap();
+    keys(&mut p, &s, "an");
+    let mut louder = original.clone();
+    louder.level_db = 9;
+    p.apply(louder.clone()).unwrap();
+    measure(&mut p);
+    assert!((p.tools.compare.trim + 9.).abs() < 0.01);
+    assert_eq!(p.session.board(), &louder);
+    p.session.bypass = true;
+    p.swap().unwrap();
+    assert!(p.session.bypass);
+    assert_eq!(p.tools.compare.trim, 0.);
+    measure(&mut p);
+    assert_eq!(p.tools.compare.trim, 0.);
+    assert_eq!(p.session.board(), &original);
+    p.swap().unwrap();
+    assert!((p.tools.compare.trim + 9.).abs() < 0.01);
+    keys(&mut p, &s, "n");
+    measure(&mut p);
+    assert_eq!(p.tools.compare.trim, 0.);
+    assert_eq!(p.session.db, 0);
+}
+
+#[test]
+fn clicking_stars_filters_and_comparison_cards_routes_to_the_right_side() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use ratatui_core::buffer::Buffer;
+    let f = Fixture::new("pointer");
+    let mut p = panel();
+    let s = &f.0;
+    let click = |p: &mut Panel, hit: fn(Hit) -> bool| {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 110, 34));
+        view::draw(&mut buf, p, s);
+        let (a, _) = p.deck.hits.iter().find(|(_, h)| hit(*h)).unwrap();
+        let e = Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: a.x + a.width / 2,
+            row: a.y + a.height / 2,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(!p.input(e, s).unwrap().unwrap());
+    };
+    keys(&mut p, s, "al");
+    click(&mut p, |h| matches!(h, Hit::Favorite(4)));
+    assert_eq!(p.tools.page, Page::Library);
+    click(&mut p, |h| matches!(h, Hit::Collection(1)));
+    assert_eq!(p.tools.catalog.len(), 1);
+    click(&mut p, |h| matches!(h, Hit::Row(0)));
+    assert_eq!(p.tools.page, Page::Compare);
+    assert_eq!(p.session.board(), &factory(4));
+    click(&mut p, |h| matches!(h, Hit::Key(KeyCode::Left)));
+    assert_eq!(p.session.board(), &factory(1));
+    click(&mut p, |h| matches!(h, Hit::Key(KeyCode::Right)));
+    assert_eq!(p.session.board(), &factory(4));
+    click(&mut p, |h| matches!(h, Hit::Key(KeyCode::Char('n'))));
+    assert!(p.tools.compare.enabled);
+}
+
+#[test]
+fn changed_reference_rejects_stale_results_and_keeps_silent_takes_unmatched() {
+    let f = Fixture::new("dry");
+    let s = &f.0;
+    let mut p = panel();
+    let file = s.home.join("takes/demo-dry.wav");
+    let mut wav = hound::WavWriter::create(
+        &file,
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 48000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .unwrap();
+    for _ in 0..24000 {
+        wav.write_sample(0i16).unwrap();
+    }
+    wav.finalize().unwrap();
+    keys(&mut p, s, "5an");
+    p.poll_match().unwrap();
+    assert!(p.tools.compare.pending());
+    p.load_track(file, true).unwrap();
+    let start = Instant::now();
+    while p.tools.decoding.is_some() {
+        p.poll_track().unwrap();
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    measure(&mut p);
+    assert!(p.tools.compare.level(p.session.board()).is_none());
+    assert_eq!(p.tools.compare.trim, 0.);
+    assert_eq!(p.tools.page, Page::Compare);
+}
+
+#[test]
+fn navigating_history_or_swapping_to_a_missing_asset_is_transactional() {
+    let f = Fixture::new("failed-load");
+    let file = f.0.home.join("cabs/test.wav");
+    let mut wav = hound::WavWriter::create(
+        &file,
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 48000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .unwrap();
+    wav.write_sample(20000i16).unwrap();
+    wav.finalize().unwrap();
+    let mut p = panel();
+    p.recall(Preset::external(None, Some(&file), false))
+        .unwrap();
+    p.swap().unwrap();
+    p.recall(factory(4)).unwrap();
+    let before = p.session.history();
+    fs::remove_file(file).unwrap();
+    assert!(p.swap().is_err());
+    assert!(p.session.side_b());
+    assert!(p.session.undo().is_err());
+    assert_eq!(p.session.history(), before);
+    assert_eq!(p.session.board(), &factory(4));
+}

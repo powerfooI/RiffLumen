@@ -70,7 +70,8 @@ pub fn save(preset: &Preset, path: &Path, replace: bool) -> Result<()> {
     atomic_write(path, &json, replace)
 }
 
-pub(crate) fn atomic_write(path: &Path, data: &[u8], replace: bool) -> Result<()> {
+/// Commit a complete library file using a sibling temporary file.
+pub fn atomic_write(path: &Path, data: &[u8], replace: bool) -> Result<()> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let tmp = path.with_file_name(format!(
@@ -205,7 +206,7 @@ pub fn scan(root: &Path, kind: Category) -> Result<Vec<PathBuf>> {
 }
 
 /// Files are ordered as in `scan`, followed by built-in rigs in the preset tab.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Entry {
     File(PathBuf),
     Factory(usize),
@@ -238,17 +239,35 @@ impl Catalog {
     }
 
     pub fn filter(&mut self, query: &str) {
+        self.filter_collection(query, None);
+    }
+
+    /// A curated list can only select files that still exist in this index.
+    /// Neither its ordering nor searching it affects MIDI program numbers.
+    pub fn filter_collection(&mut self, query: &str, collection: Option<&[Entry]>) {
         let query = query.to_lowercase();
         let terms: Vec<_> = query.split_whitespace().collect();
         self.visible.clear();
+        let rank = collection.map(|entries| {
+            entries
+                .iter()
+                .enumerate()
+                .map(|(i, entry)| (entry, i))
+                .collect::<std::collections::HashMap<_, _>>()
+        });
         self.visible.extend(
             self.rows
                 .iter()
                 .enumerate()
-                .filter_map(|(index, (_, key))| {
-                    terms.iter().all(|s| key.contains(s)).then_some(index)
+                .filter_map(|(index, (entry, key))| {
+                    (rank.as_ref().is_none_or(|m| m.contains_key(entry))
+                        && terms.iter().all(|s| key.contains(s)))
+                    .then_some(index)
                 }),
         );
+        if let Some(rank) = rank {
+            self.visible.sort_by_key(|i| rank[&self.rows[*i].0]);
+        }
     }
 
     pub fn len(&self) -> usize {

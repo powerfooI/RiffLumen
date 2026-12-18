@@ -98,26 +98,6 @@ fn from_record(version: &[u8], raw: &[u8]) -> Result<Patch> {
     patch(version, &raw[..101], &board, &data, &raw[7312..7852])
 }
 
-// Measure a repeatable plucked reference across guitar and bass registers.
-// The gain is static, so dynamics and drive levels remain under player control.
-fn reference() -> Vec<f32> {
-    use std::f32::consts::TAU;
-    let mut signal = Vec::new();
-    for hz in [82.41, 110., 146.83, 196., 246.94, 329.63, 55., 164.81] {
-        for i in 0..12000 {
-            let t = i as f32 / 48000.;
-            let phase = TAU * t * hz;
-            let pick = (t * 1800.).min(1.) * (-12. * t).exp();
-            let tone = phase.sin()
-                + 0.5 * (2. * phase).sin()
-                + 0.28 * (3. * phase).sin()
-                + 0.16 * (7. * phase).sin();
-            signal.push(0.175 * tone * pick);
-        }
-    }
-    signal
-}
-
 fn balance(preset: &mut Preset, signal: &[f32], warnings: &mut Vec<Warning>) -> Result<()> {
     let mut rack = Rack::prepare(
         preset,
@@ -164,7 +144,7 @@ pub fn import(input: &Path, root: &Path) -> Result<usize> {
         .take(LIMIT as u64 + 1)
         .read_to_end(&mut image)?;
     let patches = decode_bank(&image)?;
-    let signal = reference();
+    let signal = rifflumen::practice::loudness::reference(48000);
     let mut entries = Vec::new();
     for (i, patch) in patches.iter().enumerate() {
         for scene in &patch.scenes {

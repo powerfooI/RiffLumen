@@ -213,6 +213,17 @@ impl Screen<'_> {
                     self.lang.chain_keys_short()
                 };
                 self.text(pad, footer, w, shortcuts, INK);
+                let (undo, redo) = p.session.history();
+                let history = self.lang.history(undo, redo);
+                if w >= width(shortcuts) + width(&history) + 2 {
+                    self.text(
+                        right - width(&history),
+                        footer,
+                        width(&history),
+                        &history,
+                        JADE,
+                    );
+                }
             }
             if p.message.is_empty() {
                 self.text(
