@@ -13,6 +13,7 @@ Space  Monitor    1–9 / 0  Presets   F2–F5  User slots   F6  Switch language
 Tab    Select     [ ]  Adjust        Enter  Toggle       +/-  Master volume
 X      Chain      L  Library         S  Save             J  Practice
 A      Compare    F7  Swap A/B       N  Match loudness   H  DSP performance
+V      Scenes     D  Create trio     F10–F12  Recall scene
 Ctrl+Z Undo       Ctrl+Y Redo        In Presets, * stars a rig and F cycles lists
 T      Tuner      R  Record          ?  Help             Q  Quit
 B      Bypass     E  Echo            M  Mute             G  Calibrate

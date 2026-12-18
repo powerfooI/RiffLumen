@@ -330,3 +330,62 @@ fn navigating_history_or_swapping_to_a_missing_asset_is_transactional() {
     assert_eq!(p.session.history(), before);
     assert_eq!(p.session.board(), &factory(4));
 }
+
+#[test]
+fn scenes_store_recall_undo_and_reload_without_changing_monitor_state() {
+    let f = Fixture::new("scene");
+    let mut p = panel();
+    p.session.db = -11;
+    p.session.muted = true;
+    keys(&mut p, &f.0, "5vd");
+    assert_eq!(p.tools.page, Page::Scenes);
+    assert!(p.session.board().scene_matches(1));
+    let rhythm = p.session.board().clone();
+    keys(&mut p, &f.0, "1");
+    let clean = p.session.board().clone();
+    assert!(clean.scene_matches(0));
+    assert_ne!(clean, rhythm);
+    assert!(!clean.lanes[0][2].enabled);
+    ctrl(&mut p, &f.0, 'z');
+    assert_eq!(p.session.board(), &rhythm);
+    keys(&mut p, &f.0, "3p");
+    assert!(p.session.board().scene_matches(2));
+    assert!(!p.session.trails);
+    assert!(p.session.muted);
+    assert_eq!(p.session.db, -11);
+    p.dispatch(KeyCode::Delete.into(), &f.0).unwrap();
+    assert!(p.session.board().scenes[2].is_none());
+    keys(&mut p, &f.0, "w");
+    p.remember(&f.0).unwrap();
+    let mut other = panel();
+    other.restore(&f.0).unwrap();
+    assert!(!other.session.trails);
+    other.dispatch(KeyCode::F(10).into(), &f.0).unwrap();
+    assert_eq!(other.session.board(), &clean);
+}
+
+#[test]
+fn scene_snapshots_follow_pedals_and_validate_before_recall() {
+    let f = Fixture::new("scene-move");
+    let mut p = factory(4);
+    assert!(!serde_json::to_string(&p).unwrap().contains("scenes"));
+    p.seed_scenes().unwrap();
+    assert!(p.seed_scenes().is_err());
+    Slot { lane: 0, index: 2 }
+        .move_to(&mut p, Slot { lane: 1, index: 0 })
+        .unwrap();
+    p.lanes[1][0].set(1, 15);
+    p.lanes[1].push(rifflumen::preset::Pedal::new(Kind::Gain).with(&[-3]));
+    let path = f.0.home.join("presets/test.json");
+    library::save(&p, &path, false).unwrap();
+    let mut saved = library::load(&path).unwrap();
+    saved.recall_scene(0).unwrap();
+    assert!(!saved.lanes[1][0].enabled);
+    assert_eq!(saved.lanes[1][0].values[1], 80);
+    assert_eq!(saved.lanes[1][1].values[0], -3);
+    saved.lanes[1][0].scenes[0].as_mut().unwrap().values[1] = 2000;
+    assert!(saved.validate().is_err());
+    let before = saved.clone();
+    assert!(saved.recall_scene(0).is_err());
+    assert_eq!(before, saved);
+}

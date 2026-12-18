@@ -1,6 +1,7 @@
 mod chain;
 mod compare;
 mod dial;
+mod scenes;
 mod state;
 mod view;
 
@@ -335,6 +336,14 @@ impl Panel {
                 self.message = self.lang.history(undo, redo);
             }
             KeyCode::F(7) => self.swap()?,
+            KeyCode::Char('v' | 'V') if matches!(self.tools.page, Page::Board | Page::Scenes) => {
+                self.tools.open(Page::Scenes);
+            }
+            KeyCode::F(n @ 10..=12) => self.choose_scene(usize::from(n - 10))?,
+            KeyCode::Char(n @ '1'..='3') if self.tools.page == Page::Scenes => {
+                self.choose_scene(n as usize - '1' as usize)?
+            }
+
             KeyCode::Char('n' | 'N') | KeyCode::F(8) => {
                 self.tools.compare.enabled = !self.tools.compare.enabled
             }
@@ -611,6 +620,7 @@ mod tests {
             (Page::Add, "ADD EFFECT"),
             (Page::Library, "LOCAL LIBRARY"),
             (Page::Jam, "PRACTICE"),
+            (Page::Scenes, "SCENES"),
             (Page::Calibrate, "GAIN CALIBRATION"),
             (Page::Save, "SAVE PRESET"),
         ] {
@@ -695,7 +705,7 @@ mod tests {
         ] {
             for lang in [Language::English, Language::Chinese] {
                 p.lang = lang;
-                for mode in 0..12 {
+                for mode in 0..13 {
                     p.tools.page = match mode {
                         4 => Page::Chain,
                         5 => Page::Add,
@@ -705,6 +715,7 @@ mod tests {
                         9 => Page::Calibrate,
                         10 => Page::Compare,
                         11 => Page::Performance,
+                        12 => Page::Scenes,
                         _ => Page::Board,
                     };
                     p.session = Session::new(

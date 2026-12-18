@@ -25,11 +25,13 @@ pub(super) enum Page {
     Calibrate,
     Compare,
     Performance,
+    Scenes,
     Save,
 }
 #[derive(Default)]
 pub(super) struct Tools {
     pub page: Page,
+    pub scene: usize,
     pub chain: super::chain::Chain,
     pub lane: usize,
     pub row: usize,
@@ -253,6 +255,7 @@ impl Panel {
                 KeyCode::Char('o' | 'O' | 'y' | 'Y') | KeyCode::Enter => self.jam_key(key.code),
                 _ => Ok(()),
             },
+            Scenes => self.scene_key(key.code, s),
             Performance => Ok(()),
             Board | Save | Calibrate => Ok(()),
         }

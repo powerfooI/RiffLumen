@@ -129,17 +129,7 @@ impl Unit {
         })
     }
     fn has_trail(&self) -> bool {
-        self.on
-            && matches!(
-                self.kind,
-                Kind::Echo
-                    | Kind::Delay
-                    | Kind::Tape
-                    | Kind::DualDelay
-                    | Kind::StereoDelay
-                    | Kind::Reverb
-                    | Kind::Concert
-            )
+        self.on && self.kind.has_trail()
     }
     fn tail(&self, rate: usize) -> usize {
         if !self.on {

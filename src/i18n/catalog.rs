@@ -133,6 +133,23 @@ labels! {
     route_missing: "Saved route unavailable. Check devices and levels before monitoring.", "上次的设备或通道不可用，开始监听前请检查设备和电平";
     help_compare: "Compare / match / DSP", "对比 / 响度匹配 / 性能";
     help_history: "Undo / redo", "撤销 / 重做";
+    scenes_title: "SCENES   /   LIVE SET", "SCENES   /   演奏场景";
+    scenes_button: "V Scenes", "V 场景";
+    scene_empty: "Empty · W to store", "空场景 · W 写入";
+    scene_ready: "STORED", "已存储";
+    scene_live: "CURRENT", "当前音色";
+    scene_store: "W  Store", "W  写入";
+    scene_clear: "Del  Clear", "Del  清空";
+    scene_seed: "D  Create trio", "D  生成三场景";
+    scene_on: "P  Trails ON", "P  尾音开";
+    scene_off: "P  Trails OFF", "P  尾音关";
+    scene_isolated: "A/B isolated", "A/B 隔离";
+    scene_keys: "← → Select   1–3 Recall   W Store   Del Clear   S Save preset   Esc Back", "← → 选择    1–3 切换    W 写入    Del 清空    S 保存预设    Esc 返回";
+    scene_short: "1–3 Recall  W Store  P Trails  Esc", "1–3 切换  W 写入  P 尾音  Esc 返回";
+    scene_hint: "F10–F12 recall scenes. Changes stay in this preset.", "F10–F12 随时切换场景，按 S 随预设一起保存。";
+    scene_new: "D creates Clean, Rhythm and Lead from this rig. W stores the current settings.", "D 从当前音色生成清音、节奏和主音场景，W 单独写入当前设置。";
+    scene_keep: "Clear all slots before creating a new trio.", "请先清空三个场景再重新生成";
+    scene_help: "Scenes / recall", "场景 / 切换";
     // Signal chain
     chain_title: "SIGNAL CHAIN", "SIGNAL CHAIN   /   效果链";
     chain_short: "CHAIN", "效果链";

@@ -4,6 +4,9 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod scenes;
+pub use scenes::{PedalScene, Scene, SCENES};
+
 pub const MAX_PEDALS: usize = 32;
 pub const MAX_PARAMS: usize = 9;
 pub const LANES: [&str; 3] = ["A", "B", "POST"];
@@ -120,6 +123,18 @@ catalog! {
 }
 
 impl Kind {
+    pub(crate) fn has_trail(self) -> bool {
+        matches!(
+            self,
+            Self::Echo
+                | Self::Delay
+                | Self::Tape
+                | Self::DualDelay
+                | Self::StereoDelay
+                | Self::Reverb
+                | Self::Concert
+        )
+    }
     /// Discrete settings which require preparing a new processor off the audio thread.
     pub fn choices(self, param: usize) -> &'static [&'static str] {
         match (self, param) {
@@ -168,6 +183,8 @@ impl Kind {
 #[serde(deny_unknown_fields)]
 pub struct Pedal {
     pub kind: Kind,
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub scenes: [Option<PedalScene>; SCENES],
     pub enabled: bool,
     /// Existing v1 pedals keep their three entries, including padding.
     pub values: Vec<i16>,
@@ -179,7 +196,7 @@ pub struct Pedal {
     #[serde(default, skip_serializing_if = "unassigned")]
     pub extra_midi: [Option<u8>; MAX_PARAMS - 3],
 }
-fn unassigned<const N: usize>(v: &[Option<u8>; N]) -> bool {
+fn unassigned<T, const N: usize>(v: &[Option<T>; N]) -> bool {
     v.iter().all(Option::is_none)
 }
 impl Pedal {
@@ -190,6 +207,7 @@ impl Pedal {
         }
         Self {
             kind,
+            scenes: Default::default(),
             enabled: true,
             values,
             file: None,
@@ -234,6 +252,8 @@ impl Pedal {
 #[serde(deny_unknown_fields)]
 pub struct Preset {
     pub version: u8,
+    #[serde(default, skip_serializing_if = "unassigned")]
+    pub scenes: [Option<Scene>; SCENES],
     pub name: String,
     pub input_db: i16,
     pub level_db: i16,
@@ -247,6 +267,7 @@ impl Preset {
     pub fn empty(name: &str) -> Self {
         Self {
             version: 1,
+            scenes: Default::default(),
             name: name.to_owned(),
             input_db: 0,
             level_db: 0,
@@ -276,6 +297,7 @@ impl Preset {
         if self.pedals().count() > MAX_PEDALS {
             return Err(format!("Maximum {MAX_PEDALS} pedals").into());
         }
+        self.validate_scenes()?;
         for pedal in self.pedals() {
             let count = pedal.kind.parameters().len();
             if count > MAX_PARAMS || pedal.values.len() != count.max(3) {

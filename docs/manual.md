@@ -76,9 +76,17 @@ If only one preset sounds quiet, calibrate that preset individually.
 
 The meter estimates integrated loudness using the same two-second synthetic pluck for both sides. Loading a dry take substitutes up to its first six seconds at the original speed and pitch. Analysis runs in the background and keeps the previous trim until the new result is ready. An estimate can differ from your own playing. Matching changes only the monitored instrument, after the recording tap and before the backing, click, MASTER and limiter. Bypass suspends it. Preset files, calibration, recordings and offline renders keep their original levels.
 
+## Scenes
+
+Press **V** on the board. Each preset can hold three snapshots named Clean, Rhythm and Lead. **D** creates a starting trio only if all slots are empty. Rhythm copies the current settings. Clean reduces input by 9 dB and bypasses drives, delay and reverb. Lead adds 3 dB of input and enables the time effects already in the chain. Check levels before playing. You can store any settings in any of the three slots.
+
+- Choose a slot with the arrows. **W** writes the current settings to it and **Delete** clears it. Click a stored card or use **1–3** on this page to recall it. **F10–F12** also work from the board, chain or practice page. On macOS you may need the Fn key.
+- Press **V** or **Esc** to edit the current board. To update a scene, return with **V**, select the destination with the arrows and press **W**. Recalling a scene discards unstored changes to those controls. **Ctrl+Z** undoes a recall, store or clear. Press **S** to save the whole preset.
+- Scenes store input trim, output level, parallel blend, effect switches and all parameter values. Routing, files and MIDI assignments are shared. Settings follow moved pedals. A newly inserted pedal keeps its current settings until you store it in that scene. MASTER, mute, bypass and transport remain unchanged.
+
 ## Delay and reverb trails
 
-Full preset recalls on the standalone monitor let the outgoing delay and reverb ring for up to eight seconds. The old chain stops receiving your playing over one block. A further recall fades the oldest tail so only one previous rig stays active. Active A/B pairs keep isolated crossfades for comparison. Bypass, mute, MASTER and peak protection still apply to the mix. An overlapping tail is part of the wet recording. The plug-ins and offline renderer keep their original behavior.
+Press **P** on the Scenes page to toggle trails for the standalone session. Full preset recalls and scene changes that replace active time effects let the outgoing delay and reverb ring for up to eight seconds. The old chain stops receiving your playing over one block. A further recall fades the oldest tail so only one previous rig stays active. Active A/B pairs keep isolated crossfades for comparison. Bypass, mute, MASTER and peak protection still apply to the mix. An overlapping tail is part of the wet recording. The plug-ins and offline renderer keep their original behavior.
 
 ## Performance
 
