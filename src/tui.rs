@@ -606,6 +606,47 @@ mod tests {
     }
 
     #[test]
+    fn file_pedal_choices_render_and_failed_changes_keep_the_old_setting() {
+        let settings = Settings::default();
+        let mut p = panel();
+        let missing =
+            std::env::temp_dir().join(format!("rl-{}-unavailable.nam", std::process::id()));
+        let mut board =
+            Preset::external(Some(&missing), Some(&missing.with_extension("wav")), false);
+        board.lanes[0][0].set(2, 2);
+        board.lanes[0][1].set(1, 1);
+        board.lanes[0][1].set(2, 1);
+        p.session = Session::new(board.clone(), settings.format(), 0, vec![], vec![]);
+        p.tools.page = Page::Chain;
+        for (w, h) in [(52, 16), (80, 24), (130, 40)] {
+            for (row, knob, label) in [(1, 2, "Reference"), (2, 1, "8192"), (2, 2, "On")] {
+                p.tools.select(0, row);
+                for _ in 0..knob {
+                    p.dispatch(KeyCode::Tab.into(), &settings).unwrap();
+                }
+                let mut buf = ratatui_core::buffer::Buffer::empty(Rect::new(0, 0, w, h));
+                view::draw(&mut buf, &mut p, &settings);
+                let text: String = buf.content.iter().map(|cell| cell.symbol()).collect();
+                assert!(text.contains(label), "{w}x{h} missing {label}");
+                let (r, _) = p
+                    .deck
+                    .hits
+                    .iter()
+                    .find(|(_, hit)| matches!(hit,Hit::Parameter(i) if *i==knob))
+                    .unwrap();
+                let scroll = Event::Mouse(crossterm::event::MouseEvent {
+                    kind: MouseEventKind::ScrollDown,
+                    column: r.x + 1,
+                    row: r.y,
+                    modifiers: KeyModifiers::NONE,
+                });
+                assert!(p.input(scroll, &settings).unwrap().is_err());
+                assert_eq!(p.session.board(), &board);
+            }
+        }
+    }
+
+    #[test]
     fn dual_delay_knobs_follow_tabs_and_clickable_pages() {
         let mut p = panel();
         let settings = Settings::default();

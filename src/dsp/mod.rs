@@ -1,6 +1,7 @@
 //! Fixed-block stereo DSP. Only preparation and file export perform I/O.
 //! Distinct lanes own their history; no processor points back into an editor.
 mod level;
+mod neural;
 mod rig;
 mod time;
 
@@ -13,7 +14,6 @@ use crate::{
     Result,
 };
 pub(crate) use level::Dynamics;
-use nam_rs::{Model, NamModel};
 
 pub type Frame = [f32; 2];
 pub fn db(value: f32) -> f32 {
@@ -41,8 +41,8 @@ enum Processor {
     Concert(Box<time::Hall>),
     Classic(Crunch),
     British(Box<Amp>),
-    Neural(Box<Model>),
-    Cabinet(Box<[Cabinet; 2]>, rig::CabFilter),
+    Neural(neural::Engine),
+    Cabinet(Box<Cabinet>, rig::CabFilter),
     Drive(level::Drive),
     Filter(Box<level::Equalizer>),
     Dynamics(Dynamics),
@@ -81,34 +81,21 @@ impl Unit {
             Strike => Processor::British(Box::new(Amp::new(rate))),
             Nam => {
                 let path = p.file.as_ref().ok_or("Missing NAM")?;
-                let file =
-                    NamModel::from_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
-                let mut model = Model::from_nam(&file)?;
-                if model.expected_sample_rate() != rate as f64 {
-                    return Err(format!(
-                        "NAM expects {} Hz, got {rate} Hz",
-                        model.expected_sample_rate()
-                    )
-                    .into());
-                }
-                if let Some(container) = model.as_slimmable_mut() {
-                    container.set_slim_size(1.);
-                }
-                Processor::Neural(Box::new(model))
+                Processor::Neural(neural::Engine::load(path, rate, p.values[2])?)
             }
             Ir | V30 => {
                 let ir = if p.kind == V30 {
                     vec![rig::v30(rate)]
                 } else {
-                    impulse(p.file.as_ref().ok_or("Missing IR")?, rate)?
+                    impulse(
+                        p.file.as_ref().ok_or("Missing IR")?,
+                        rate,
+                        p.values[1],
+                        p.values[2] != 0,
+                    )?
                 };
                 ir_tail = ir[0].len() - 1;
-                Processor::Cabinet(
-                    Box::new(std::array::from_fn(|ch| {
-                        Cabinet::new(&ir[ch % ir.len()], size)
-                    })),
-                    rig::CabFilter::default(),
-                )
+                Processor::Cabinet(Box::new(Cabinet::new(&ir, size)), rig::CabFilter::default())
             }
             Gain | Pan | Volume => Processor::Level,
             Overdrive | Distortion => Processor::Drive(level::Drive::new(rate)),
@@ -170,9 +157,7 @@ impl Unit {
             Processor::Neural(amp) => amp.reset(),
             Processor::Cabinet(cabs, filter) => {
                 *filter = rig::CabFilter::default();
-                for cab in cabs.iter_mut() {
-                    cab.reset();
-                }
+                cabs.reset();
             }
             Processor::Drive(f) => *f = level::Drive::new(rate),
             Processor::Filter(f) => **f = level::Equalizer::new(rate),
@@ -243,15 +228,7 @@ impl Unit {
                 } else {
                     db(p[0])
                 };
-                for ch in 0..2 {
-                    for (s, x) in tmp.mono.iter_mut().zip(data.iter()) {
-                        *s = x[ch];
-                    }
-                    cabs[ch].process(&mut tmp.mono);
-                    for (x, s) in data.iter_mut().zip(&tmp.mono) {
-                        x[ch] = s * gain;
-                    }
-                }
+                cabs.process(data, gain);
                 if self.kind == Kind::V30 {
                     filter.run(data, rate, p);
                 }
@@ -402,10 +379,16 @@ impl Rack {
     }
 
     /// Host automation. A missing target is ignored and values are clamped to
-    /// the same published ranges used by editors. No I/O or allocation.
+    /// the same published ranges used by editors. Structural choices (NAM
+    /// engine, IR length and dedup) require a new Rack. No I/O or allocation.
     pub fn set_value(&mut self, lane: usize, slot: usize, param: usize, value: i16) {
         if let Some(fx) = self.paths.get_mut(lane).and_then(|path| path.get_mut(slot)) {
-            if let Some(spec) = fx.kind.parameters().get(param) {
+            if let Some(spec) = fx
+                .kind
+                .parameters()
+                .get(param)
+                .filter(|_| fx.kind.choices(param).is_empty())
+            {
                 fx.values[param] = value.clamp(spec.min, spec.max) as f32;
             }
         }

@@ -3,7 +3,7 @@ use super::{
     Track,
 };
 use rifflumen::{
-    editor::{load_asset, AssetTarget, Slot},
+    editor::{load_asset_with_info, AssetTarget, Slot},
     preset::{Kind, MAX_PEDALS},
     Result,
 };
@@ -455,10 +455,18 @@ impl Panel {
                             Kind::Ir
                         };
                         let target = t.asset_target;
-                        let trim = load_asset(&mut next, t.lane, target, kind, path, s.rate)?;
+                        let (trim, info) =
+                            load_asset_with_info(&mut next, t.lane, target, kind, path, s.rate)?;
                         self.apply(next)?;
                         self.tools.param = 0;
                         self.message = format!("已载入 {} · {trim:+} dB", kind.name());
+                        if let Some(ir) = info.filter(|ir| ir.period < ir.taps) {
+                            self.message.push_str(&format!(
+                                " · 原文件重复 {} × {} 点 · X 页可调 Dedup",
+                                ir.taps / ir.period,
+                                ir.period
+                            ));
+                        }
                         match target {
                             AssetTarget::Auto => self.tools.row = 0,
                             AssetTarget::Insert(i) | AssetTarget::Replace(i) => {

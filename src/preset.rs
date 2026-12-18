@@ -72,8 +72,8 @@ catalog! {
     Distortion => "Distortion" [param("Gain","dB",0,60,32,1),pct("Tone",48),db("Level",-8)],
     Crunch => "Classic Amp" [DRIVE, LEVEL],
     Strike => "British 800" [DRIVE, LEVEL],
-    Nam => "NAM" [DRIVE, LEVEL],
-    Ir => "Cabinet IR" [param("Level","dB",-48,18,0,1)],
+    Nam => "NAM" [DRIVE, LEVEL, param("Engine","",0,2,0,1)],
+    Ir => "Cabinet IR" [param("Level","dB",-48,18,0,1),param("Length","",0,3,0,1),param("Dedup","",0,1,0,1)],
     Gain => "Gain" [param("Trim","dB",-36,18,0,1)],
     Tilt => "Tone" [pct("Tilt",50)],
     Eq => "3 Band EQ" [db("120 Hz",0),db("800 Hz",0),db("3.2 kHz",0)],
@@ -107,6 +107,15 @@ catalog! {
 }
 
 impl Kind {
+    /// Discrete settings which require preparing a new processor off the audio thread.
+    pub fn choices(self, param: usize) -> &'static [&'static str] {
+        match (self, param) {
+            (Self::Nam, 2) => &["Auto", "Fast", "Reference"],
+            (Self::Ir, 1) => &["Full", "8192", "2048", "512"],
+            (Self::Ir, 2) => &["Off", "On"],
+            _ => &[],
+        }
+    }
     pub fn needs_file(self) -> bool {
         matches!(self, Self::Nam | Self::Ir)
     }
@@ -263,9 +272,15 @@ impl Preset {
     pub(crate) fn same_topology(&self, other: &Self) -> bool {
         self.lanes.iter().zip(&other.lanes).all(|(a, b)| {
             a.len() == b.len()
-                && a.iter()
-                    .zip(b)
-                    .all(|(x, y)| x.kind == y.kind && x.file == y.file)
+                && a.iter().zip(b).all(|(x, y)| {
+                    x.kind == y.kind
+                        && x.file == y.file
+                        && x.values
+                            .iter()
+                            .zip(&y.values)
+                            .enumerate()
+                            .all(|(i, (a, b))| a == b || x.kind.choices(i).is_empty())
+                })
         })
     }
     pub fn external(nam: Option<&Path>, ir: Option<&Path>, echo: bool) -> Self {
@@ -376,4 +391,36 @@ pub fn factory(index: usize) -> Preset {
         }
     }
     p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prepared_choices_are_persistent_and_require_rebuilding() {
+        let old = Preset::external(
+            Some(Path::new("head.nam")),
+            Some(Path::new("cab.wav")),
+            false,
+        );
+        for (idx, knob, choices) in [
+            (0, 2, &["Auto", "Fast", "Reference"][..]),
+            (1, 1, &["Full", "8192", "2048", "512"]),
+            (1, 2, &["Off", "On"]),
+        ] {
+            let mut p = old.clone();
+            let fx = &mut p.lanes[0][idx];
+            assert_eq!(fx.values[knob], 0);
+            assert_eq!(fx.kind.choices(knob), choices);
+            fx.set(knob, 1);
+            assert!(!old.same_topology(&p));
+            let restored: Preset =
+                serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+            restored.validate().unwrap();
+            assert_eq!(restored, p);
+            p.lanes[0][idx].set(0, -6);
+            assert!(restored.same_topology(&p));
+        }
+    }
 }

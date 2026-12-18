@@ -181,6 +181,18 @@ pub fn load_asset(
     path: PathBuf,
     rate: u32,
 ) -> Result<i16> {
+    Ok(load_asset_with_info(p, lane, target, kind, path, rate)?.0)
+}
+
+/// Report exact IR repetition from the same decode used for the level estimate.
+pub fn load_asset_with_info(
+    p: &mut Preset,
+    lane: usize,
+    target: AssetTarget,
+    kind: Kind,
+    path: PathBuf,
+    rate: u32,
+) -> Result<(i16, Option<crate::IrInfo>)> {
     if !kind.needs_file() {
         return Err("Not a file-based effect".into());
     }
@@ -211,10 +223,11 @@ pub fn load_asset(
         }
         target => target,
     };
-    let trim = if kind == Kind::Ir {
-        crate::cabinet::trim(&path, rate)?
+    let (trim, info) = if kind == Kind::Ir {
+        let (trim, info) = crate::cabinet::trim(&path, rate)?;
+        (trim, Some(info))
     } else {
-        0
+        (0, None)
     };
     let mut fx = Pedal::asset(kind, path).with(&[trim]);
     match target {
@@ -222,12 +235,17 @@ pub fn load_asset(
         AssetTarget::Replace(i) if i < effects.len() => {
             if effects[i].kind == kind {
                 fx.midi = effects[i].midi;
+                for (index, v) in fx.values.iter_mut().enumerate() {
+                    if !kind.choices(index).is_empty() {
+                        *v = effects[i].values[index];
+                    }
+                }
             }
             p.lanes[lane][i] = fx;
         }
         _ => return Err("Invalid effect slot".into()),
     }
-    Ok(trim)
+    Ok((trim, info))
 }
 
 /// A zero-based position within one of the three signal paths.

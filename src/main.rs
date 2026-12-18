@@ -26,6 +26,10 @@ fn print_help() {
 X 效果链，L 音色库，S 保存，J 练习，T 调音，R 录音，? 帮助。
 B 旁通，E 回声，M 静音。↑↓ / ←→ 切换设备，C / P 切换通道，Q 退出。
 --strike   A00-1 风格八模块，可用 --nam 替换箱头、--ir 替换箱体
+--nam-engine auto|fast|reference   Fast 使用 Fasttanh，默认 Auto
+--ir-length full|8192|2048|512     按目标采样率限制 IR 点数，默认完整
+--ir-dedup     仅保留 IR 中完全重复的首段
+--inspect-ir FILE.wav   检查原始 IR 的重复段
 --crunch   经典过载，与文件音色互斥
 --echo     开启空间效果
 --rate     44100 / 48000 / 96000 Hz，默认 48000，离线输入与 NAM 需匹配，IR 自动转换
@@ -66,12 +70,22 @@ impl Settings {
     }
 }
 
+fn choice(kind: Kind, index: usize, raw: &std::ffi::OsStr) -> Result<i16> {
+    let options = kind.choices(index);
+    options
+        .iter()
+        .position(|s| s.eq_ignore_ascii_case(&raw.to_string_lossy()))
+        .map(|n| n as i16)
+        .ok_or_else(|| format!("{} 请选择 {}", kind.name(), options.join(" / ")).into())
+}
+
 fn run() -> Result<()> {
     let mut settings = Settings::default();
     let (mut nam, mut ir, mut preset, mut export, mut render) = (None, None, None, None, None);
     let (mut pack, mut import) = (None, None);
     let mut selected = None;
     let (mut echo, mut stereo) = (false, false);
+    let (mut engine, mut length, mut dedup) = (None, None, None);
     let mut args = env::args_os().skip(1);
     while let Some(arg) = args.next() {
         let mut next = || {
@@ -95,7 +109,15 @@ fn run() -> Result<()> {
                     let params = kind
                         .parameters()
                         .iter()
-                        .map(|p| format!("{} {}..{} {}", p.name, p.min, p.max, p.unit))
+                        .enumerate()
+                        .map(|(i, p)| {
+                            let options = kind.choices(i);
+                            if options.is_empty() {
+                                format!("{} {}..{} {}", p.name, p.min, p.max, p.unit)
+                            } else {
+                                format!("{} {}", p.name, options.join("|"))
+                            }
+                        })
                         .collect::<Vec<_>>()
                         .join("  /  ");
                     println!("{:16} {params}", kind.name());
@@ -131,6 +153,18 @@ fn run() -> Result<()> {
             }
             Some("--nam") => nam = Some(PathBuf::from(next()?)),
             Some("--ir") => ir = Some(PathBuf::from(next()?)),
+            Some("--inspect-ir") => {
+                let rifflumen::IrInfo { rate, taps, period } =
+                    rifflumen::inspect_ir(std::path::Path::new(&next()?))?;
+                println!(
+                    "{rate} Hz  ·  {taps} taps  ·  {} × {period} taps",
+                    taps / period
+                );
+                return Ok(());
+            }
+            Some("--nam-engine") => engine = Some(choice(Kind::Nam, 2, &next()?)?),
+            Some("--ir-length") => length = Some(choice(Kind::Ir, 1, &next()?)?),
+            Some("--ir-dedup") => dedup = Some(1),
             Some("--preset") => preset = Some(PathBuf::from(next()?)),
             Some("--pack") => pack = Some(PathBuf::from(next()?)),
             Some("--import") => import = Some(PathBuf::from(next()?)),
@@ -162,6 +196,9 @@ fn run() -> Result<()> {
     let external = nam.is_some() || ir.is_some();
     if let Some(dir) = import {
         if external
+            || engine.is_some()
+            || length.is_some()
+            || dedup.is_some()
             || selected.is_some()
             || preset.is_some()
             || export.is_some()
@@ -209,6 +246,22 @@ fn run() -> Result<()> {
                     path,
                     settings.rate,
                 )?;
+            }
+        }
+    }
+    for (kind, index, value) in [
+        (Kind::Nam, 2, engine),
+        (Kind::Ir, 1, length),
+        (Kind::Ir, 2, dedup),
+    ] {
+        if let Some(value) = value {
+            let mut found = false;
+            for fx in board.lanes.iter_mut().flatten().filter(|p| p.kind == kind) {
+                fx.values[index] = value;
+                found = true;
+            }
+            if !found {
+                return Err(format!("当前音色没有 {} 模块", kind.name()).into());
             }
         }
     }

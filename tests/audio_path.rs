@@ -203,3 +203,99 @@ fn portable_pack_deduplicates_assets_and_rejects_damage_before_import() {
     assert!(!invalid.exists());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn ir_modes_rebuild_live_and_preserve_the_source() {
+    let root = std::env::temp_dir().join(format!("rl-{}-ir-modes", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let ir = root.join("duplicate.wav");
+    let mut writer = hound::WavWriter::create(
+        &ir,
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 48000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .unwrap();
+    let mut taps = vec![0i16; 9000];
+    taps[0] = 16384;
+    taps[511] = 4096;
+    taps[800] = -8192;
+    for x in taps.repeat(2) {
+        writer.write_sample(x).unwrap();
+    }
+    writer.finalize().unwrap();
+    let original = std::fs::read(&ir).unwrap();
+    let info = rifflumen::inspect_ir(&ir).unwrap();
+    assert_eq!((info.rate, info.taps, info.period), (48000, 18000, 9000));
+    let mut board = Preset::external(None, Some(&ir), false);
+    let (mut ctrl, mut live) = live::prepare(&board, FORMAT, 1.).unwrap();
+    for (length, dedup, taps) in [
+        (0, 0, 18000),
+        (0, 1, 9000),
+        (1, 1, 8192),
+        (2, 0, 2048),
+        (3, 0, 512),
+    ] {
+        let fx = &mut board.lanes[0][1];
+        fx.set(1, length);
+        fx.set(2, dedup);
+        assert_eq!(Rack::prepare(&board, FORMAT).unwrap().tail(), taps - 1);
+        ctrl.submit(&board).unwrap();
+        live.process(&mut [[0.; 2]; 128], 1., false);
+        let mut output = vec![[0.; 2]; 9216];
+        output[0] = [1., 0.];
+        for block in output.as_chunks_mut::<128>().0 {
+            live.process(block, 1., false);
+        }
+        for (i, expected) in [
+            (0, 0.5),
+            (511, if taps > 512 { 0.125 } else { 0. }),
+            (800, if taps > 800 { -0.25 } else { 0. }),
+            (9000, if taps > 9000 { 0.5 } else { 0. }),
+        ] {
+            assert!(
+                (output[i][0] - expected).abs() < 1e-5,
+                "tap {i}, length {taps}"
+            );
+            assert!(output[i][1].abs() < 1e-5);
+        }
+    }
+    board.lanes[0][1].set(1, 0);
+    board.lanes[0][1].set(2, 1);
+    let double_rate = Format {
+        rate: 96000,
+        ..FORMAT
+    };
+    assert_eq!(Rack::prepare(&board, double_rate).unwrap().tail(), 17999);
+    assert_eq!(std::fs::read(&ir).unwrap(), original);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn integer_ir_dedup_checks_low_bits_before_converting_to_float() {
+    let path = std::env::temp_dir().join(format!("rl-{}-pcm32.wav", std::process::id()));
+    let mut writer = hound::WavWriter::create(
+        &path,
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 48000,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .unwrap();
+    for s in [1_i32 << 30, 0, 0, (1 << 30) + 1, 0, 0] {
+        writer.write_sample(s).unwrap();
+    }
+    writer.finalize().unwrap();
+    let info = rifflumen::inspect_ir(&path).unwrap();
+    let mut board = Preset::external(None, Some(&path), false);
+    board.lanes[0][1].set(2, 1);
+    let rack = Rack::prepare(&board, FORMAT).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(info.period, 6);
+    assert_eq!(rack.tail(), 5);
+}

@@ -32,7 +32,11 @@ impl Screen<'_> {
         };
         let num = fx.map_or(3, |f| f.kind.parameters().len());
         let readout = |i, value, unit: &str, gap: &str| {
-            if fx.is_some_and(|p| p.kind == V30) && matches!((i, value), (1, 19) | (2, 20001)) {
+            if let Some(label) = fx.and_then(|p| p.kind.choices(i).get(value as usize)) {
+                label.to_string()
+            } else if fx.is_some_and(|p| p.kind == V30)
+                && matches!((i, value), (1, 19) | (2, 20001))
+            {
                 "OFF".to_string()
             } else {
                 format!("{value}{gap}{unit}")

@@ -72,6 +72,30 @@ Classic Amp 和 British 800 自带箱体滤波。Brit 2204 单独建模箱头，
 
 [STRIKE](ampero.md#strike-音色) 的 DRIVE 调节 Brit 2204 的 Gain，TONE 调节 Green Drive 的 Tone。AMBI 联动 Dual Delay 和 Concert，按 E 同时开关这两项，在 X 页可分别设置。
 
+## NAM 与箱体处理
+
+按 `X` 进入效果链，用 ↑ ↓ 选中模块，按 Tab 选参数，用 ← → 或滚轮切换。按 `S` 把选择保存到预设。同类型换文件时保留这些设置。旧预设默认使用 `Auto`、`Full` 和 `Dedup Off`。
+
+| 模块 | 参数 | 选项与用途 |
+| --- | --- | --- |
+| NAM | Engine | `Auto` 保留模型指定的激活函数。在支持 NEON 的 ARM64 上，为兼容的单声道 WaveNet 使用融合计算，其他模型和平台自动使用 nam-rs。 |
+| NAM | Engine | `Fast` 在加载时将 WaveNet 的 Tanh 替换成 Fasttanh，输出可能略有变化。只含 LeakyReLU 的模型保持原样。 |
+| NAM | Engine | `Reference` 强制用原始 nam-rs 推理，可与 Auto 对照。该选项仅影响 NAM。 |
+| Cabinet IR | Length | `Full` 保留完整长度。也可选 `8192`、`2048`、`512` 点，按引擎采样率计算。48 kHz 下分别约为 171、43、11 毫秒。发生截短时，最后约 1 毫秒线性淡出。 |
+| Cabinet IR | Dedup | `On` 只保留所有声道共同的首个完整周期，前提是整份文件由完全相同的周期组成。默认 `Off`。 |
+
+箱体先去重，再重采样，最后限制长度。若 48 kHz 文件由两段相同的 24,000 点组成，打开去重会移除晚 500 毫秒的副本。去重和缩短尾音都可能改变听感和响度，程序不会自动补偿电平或改写原文件。只想提速并保留原音色时，使用默认设置即可。
+
+这些设置会在控制线程重新准备效果链。监听时在下一个可用的音频块交叉淡化切换，原有延迟和混响的历史会重置。插件在激活时读取已保存的设置。
+
+```sh
+rifflumen --inspect-ir cab.wav
+rifflumen --nam amp.nam --ir cab.wav --nam-engine fast --ir-length 8192 --ir-dedup
+rifflumen --preset board.json --nam-engine reference --export-preset reference.json
+```
+
+命令行选项会覆盖本次运行中同类型的所有模块。在效果链页可以分别调整各模块。
+
 ## 本地音色库
 
 默认目录为 `$XDG_DATA_HOME/rifflumen`，未设置时为 `~/.local/share/rifflumen`。可通过环境变量 `RIFFLUMEN_HOME` 或命令行 `--home 路径` 更改。首次进入交互模式会创建以下目录。

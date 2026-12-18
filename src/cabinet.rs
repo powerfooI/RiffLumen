@@ -1,8 +1,8 @@
-//! Uniform partitioned convolution. All FFT plans and buffers are created before playback.
+//! Non-uniform partitioned convolution. All FFT plans and buffers are created before playback.
 use rustfft::{num_complex::Complex32 as C, Fft, FftPlanner};
 use std::sync::Arc;
 
-use crate::{wav, Result};
+use crate::{wav, Frame, Result};
 use std::path::Path;
 
 /// Resample *coefficients*, preserving the summed gain of each tap.
@@ -42,12 +42,11 @@ fn convert(ir: Vec<f32>, source: u32, target: u32) -> Vec<f32> {
     result
 }
 
-pub(crate) fn impulse(path: &Path, rate: u32) -> Result<Vec<Vec<f32>>> {
+fn read(path: &Path) -> Result<(IrInfo, Vec<Vec<f32>>)> {
     let mut wav = hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let spec = wav.spec();
     if !matches!(spec.channels, 1 | 2)
         || !(32_000..=192_000).contains(&spec.sample_rate)
-        || !(32_000..=192_000).contains(&rate)
         || wav.duration() == 0
         || wav.duration() > spec.sample_rate * 2
     {
@@ -58,33 +57,115 @@ pub(crate) fn impulse(path: &Path, rate: u32) -> Result<Vec<Vec<f32>>> {
         .into());
     }
     let channels = spec.channels as usize;
-    let mut data: Vec<Vec<f32>> = (0..channels)
-        .map(|_| Vec::with_capacity(wav.duration() as usize))
-        .collect();
-    for (i, s) in wav::samples(&mut wav).enumerate() {
-        let s = s?;
-        if !s.is_finite() {
-            return Err("Non-finite IR".into());
-        }
-        data[i % channels].push(s);
+    let frames = wav.duration() as usize;
+    // A 32-bit PCM sample can lose its low bits when converted to f32.
+    // Compare at the original precision before normalizing the coefficients.
+    if spec.sample_format == hound::SampleFormat::Int && spec.bits_per_sample > 24 {
+        let raw = deinterleave(wav.samples::<i32>(), channels, frames)?;
+        let info = IrInfo::measure(spec.sample_rate, &raw);
+        let scale = 2_f32.powi(1 - i32::from(spec.bits_per_sample));
+        let data = raw
+            .into_iter()
+            .map(|ch| ch.into_iter().map(|v| v as f32 * scale).collect())
+            .collect();
+        return Ok((info, data));
     }
+    let data = deinterleave(wav::samples(&mut wav), channels, frames)?;
+    if data.iter().flatten().any(|s| !s.is_finite()) {
+        return Err("Non-finite IR".into());
+    }
+    Ok((IrInfo::measure(spec.sample_rate, &data), data))
+}
+
+fn deinterleave<T>(
+    samples: impl Iterator<Item = hound::Result<T>>,
+    channels: usize,
+    frames: usize,
+) -> Result<Vec<Vec<T>>> {
+    let mut data: Vec<_> = (0..channels).map(|_| Vec::with_capacity(frames)).collect();
+    for (i, s) in samples.enumerate() {
+        data[i % channels].push(s?);
+    }
+    if data.iter().any(|ch| ch.len() != frames) {
+        return Err("Incomplete IR".into());
+    }
+    Ok(data)
+}
+
+// Only complete, sample-identical periods in every channel qualify. Do this
+// before resampling, which changes the samples at the period boundaries.
+fn period<T: PartialEq>(data: &[Vec<T>]) -> usize {
+    let len = data[0].len();
+    (1..=len / 2)
+        .find(|&n| len.is_multiple_of(n) && data.iter().all(|ch| ch[n..] == ch[..len - n]))
+        .unwrap_or(len)
+}
+
+/// Source measurements, before resampling, length limits or deduplication.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IrInfo {
+    pub rate: u32,
+    pub taps: usize,
+    /// Shortest exact period shared by all channels, in samples.
+    pub period: usize,
+}
+
+impl IrInfo {
+    fn measure<T: PartialEq>(rate: u32, data: &[Vec<T>]) -> Self {
+        Self {
+            rate,
+            taps: data[0].len(),
+            period: period(data),
+        }
+    }
+}
+
+pub fn inspect_ir(path: &Path) -> Result<IrInfo> {
+    Ok(read(path)?.0)
+}
+
+pub(crate) fn impulse(path: &Path, rate: u32, length: i16, dedup: bool) -> Result<Vec<Vec<f32>>> {
+    if !(32_000..=192_000).contains(&rate) {
+        return Err("Invalid IR target rate".into());
+    }
+    let (info, mut data) = read(path)?;
+    if dedup {
+        for ch in &mut data {
+            ch.truncate(info.period);
+        }
+    }
+    let cap = [usize::MAX, 8192, 2048, 512][length as usize];
     Ok(data
         .into_iter()
-        .map(|ch| convert(ch, spec.sample_rate, rate))
+        .map(|ch| {
+            let mut ir = convert(ch, info.rate, rate);
+            if ir.len() > cap {
+                ir.truncate(cap);
+                let fade = (rate as usize / 1000).min(cap / 4);
+                for (i, v) in ir[cap - fade..].iter_mut().rev().enumerate() {
+                    *v *= i as f32 / fade as f32;
+                }
+            }
+            ir
+        })
         .collect())
 }
 
 /// Conservative starting level for newly loaded cabinets. Compute the
 /// strongest frequency response across both channels. Never boost quiet IRs.
-pub(crate) fn trim(path: &Path, rate: u32) -> Result<i16> {
-    let ir = impulse(path, rate)?;
-    let n = (ir[0].len() * 2).next_power_of_two();
+pub(crate) fn trim(path: &Path, rate: u32) -> Result<(i16, IrInfo)> {
+    if !(32_000..=192_000).contains(&rate) {
+        return Err("Invalid IR target rate".into());
+    }
+    let (info, data) = read(path)?;
+    let taps = (info.taps as f64 * (rate as f64 / info.rate as f64)).ceil() as usize;
+    let n = (taps * 2).next_power_of_two();
     let fft = FftPlanner::<f32>::new().plan_fft_forward(n);
     let mut bins = vec![C::ZERO; n];
     let mut max_power = 1_f32;
-    for channel in ir {
+    for channel in data {
         bins.fill(C::ZERO);
-        for (bin, v) in bins.iter_mut().zip(channel) {
+        for (bin, v) in bins.iter_mut().zip(convert(channel, info.rate, rate)) {
             bin.re = v;
         }
         fft.process(&mut bins);
@@ -92,10 +173,10 @@ pub(crate) fn trim(path: &Path, rate: u32) -> Result<i16> {
             max_power = max_power.max(x.norm_sqr());
         }
     }
-    Ok((-10. * max_power.log10()).floor().max(-48.) as i16)
+    Ok(((-10. * max_power.log10()).floor().max(-48.) as i16, info))
 }
 
-pub(crate) struct Cabinet {
+struct Stage {
     forward: Arc<dyn Fft<f32>>,
     inverse: Arc<dyn Fft<f32>>,
     filters: Vec<Vec<C>>,
@@ -104,10 +185,12 @@ pub(crate) struct Cabinet {
     filled: usize,
     scratch: Vec<C>,
     sum: Vec<C>,
-    overlap: Vec<f32>,
+    overlap: Vec<C>,
+    ready: Vec<C>,
+    phase: usize,
 }
 
-impl Cabinet {
+impl Stage {
     pub fn new(ir: &[f32], block: usize) -> Self {
         let n = 2 * block;
         let mut planner = FftPlanner::new();
@@ -140,39 +223,172 @@ impl Cabinet {
             filled: 0,
             scratch,
             sum: vec![C::ZERO; n],
-            overlap: vec![0.; block],
+            overlap: vec![C::ZERO; block],
+            ready: vec![C::ZERO; block],
+            phase: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.phase = 0;
+        self.filled = 0;
+        self.cursor = 0;
+        self.overlap.fill(C::ZERO);
+        self.ready.fill(C::ZERO);
+    }
+
+    #[inline]
+    fn accumulate(&mut self, delay: usize) {
+        let count = self.history.len();
+        let past = &self.history[(self.cursor + count - delay) % count];
+        for ((out, x), h) in self.sum.iter_mut().zip(past).zip(&self.filters[delay]) {
+            *out += x * h;
+        }
+    }
+
+    fn push(&mut self, input: &[C]) {
+        let len = self.ready.len();
+        let next = self.phase + input.len();
+        if self.phase == 0 {
+            self.sum.fill(C::ZERO);
+        }
+        self.history[self.cursor][self.phase..next].copy_from_slice(input);
+
+        // These partitions only depend on *previous* spectra. Spread them
+        // across callbacks instead of doing all the work on the FFT boundary.
+        for j in self.phase * self.filled / len..next * self.filled / len {
+            self.accumulate(j + 1);
+        }
+        self.phase = next;
+        if next != len {
+            return;
+        }
+        self.phase = 0;
+        let now = &mut self.history[self.cursor];
+        now[len..].fill(C::ZERO);
+        self.forward.process_with_scratch(now, &mut self.scratch);
+        self.accumulate(0);
+        self.filled = (self.filled + 1).min(self.filters.len() - 1);
+        self.cursor = (self.cursor + 1) % self.history.len();
+        self.inverse
+            .process_with_scratch(&mut self.sum, &mut self.scratch);
+        let (head, tail) = self.sum.split_at(len);
+        for ((out, &x), &prev) in self.ready.iter_mut().zip(head).zip(&self.overlap) {
+            *out = x + prev;
+        }
+        self.overlap.copy_from_slice(tail);
+    }
+}
+
+struct Convolver(Vec<Stage>);
+
+impl Convolver {
+    fn new(ir: &[f32], block: usize) -> Self {
+        let mut stages = Vec::new();
+        let (mut offset, mut size) = (0, block);
+        loop {
+            let next = (size * 4).min(1024);
+            let end = if next == size || ir.len() <= 12 * size {
+                ir.len()
+            } else {
+                next
+            };
+            stages.push(Stage::new(&ir[offset..end], size));
+            if end == ir.len() {
+                break;
+            }
+            offset = end;
+            size = next;
+        }
+        Self(stages)
+    }
+
+    fn run(&mut self, input: &[C], output: &mut [C]) {
+        let (head, tails) = self.0.split_first_mut().unwrap();
+        head.push(input);
+        output.copy_from_slice(&head.ready);
+        // Each tail starts at tap L, exactly its FFT partition length.
+        // Emit the preceding L samples while gathering the next L inputs.
+        for stage in tails {
+            for (v, x) in output.iter_mut().zip(&stage.ready[stage.phase..]) {
+                *v += x;
+            }
+            stage.push(input);
+        }
+    }
+}
+
+pub(crate) struct Cabinet {
+    left: Convolver,
+    right: Option<Convolver>,
+    input: Vec<C>,
+    output: Vec<C>,
+    tail_blocks: usize,
+    remaining: [usize; 2],
+}
+
+impl Cabinet {
+    pub fn new(ir: &[Vec<f32>], block: usize) -> Self {
+        Self {
+            left: Convolver::new(&ir[0], block),
+            right: ir
+                .get(1)
+                .filter(|ch| **ch != ir[0])
+                .map(|ch| Convolver::new(ch, block)),
+            input: vec![C::ZERO; block],
+            output: vec![C::ZERO; block],
+            tail_blocks: (ir[0].len() - 1).div_ceil(block),
+            remaining: [0; 2],
         }
     }
 
     pub fn reset(&mut self) {
-        self.filled = 0;
-        self.overlap.fill(0.);
+        self.remaining = [0; 2];
+        for stage in self
+            .left
+            .0
+            .iter_mut()
+            .chain(self.right.iter_mut().flat_map(|r| &mut r.0))
+        {
+            stage.reset();
+        }
     }
 
-    pub fn process(&mut self, block: &mut [f32]) {
-        let now = &mut self.history[self.cursor];
-        now.fill(C::ZERO);
-        for (bin, &sample) in now.iter_mut().zip(block.iter()) {
-            bin.re = sample;
-        }
-        self.forward.process_with_scratch(now, &mut self.scratch);
-
-        self.sum.fill(C::ZERO);
-        let count = self.history.len();
-        self.filled = (self.filled + 1).min(count);
-        for (delay, filter) in self.filters[..self.filled].iter().enumerate() {
-            let past = &self.history[(self.cursor + count - delay) % count];
-            for ((out, x), h) in self.sum.iter_mut().zip(past).zip(filter) {
-                *out += x * h;
+    pub fn process(&mut self, data: &mut [Frame], gain: f32) {
+        // An unused channel should stay exactly silent despite roundoff
+        // in the FFT. Let any preceding note finish its IR first.
+        let gains = [0, 1].map(|ch| {
+            if data.iter().any(|x| x[ch] != 0.) {
+                self.remaining[ch] = self.tail_blocks;
+            } else if self.remaining[ch] > 0 {
+                self.remaining[ch] -= 1;
+            } else {
+                return 0.;
             }
-        }
-        self.cursor = (self.cursor + 1) % count;
-        self.inverse
-            .process_with_scratch(&mut self.sum, &mut self.scratch);
-        let (head, tail) = self.sum.split_at(block.len());
-        for i in 0..block.len() {
-            block[i] = head[i].re + self.overlap[i];
-            self.overlap[i] = tail[i].re;
+            gain
+        });
+        if let Some(right) = &mut self.right {
+            // Distinct filters already need two convolutions. Isolate their
+            // inputs so even FFT roundoff cannot cross between channels.
+            for (ch, kernel) in [&mut self.left, right].into_iter().enumerate() {
+                for (x, frame) in self.input.iter_mut().zip(data.iter()) {
+                    *x = C::new(frame[ch], 0.);
+                }
+                kernel.run(&self.input, &mut self.output);
+                for (frame, x) in data.iter_mut().zip(&self.output) {
+                    frame[ch] = x.re * gains[ch];
+                }
+            }
+        } else {
+            // A real mono impulse acts independently on the real and imaginary
+            // components. Pack L+iR to share one FFT, delay line and multiply.
+            for (x, &[l, r]) in self.input.iter_mut().zip(data.iter()) {
+                *x = C::new(l, r);
+            }
+            self.left.run(&self.input, &mut self.output);
+            for (frame, x) in data.iter_mut().zip(&self.output) {
+                *frame = [x.re * gains[0], x.im * gains[1]];
+            }
         }
     }
 }
@@ -182,24 +398,101 @@ mod tests {
     use super::*;
 
     #[test]
-    fn matches_direct_convolution_across_partitions_and_wraparound() {
-        let ir: Vec<f32> = (0..37).map(|i| (i as f32).cos() * 0.1).collect();
-        let mut x: Vec<f32> = (0..85).map(|i| (i as f32).sin()).collect();
-        x.resize(128, 0.);
-        for size in [8, 16, 64] {
-            let mut actual = x.clone();
-            let mut cab = Cabinet::new(&ir, size);
-            for block in actual.chunks_mut(size) {
-                cab.process(block);
+    fn exact_repeats_must_span_all_channels() {
+        let a = [1., 2., 0.].repeat(4);
+        let mut b = [0., 1.].repeat(6);
+        assert_eq!(period(&[a.clone(), b.clone()]), 6);
+        b[11] += 1e-6;
+        assert_eq!(period(&[a, b]), 12);
+    }
+
+    #[test]
+    fn silent_channels_stay_silent_without_cutting_off_their_tails() {
+        let mut ir = vec![vec![0.; 1529]; 2];
+        ir[0][23] = 0.9;
+        ir[1][57] = 0.4;
+        for channels in [1, 2] {
+            for silent in 0..2 {
+                ir[silent % channels][1528] = 0.5;
+                let mut rack = Cabinet::new(&ir[..channels], 64);
+                for block in 0..34 {
+                    let mut input = [[0.; 2]; 64];
+                    input[5][1 - silent] = 0.75;
+                    if block == 1 {
+                        input[63][silent] = 1.;
+                    }
+                    rack.process(&mut input, 1.);
+                    if block == 25 {
+                        assert!((input[55][silent] - 0.5).abs() < 1e-5);
+                    }
+                    if block == 0 || block > 25 {
+                        assert!(input.iter().all(|x| x[silent] == 0.));
+                    }
+                }
             }
-            for (n, y) in actual.iter().enumerate() {
-                let expected: f32 = ir
-                    .iter()
-                    .take(n + 1)
-                    .enumerate()
-                    .map(|(k, h)| h * x[n - k])
-                    .sum();
-                assert!((y - expected).abs() < 1e-5, "sample {n}, block {size}");
+        }
+    }
+
+    #[test]
+    fn matches_direct_convolution_across_partitions_and_wraparound() {
+        for (size, n) in [
+            (8, 37),
+            (16, 797),
+            (64, 3377),
+            (128, 14107),
+            (256, 8192),
+            (512, 9999),
+        ] {
+            let len = (3 * n + size * 2) / size * size;
+            let mut x = vec![[0.; 2]; len];
+            let mut y = x.clone();
+            let mut ir = vec![vec![0.; n]; 2];
+            // Sparse stereo filters, dense input. Include both sides of each boundary.
+            for k in [
+                0,
+                1,
+                size - 1,
+                size,
+                4 * size - 1,
+                4 * size,
+                1023,
+                1024,
+                2047,
+                4096,
+                n - 1,
+            ] {
+                if k < n {
+                    ir[0][k] = 0.25;
+                    ir[1][k] = -0.125;
+                }
+            }
+            for (i, v) in x.iter_mut().enumerate() {
+                *v = [(i as f32).sin(), (0.17 * i as f32).cos()];
+            }
+            for channels in [1, 2] {
+                y.fill([0.; 2]);
+                for ch in 0..2 {
+                    for (k, &h) in ir[ch % channels]
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, h)| **h != 0.)
+                    {
+                        for (dst, sample) in y[k..].iter_mut().zip(&x) {
+                            dst[ch] += h * sample[ch];
+                        }
+                    }
+                }
+                let mut cab = Cabinet::new(&ir[..channels], size);
+                for _ in 0..2 {
+                    let mut actual = x.clone();
+                    for block in actual.chunks_mut(size) {
+                        cab.process(block, 1.);
+                    }
+                    for (a, b) in actual.iter().flatten().zip(y.iter().flatten()) {
+                        assert!((a - b).abs() < 1e-5, "{a} vs {b} block {size}");
+                    }
+                    cab.reset();
+                }
             }
         }
     }

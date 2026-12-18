@@ -46,6 +46,7 @@ A 和 B 支持独立编排。B 为空时仅经过 A。POST 处理混合结果。
 ```sh
 cargo run --release -- --catalog
 cargo run --release -- --strike
+cargo run --release -- --inspect-ir cab.wav
 cargo run --release -- --nam amp.nam --ir cab.wav
 cargo run --release -- --factory 7 --export-preset glass.json
 cargo run --release -- --preset glass.json --render dry.wav glass.wav --stereo --gain -12
@@ -54,7 +55,7 @@ cargo run --release -- --preset glass.json --pack GlassRig
 cargo run --release -- --import GlassRig
 ```
 
-执行 --help 查看完整选项。普通运行只构建终端程序。运行 python3 tools/bundle.py 在 target/bundles 下生成插件，不安装到系统目录。详见[插件说明](docs/plugins.md)。
+按 X 可调整 [NAM 引擎、IR 长度与去重](docs/manual.md#nam-与箱体处理)。执行 `--help` 查看完整选项。普通运行只构建终端程序。运行 python3 tools/bundle.py 在 target/bundles 下生成插件，不安装到系统目录。详见[插件说明](docs/plugins.md)。
 
 ## 项目状态
 
