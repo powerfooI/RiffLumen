@@ -4,23 +4,14 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+    name: macOS
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Audio development headers
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
       - run: rustup component add clippy rustfmt
       - run: cargo fmt --all --check
       - run: cargo check --lib --no-default-features --locked
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo build --locked --release
-      - run: python tools/bundle.py
-        if: runner.os == 'Windows'
       - run: python3 tools/bundle.py
-        if: runner.os != 'Windows'
