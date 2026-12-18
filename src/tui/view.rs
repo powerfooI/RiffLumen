@@ -1,6 +1,6 @@
 mod chain;
 mod pages;
-use super::{dial, is_stomp, Hit, KeyCode, Meter, Page, Panel, Settings, FACTORY};
+use super::{dial, is_stomp, Hit, KeyCode, Language, Meter, Page, Panel, Settings, FACTORY};
 use ratatui_core::{
     buffer::Buffer,
     layout::Rect,
@@ -37,6 +37,7 @@ fn width(s: &str) -> u16 {
 }
 
 struct Screen<'a> {
+    lang: Language,
     buf: &'a mut Buffer,
     hits: Vec<(Rect, Hit)>,
     mono: bool,
@@ -89,9 +90,11 @@ impl Screen<'_> {
         self.paint(Rect::new(0, 0, w, h), BAR);
         self.text(pad, y, 4, "▂▅█▃", AMBER);
         self.text(pad + 6, y, 10, "RIFFLUMEN", bold(INK));
-        if w >= 102 {
-            self.text(pad + 18, y, 13, "/  MULTI-FX", DIM);
-        }
+        // Keep a fixed-size language target in both locales.
+        let switch = Rect::new(pad + 17, y, 7, 1);
+        self.paint(switch, KEY);
+        self.center(switch, self.lang.language_button(), bold(BLUE));
+        self.hits.push((switch, Hit::Key(KeyCode::F(6))));
         let live = p.session.monitor.is_some();
         let (state, color) = if live {
             ("● LIVE", JADE)
@@ -99,8 +102,12 @@ impl Screen<'_> {
             ("■ STOP", DIM)
         };
         let mut right = w - pad;
-        for (key, text) in [('q', " Q 退出 "), ('?', " ? 帮助 ")] {
+        for (key, text) in [
+            ('q', self.lang.quit_button()),
+            ('?', self.lang.help_button()),
+        ] {
             if w >= 68 || key == '?' {
+                let text = if w < 46 { " ? " } else { text };
                 right -= width(text);
                 self.button(Rect::new(right, y, width(text), 1), text, BAR, DIM, key);
                 right -= 1;
@@ -111,7 +118,7 @@ impl Screen<'_> {
             .monitor
             .as_ref()
             .map_or(0, |m| m.controls().xruns.load(Relaxed));
-        if w >= 52 {
+        if w >= 56 {
             let text = if xruns > 999 {
                 "XRUN 999+".into()
             } else {
@@ -127,7 +134,7 @@ impl Screen<'_> {
             );
         }
         let info = format!("{} kHz   {} fr", s.rate as f32 / 1000., s.size);
-        if right > pad + 29 + width(&info) {
+        if right >= pad + 37 + width(&info) {
             right -= width(&info) + 3;
             self.text(right, y, width(&info), &info, DIM);
         }
@@ -147,7 +154,7 @@ impl Screen<'_> {
             } else {
                 " BYPASS "
             };
-            let limit = if w >= 102 { pad + 33 } else { pad + 16 };
+            let limit = pad + 24;
             if right >= limit + 11 + width(text) {
                 self.button(
                     Rect::new(right - 11 - width(text), y, width(text), 1),
@@ -215,7 +222,7 @@ impl Screen<'_> {
         let name = p.session.board().name.as_str();
         let selected = FACTORY.iter().position(|&n| n == name);
         let changed = if p.session.dirty() {
-            "  •  已调整"
+            self.lang.modified()
         } else {
             ""
         };
@@ -385,7 +392,12 @@ fn route(p: &Panel, i: usize) -> (&'static str, String, &str, char) {
         };
         ("OUT", ch, d, 'p')
     };
-    (tag, chan, d.map_or("未发现设备", |d| d.name.as_str()), key)
+    (
+        tag,
+        chan,
+        d.map_or(p.lang.no_device(), |d| d.name.as_str()),
+        key,
+    )
 }
 
 struct Knob {
@@ -402,11 +414,11 @@ fn knobs(p: &Panel, _s: &Settings) -> [Knob; 4] {
         Knob {
             title: if !patch.external { "DRIVE" } else { "TRIM" },
             label: if patch.drive_percent {
-                "箱头增益"
+                p.lang.amp_gain()
             } else if !patch.external {
-                "过载增益"
+                p.lang.drive_gain()
             } else {
-                "输入增益"
+                p.lang.input_gain()
             },
             value: if patch.drive_percent {
                 format!("{} %", patch.drive)
@@ -422,7 +434,7 @@ fn knobs(p: &Panel, _s: &Settings) -> [Knob; 4] {
         },
         Knob {
             title: "TONE",
-            label: "音色明暗",
+            label: p.lang.brightness(),
             value: format!("{} %", patch.tone),
             amount: patch.tone as f32 / 100.,
             color: JADE,
@@ -430,9 +442,9 @@ fn knobs(p: &Panel, _s: &Settings) -> [Knob; 4] {
         Knob {
             title: if patch.linked_space { "AMBI" } else { "ECHO" },
             label: if patch.linked_space {
-                "延迟 + 混响"
+                p.lang.delay_reverb()
             } else {
-                "回声电平"
+                p.lang.echo_level()
             },
             value: format!("{} %", patch.level),
             amount: patch.level as f32 / 100.,
@@ -440,7 +452,7 @@ fn knobs(p: &Panel, _s: &Settings) -> [Knob; 4] {
         },
         Knob {
             title: "MASTER",
-            label: "总音量",
+            label: p.lang.master(),
             value: format!("{:+} dB", p.session.db),
             amount: (p.session.db + MASTER_LIMIT_DB) as f32 / (2 * MASTER_LIMIT_DB) as f32,
             color: if p.session.db >= 20 { AMBER } else { BLUE },
@@ -533,28 +545,34 @@ impl Screen<'_> {
 
     fn switches(&mut self, p: &Panel, area: Rect) {
         let switches = [
-            ("空格", "监听", p.session.monitor.is_some(), JADE, ' '),
-            ("B", "旁通", p.session.bypass, AMBER, 'b'),
+            (
+                self.lang.space(),
+                self.lang.monitor(),
+                p.session.monitor.is_some(),
+                JADE,
+                ' ',
+            ),
+            ("B", self.lang.bypass(), p.session.bypass, AMBER, 'b'),
             (
                 "E",
                 if p.session.dials().linked_space {
-                    "空间"
+                    self.lang.ambience()
                 } else {
-                    "回声"
+                    self.lang.echo()
                 },
                 p.session.dials().echo && !p.session.bypass,
                 LILAC,
                 'e',
             ),
-            ("M", "静音", p.session.muted, RED, 'm'),
+            ("M", self.lang.mute(), p.session.muted, RED, 'm'),
         ];
         for (i, (code, name, on, color, key)) in switches.into_iter().enumerate() {
             let a = column(area, if area.width >= 90 { 3 } else { 1 }, i as u16);
             let led = if on { "●" } else { "○" };
-            let title = if a.width >= 14 {
+            let title = if a.width >= 5 + width(code) + width(name) {
                 format!("{led}  {code}  {name}")
-            } else if i == 0 && a.width < 9 {
-                "空格启停".to_owned()
+            } else if i == 0 && a.width < width(code) + width(name) + 1 {
+                self.lang.space_short().to_owned()
             } else {
                 format!("{code} {name}")
             };
@@ -570,29 +588,29 @@ impl Screen<'_> {
 
     fn status(&mut self, p: &Panel, y: u16, pad: u16) {
         let (msg, color) = if p.session.input.pending() || p.session.output.pending() {
-            ("正在切换设备，连按方向键可以跳过中间设备", AMBER)
+            (self.lang.switching(), AMBER)
         } else if !p.message.is_empty() {
             (p.message.as_str(), RED)
         } else if p.session.muted {
-            ("软件输出已静音，按 M 恢复", RED)
+            (self.lang.muted(), RED)
         } else if p.session.bypass {
-            ("全局旁通中，按 B 恢复效果链", AMBER)
+            (self.lang.bypassed(), AMBER)
         } else if p.session.output.channel != 0
             && p.session
                 .outputs
                 .get(p.session.output.index)
                 .is_some_and(|d| is_stomp(&d.name, d.channels))
         {
-            ("Ampero 耳机默认监听 USB 01–02，按 P 切换", AMBER)
+            (self.lang.ampero_out(), AMBER)
         } else if p.session.monitor.is_none() {
-            ("调低声卡音量后，按空格开始监听", AMBER)
+            (self.lang.start_hint(), AMBER)
         } else if p
             .session
             .inputs
             .get(p.session.input.index)
             .is_some_and(|d| is_stomp(&d.name, d.channels))
         {
-            ("Ampero 干声   L → CH 07    R → CH 08", DIM)
+            (self.lang.ampero_in(), DIM)
         } else {
             ("", DIM)
         };
@@ -654,11 +672,11 @@ impl Screen<'_> {
         let line_y = hero_y + hero_h + if h >= 40 { 2 } else { 1 };
         self.text(pad, line_y, 12, "SIGNAL CHAIN", bold(DIM));
         let edit = if w >= 90 {
-            "Tab 选择旋钮    [ ] 调节    Enter 开关    +/- 总音量"
+            self.lang.knob_hint()
         } else {
-            "Tab 选择   [ ] 调节   Enter 开关   +/- 音量"
+            self.lang.knob_hint_short()
         };
-        let ex = w - pad - width(edit);
+        let ex = (w - pad).saturating_sub(width(edit)).max(pad + 16);
         self.text(ex, line_y, width(edit), edit, DIM);
         self.text(
             pad + 14,
@@ -680,15 +698,15 @@ impl Screen<'_> {
             bottom + (h - bottom) / 2,
             pad,
             &[
-                ("X", "效果链"),
-                ("L", "音色库"),
-                ("J", "练习"),
-                ("S", "保存"),
-                ("R", "录音"),
-                ("G", "校准"),
-                ("↑↓ ←→", "设备"),
-                ("C P", "通道"),
-                ("F", "精简"),
+                ("X", self.lang.chain()),
+                ("L", self.lang.library()),
+                ("J", self.lang.practice()),
+                ("S", self.lang.save()),
+                ("R", self.lang.record()),
+                ("G", self.lang.calibrate()),
+                ("↑↓ ←→", self.lang.devices()),
+                ("C P", self.lang.channels()),
+                ("F", self.lang.compact()),
             ],
         );
     }
@@ -741,20 +759,20 @@ impl Screen<'_> {
                 foot_y + 2,
                 pad,
                 &[
-                    ("X", "效果链"),
-                    ("L", "音色库"),
-                    ("J", "练习"),
-                    ("Tab", "选择"),
-                    ("[]", "调节"),
-                    ("Q", "退出"),
-                    ("+/-", "音量"),
-                    ("F", "布局"),
+                    ("X", self.lang.chain()),
+                    ("L", self.lang.library()),
+                    ("J", self.lang.practice()),
+                    ("Tab", self.lang.select()),
+                    ("[]", self.lang.adjust()),
+                    ("Q", self.lang.quit()),
+                    ("+/-", self.lang.volume()),
+                    ("F", self.lang.layout()),
                 ],
             );
         }
     }
 
-    fn help(&mut self, _s: &Settings) {
+    fn help(&mut self) {
         let w = self.buf.area.width.min(68);
         let h = self.buf.area.height.min(20);
         let x = (self.buf.area.width - w) / 2;
@@ -766,27 +784,36 @@ impl Screen<'_> {
             }
         }
         self.paint(rect, TILE);
-        self.button(
-            Rect::new(x, y, w, 1),
-            "RIFFLUMEN    /    操作指南",
-            AMBER,
-            BG,
-            '?',
+        self.paint(Rect::new(x, y, w, 1), AMBER);
+        self.text(
+            x + 2,
+            y,
+            w - 18,
+            if w >= 54 {
+                self.lang.help_title()
+            } else {
+                "RIFFLUMEN"
+            },
+            bold(BG),
         );
-        let master = format!("调节总音量 ±{MASTER_LIMIT_DB} dB");
+        self.hits.push((self.buf.area, Hit::Key(KeyCode::Esc)));
+        let switch = Rect::new(x + w - 15, y, 14, 1);
+        self.center(switch, self.lang.language_help(), bold(BG));
+        self.hits.push((switch, Hit::Key(KeyCode::F(6))));
+        let master = self.lang.master_range(MASTER_LIMIT_DB);
         let rows = [
-            ("Space", "开始 / 停止监听"),
-            ("1–0 / F2–5", "出厂音色 / 4 个用户槽位"),
-            ("X / L / S", "效果链 / 音色库 / 保存"),
-            ("J / T / R", "练习 / 调音 / 录音"),
-            ("Tab / [ ]", "选旋钮 / 调节，也可滚轮"),
-            ("Enter", "开关选中的模块"),
-            ("B / E / M", "旁通 / 回声 / 静音"),
+            ("Space", self.lang.help_monitor()),
+            ("1–0 / F2–5", self.lang.help_presets()),
+            ("X / L / S", self.lang.help_pages()),
+            ("J / T / R", self.lang.help_practice()),
+            ("Tab / [ ]", self.lang.help_knobs()),
+            ("Enter", self.lang.help_toggle()),
+            ("B / E / M", self.lang.help_states()),
             ("+ -", master.as_str()),
-            ("↑↓ / ←→", "输入 / 输出设备"),
-            ("C / P", "输入 / 输出通道"),
-            ("G / F / Q", "校准 / 精简布局 / 退出"),
-            ("? / Esc", "关闭帮助"),
+            ("↑↓ / ←→", self.lang.help_devices()),
+            ("C / P", self.lang.help_channels()),
+            ("G / F / Q", self.lang.help_tools()),
+            ("? / Esc", self.lang.help_back()),
         ];
         let start = y + 1 + (h - 13) / 2;
         for (i, (key, desc)) in rows.iter().enumerate() {
@@ -800,6 +827,7 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) {
     let a = buf.area;
     let (w, h) = (a.width, a.height);
     let mut screen = Screen {
+        lang: p.lang,
         buf,
         mono: p.deck.mono,
         hits: std::mem::take(&mut p.deck.hits),
@@ -821,16 +849,10 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) {
         } else {
             "LIVE"
         };
-        screen.text(
-            0,
-            0,
-            w,
-            &format!("{state}  RIFFLUMEN   Q 退出"),
-            bold(AMBER),
-        );
-        screen.text(0, 1, w, "请放大终端至 40 × 13", INK);
+        screen.text(0, 0, w, &p.lang.tiny_title(state), bold(AMBER));
+        screen.text(0, 1, w, p.lang.resize(), INK);
     } else if p.deck.help {
-        screen.help(s);
+        screen.help();
     } else if p.tools.page == Page::Chain {
         screen.chain(p, s, pad);
     } else if p.tools.page != Page::Board {

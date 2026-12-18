@@ -3,7 +3,7 @@ mod dial;
 mod view;
 
 mod workbench;
-use super::Settings;
+use super::{Language, Settings};
 use crossterm::{
     cursor::{Hide, Show},
     event::{
@@ -116,6 +116,7 @@ impl Deck {
 }
 
 struct Panel {
+    lang: Language,
     session: Session,
     deck: Deck,
     tools: Tools,
@@ -153,9 +154,6 @@ impl Panel {
         match e {
             Event::Key(k) if k.kind != KeyEventKind::Release => Some(k),
             Event::Mouse(m) => {
-                if self.deck.help && m.kind == MouseEventKind::Down(MouseButton::Left) {
-                    return Some(KeyCode::Esc.into());
-                }
                 let (area, action) = self
                     .deck
                     .hits
@@ -274,6 +272,17 @@ impl Panel {
         }
     }
     fn dispatch(&mut self, k: KeyEvent, settings: &Settings) -> Result<bool> {
+        // Handle the language key before modal text input and MIDI learn.
+        if k.code == KeyCode::F(6) {
+            if k.kind == KeyEventKind::Press {
+                self.lang.toggle();
+                self.message.clear();
+                if self.tools.learn.is_some() {
+                    self.message.push_str(self.lang.midi_learn());
+                }
+            }
+            return Ok(false);
+        }
         self.tools.learn = None;
         let live = self.session.monitor.is_some();
         self.message.clear();
@@ -302,13 +311,13 @@ impl Panel {
             }
             KeyCode::Char('g' | 'G') => {
                 if self.session.bypass {
-                    return Err("请先关闭全局旁通".into());
+                    return Err(self.lang.turn_off_bypass().into());
                 }
                 let c = &self
                     .session
                     .monitor
                     .as_ref()
-                    .ok_or("按空格开启监听后再校准")?
+                    .ok_or(self.lang.monitor_calibrate())?
                     .controls()
                     .calibration;
                 if self.tools.page == Page::Calibrate {
@@ -316,7 +325,7 @@ impl Panel {
                         let mut next = self.session.board().clone();
                         next.level_db = report
                             .level_db(next.level_db)
-                            .ok_or("信号太弱，请重新测量")?;
+                            .ok_or(self.lang.weak_signal())?;
                         self.apply(next)?;
                         self.tools.back();
                     }
@@ -331,9 +340,9 @@ impl Panel {
                     .monitor
                     .as_ref()
                     .and_then(|m| m.controls().calibration.report())
-                    .ok_or("等待测量")?;
+                    .ok_or(self.lang.measuring())?;
                 let mut next = self.session.board().clone();
-                next.input_db = report.input_db().ok_or("输入太弱或已削波，检查声卡增益")?;
+                next.input_db = report.input_db().ok_or(self.lang.input_problem())?;
                 self.apply(next)?;
                 self.tools.back();
             }
@@ -403,9 +412,9 @@ impl Panel {
         Ok(false)
     }
 }
-pub fn run(settings: Settings, board: Preset) -> Result<()> {
+pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err("请在交互终端运行，或使用 --help / --list / --render".into());
+        return Err(lang.need_terminal().into());
     }
     let mut midi = settings
         .midi
@@ -423,31 +432,32 @@ pub fn run(settings: Settings, board: Preset) -> Result<()> {
     )?;
     let mut term = Terminal::new(CrosstermBackend::new(io::stdout()))?;
     let mut p = Panel {
+        lang,
         session,
         deck: Deck::new(),
         tools: Tools::default(),
         message: String::new(),
     };
     if let Err(e) = library::initialize(&settings.home) {
-        p.message = format!("音色库不可写 · {e}");
+        p.message = lang.home_readonly(e);
     }
     if let Some(path) = &settings.track {
         p.load_track(path.clone(), false)?;
     }
     'refresh: loop {
         if let Err(e) = p.poll_track() {
-            p.message = e.to_string();
+            p.message = p.lang.describe(e.as_ref());
         }
         if let Some(input) = &mut midi {
             if let Err(e) = p.midi(input, &settings) {
-                p.message = e.to_string();
+                p.message = p.lang.describe(e.as_ref());
             }
         }
         if let Err(e) = p.session.poll() {
             if p.tools.page == Page::Calibrate {
                 p.tools.back();
             }
-            p.message = e.to_string();
+            p.message = p.lang.describe(e.as_ref());
         }
         if let Some(m) = &mut p.session.monitor {
             if p.tools.mix.tuner {
@@ -476,7 +486,7 @@ pub fn run(settings: Settings, board: Preset) -> Result<()> {
         match action {
             Ok(true) => break,
             Ok(false) => {}
-            Err(e) => p.message = e.to_string(),
+            Err(e) => p.message = p.lang.describe(e.as_ref()),
         }
         p.sync();
     }
@@ -498,6 +508,7 @@ mod tests {
     fn panel() -> Panel {
         let settings = Settings::default();
         Panel {
+            lang: Language::default(),
             session: Session::new(
                 factory(1),
                 settings.format(),
@@ -510,6 +521,89 @@ mod tests {
             message: String::new(),
         }
     }
+    #[test]
+    fn english_pages_and_live_language_switch() {
+        use crossterm::event::MouseEvent;
+        use ratatui_core::buffer::Buffer;
+
+        let mut p = panel();
+        let settings = Settings {
+            home: "test-library".into(),
+            ..Settings::default()
+        };
+        p.session.db = -11;
+        p.session.muted = true;
+        let render = |p: &mut Panel| {
+            let mut buf = Buffer::empty(Rect::new(0, 0, 110, 34));
+            view::draw(&mut buf, p, &settings);
+            buf.content.iter().map(|c| c.symbol()).collect::<String>()
+        };
+        for (page, title) in [
+            (Page::Board, "F6 EN"),
+            (Page::Chain, "SIGNAL CHAIN"),
+            (Page::Add, "ADD EFFECT"),
+            (Page::Library, "LOCAL LIBRARY"),
+            (Page::Jam, "PRACTICE"),
+            (Page::Calibrate, "GAIN CALIBRATION"),
+            (Page::Save, "SAVE PRESET"),
+        ] {
+            p.tools.page = page;
+            let screen = render(&mut p);
+            assert!(screen.contains(title), "{page:?}");
+            assert!(
+                !screen
+                    .chars()
+                    .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)),
+                "{page:?}"
+            );
+        }
+
+        p.tools.page = Page::Board;
+        p.tools.begin_save("My 音色");
+        p.tools.confirm = true;
+        p.dispatch(KeyCode::F(6).into(), &settings).unwrap();
+        assert_eq!(p.lang, Language::Chinese);
+        assert!(render(&mut p).contains("SAVE AS"));
+        assert_eq!(p.tools.page, Page::Save);
+        assert_eq!(p.tools.name, "My 音色");
+        assert!(p.tools.confirm);
+
+        p.dispatch(KeyCode::Esc.into(), &settings).unwrap();
+        p.tools.page = Page::Library;
+        p.tools.query = Some("音色 ABC".into());
+        let mut repeat = KeyEvent::from(KeyCode::F(6));
+        repeat.kind = KeyEventKind::Repeat;
+        p.dispatch(repeat, &settings).unwrap();
+        assert_eq!(p.lang, Language::Chinese);
+        for help in [false, true] {
+            if help {
+                assert_eq!(p.tools.query.as_deref(), Some("音色 ABC"));
+                p.dispatch(KeyCode::Esc.into(), &settings).unwrap();
+                p.dispatch(KeyCode::F(1).into(), &settings).unwrap();
+            }
+            let _ = render(&mut p);
+            let (area, _) = p
+                .deck
+                .hits
+                .iter()
+                .find(|(_, hit)| matches!(hit, Hit::Key(KeyCode::F(6))))
+                .unwrap();
+            let click = Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: area.x,
+                row: area.y,
+                modifiers: KeyModifiers::NONE,
+            });
+            let before = p.lang;
+            assert!(!p.input(click, &settings).unwrap().unwrap());
+            assert_ne!(before, p.lang);
+            assert_eq!(p.deck.help, help);
+        }
+        assert_eq!(p.tools.page, Page::Library);
+        assert_eq!(p.session.db, -11);
+        assert!(p.session.muted);
+    }
+
     #[test]
     fn layouts_fit_small_normal_and_wide_terminals() {
         use ratatui_core::buffer::Buffer;
@@ -532,74 +626,95 @@ mod tests {
             (130, 41),
             (188, 56),
         ] {
-            for mode in 0..10 {
-                p.tools.page = match mode {
-                    4 => Page::Chain,
-                    5 => Page::Add,
-                    6 => Page::Library,
-                    7 => Page::Jam,
-                    8 => Page::Save,
-                    9 => Page::Calibrate,
-                    _ => Page::Board,
-                };
-                p.session = Session::new(
-                    if mode == 1 {
-                        Preset::external(
-                            Some(std::path::Path::new("很长的模型名字\x1b[2J\n.nam")),
-                            None,
-                            false,
-                        )
-                    } else {
-                        factory(1)
-                    },
-                    s.format(),
-                    s.gain_db,
-                    vec![],
-                    vec![],
-                );
-                p.deck.compact = mode == 2;
-                p.deck.help = mode == 3;
-                let area = Rect::new(0, 0, w, h);
-                let mut buf = Buffer::empty(area);
-                view::draw(&mut buf, &mut p, &s);
-                assert!(buf
-                    .content
-                    .iter()
-                    .all(|c| !c.symbol().chars().any(char::is_control)));
-                assert!(p
-                    .deck
-                    .hits
-                    .iter()
-                    .all(|(r, _)| r.right() <= w && r.bottom() <= h));
-                if w >= 40 && h >= 13 && p.tools.page == Page::Chain {
-                    for kind in Kind::ALL {
+            for lang in [Language::English, Language::Chinese] {
+                p.lang = lang;
+                for mode in 0..10 {
+                    p.tools.page = match mode {
+                        4 => Page::Chain,
+                        5 => Page::Add,
+                        6 => Page::Library,
+                        7 => Page::Jam,
+                        8 => Page::Save,
+                        9 => Page::Calibrate,
+                        _ => Page::Board,
+                    };
+                    p.session = Session::new(
+                        if mode == 1 {
+                            Preset::external(
+                                Some(std::path::Path::new("很长的模型名字\x1b[2J\n.nam")),
+                                None,
+                                false,
+                            )
+                        } else {
+                            factory(1)
+                        },
+                        s.format(),
+                        s.gain_db,
+                        vec![],
+                        vec![],
+                    );
+                    p.deck.compact = mode == 2;
+                    p.deck.help = mode == 3;
+                    let area = Rect::new(0, 0, w, h);
+                    let mut buf = Buffer::empty(area);
+                    view::draw(&mut buf, &mut p, &s);
+                    assert!(buf
+                        .content
+                        .iter()
+                        .all(|c| !c.symbol().chars().any(char::is_control)));
+                    assert!(p
+                        .deck
+                        .hits
+                        .iter()
+                        .all(|(r, _)| r.right() <= w && r.bottom() <= h));
+                    if w >= 40 && h >= 13 {
+                        let (switch, _) = p
+                            .deck
+                            .hits
+                            .iter()
+                            .find(|(_, hit)| matches!(hit, Hit::Key(KeyCode::F(6))))
+                            .expect("every page should offer language switching");
+                        if !p.deck.help {
+                            for (area, hit) in &p.deck.hits {
+                                if !matches!(hit, Hit::Key(KeyCode::F(6))) {
+                                    assert!(
+                                        !area.intersects(*switch),
+                                        "overlapping language button at {w} × {h}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    if w >= 40 && h >= 13 && p.tools.page == Page::Chain {
+                        for kind in Kind::ALL {
+                            assert_eq!(
+                                p.deck
+                                    .hits
+                                    .iter()
+                                    .filter(|(_, hit)| matches!(hit,Hit::Bank(k) if k==kind))
+                                    .count(),
+                                1
+                            );
+                        }
+                    }
+                    if w >= 40 && !p.deck.help && p.tools.page == Page::Board {
                         assert_eq!(
                             p.deck
                                 .hits
                                 .iter()
-                                .filter(|(_, hit)| matches!(hit,Hit::Bank(k) if k==kind))
+                                .filter(|(_, a)| matches!(a, Hit::Knob(_)))
                                 .count(),
-                            1
+                            4
+                        );
+                        assert_eq!(
+                            p.deck
+                                .hits
+                                .iter()
+                                .filter(|(_, a)| matches!(a, Hit::Switch(_)))
+                                .count(),
+                            4
                         );
                     }
-                }
-                if w >= 40 && !p.deck.help && p.tools.page == Page::Board {
-                    assert_eq!(
-                        p.deck
-                            .hits
-                            .iter()
-                            .filter(|(_, a)| matches!(a, Hit::Knob(_)))
-                            .count(),
-                        4
-                    );
-                    assert_eq!(
-                        p.deck
-                            .hits
-                            .iter()
-                            .filter(|(_, a)| matches!(a, Hit::Switch(_)))
-                            .count(),
-                        4
-                    );
                 }
             }
         }

@@ -1,30 +1,35 @@
-# 在 DAW 中使用 RiffLumen
+# Using RiffLumen in a DAW
 
-插件复用 Rust 音频库，参数界面由宿主提供。日常构建终端程序无需编译插件。
+The plug-ins share the Rust audio library and use the host's parameter controls. You can build the terminal application independently.
 
-## 打包
+## Build the bundles
 
-在仓库根目录运行。需要 Python 3、Rust 工具链及平台的原生构建工具。macOS 还需要 Xcode 命令行工具来构建 AUv2 包装层和进行本地签名。
+Run the following command from the repository root. You need Python 3, Rust and your platform's native build tools. On macOS, the Xcode Command Line Tools also build the AUv2 wrapper and sign the bundles locally.
 
 ```sh
 python3 tools/bundle.py
 ```
 
-结果位于 Cargo 目标目录的 bundles 下。脚本不会安装插件。macOS 生成当前 CPU 架构的三个本地签名包，Linux 和 Windows 生成 CLAP 和 VST3。macOS 的本地签名不含开发者证书或公证。
+The script writes to `bundles` under the Cargo target directory and leaves installation to you. On macOS it builds three bundles for the current CPU architecture with ad hoc signatures, without a developer certificate or notarization. On Linux and Windows it builds CLAP and VST3.
 
-| 格式 | macOS 上的用户插件目录 |
+| Bundle | Per-user plug-in directory on macOS |
 | --- | --- |
-| RiffLumen.component | ~/Library/Audio/Plug-Ins/Components |
-| RiffLumen.vst3 | ~/Library/Audio/Plug-Ins/VST3 |
-| RiffLumen.clap | ~/Library/Audio/Plug-Ins/CLAP |
+| RiffLumen.component | `~/Library/Audio/Plug-Ins/Components` |
+| RiffLumen.vst3 | `~/Library/Audio/Plug-Ins/VST3` |
+| RiffLumen.clap | `~/Library/Audio/Plug-Ins/CLAP` |
 
-如需安装，复制整个包至宿主扫描的目录，重新扫描后在单声道或立体声轨道上插入 RiffLumen。只使用宿主的监听链时，关闭终端监听以避免重复。插件不自行打开声卡。
+Copy the entire bundle to a directory your host scans, rescan and insert RiffLumen on a mono or stereo track. If you monitor through the host, turn off terminal monitoring to avoid hearing the signal twice. The host handles audio devices.
 
-## 参数和预设
+## Parameters and presets
 
-- Rig 的 1 到 10 是出厂预设。11 到 14 对应 User 1 到 User 4。
-- Input 调整进板前的信号。Tone、Delay 和 Room 位于预设之后，默认中性。Mix 混合原音与效果，Output 是插件输出电平，默认 −6 dB。Bypass 保持延迟对齐。
-- TUI 中按 S，Tab 选择 User 槽位，Enter 保存。在宿主里重新实例化插件以载入更新。TUI 的 F2 到 F5 也读取相同文件。
-- 默认共享目录是用户数据目录下 rifflumen/plugin。宿主需要能访问槽位和外部模型。自定义路径请为两个进程设置相同的 RIFFLUMEN_HOME。单次命令行的 --home 不会改变其他应用的环境。
-- 插件在激活时准备效果链。缺失槽位使用直通板，存在但无法加载时还会向宿主的标准错误流报告。宿主工程保存参数与槽位编号，当前不会把 JSON、NAM、IR 嵌入工程。归档项目时保留这些文件，避免后续覆盖改变历史工程。
-- 处理按 64 帧分块，向宿主报告 64 帧固定延迟。支持单进单出和双进双出。宿主传入其他长度时由适配层累积。采样率支持 32–192 kHz，NAM 必须匹配工程。插件不使用独立程序的监听限幅，导出前检查工程电平。
+- **Rig** selects factory presets 1–10 or user slots 11–14 (User 1–4).
+- **Input** sets the gain before the board. **Tone**, **Delay** and **Room** follow the preset and start neutral. **Mix** blends dry and processed signals. **Output** defaults to −6 dB. **Bypass** preserves latency alignment.
+- In the terminal, press **S**, use **Tab** to choose a user slot and press **Enter**. Create a new plug-in instance in the host to pick up changes. **F2–F5** in the terminal recall the same files. Switching the terminal language leaves rig numbers and host parameters unchanged.
+- The shared directory defaults to `rifflumen/plugin` under the user data directory. The host needs access to the slots and any external models. To customize the location, set the same `RIFFLUMEN_HOME` for both processes. The terminal's `--home` option only affects that invocation.
+- The plug-in prepares chains on activation. Missing slots use a pass-through board. If an existing slot fails to load, the plug-in also reports the error to the host's standard error stream. A DAW project saves parameters and slot numbers. Archive the JSON, NAM and IR files alongside the project so that overwriting a slot later does not change the sound of an old session.
+
+## Audio processing
+
+The plug-in processes 64-frame blocks and reports a fixed latency of 64 frames. It supports mono in / mono out and stereo in / stereo out. The adapter buffers host blocks of other sizes. Supported sample rates range from 32 to 192 kHz. NAM models must match the project rate.
+
+The standalone monitor limiter is absent from the plug-in path. Check your project levels before export.

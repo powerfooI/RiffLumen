@@ -8,6 +8,7 @@ impl Screen<'_> {
             .checked_sub(1)
             .and_then(|i| board.lanes[t.lane].get(i));
         let title = fx.map_or("MASTER", |p| p.kind.name());
+        let lang = self.lang;
         let params = |i: usize| -> (&str, &str, i16, i16, i16) {
             if let Some(fx) = fx {
                 let spec = fx.kind.parameters()[i];
@@ -18,7 +19,7 @@ impl Screen<'_> {
                     ("Level", "dB", board.level_db, -48, 24),
                     (
                         if board.lanes[1].is_empty() && area.width >= 100 && area.height >= 7 {
-                            "B mix · 待启用"
+                            lang.mix_idle()
                         } else {
                             "B mix"
                         },
@@ -106,8 +107,8 @@ impl Screen<'_> {
             );
             self.hits.push((on, Hit::Key(KeyCode::Enter)));
             self.button(
-                Rect::new(x + side - 9, y + height - 1, 7, 1),
-                "D 移除",
+                Rect::new(x + side - 9, y + height - 1, 8, 1),
+                self.lang.remove(),
                 BAR,
                 ROSE,
                 'd',
@@ -130,7 +131,7 @@ impl Screen<'_> {
                 side - 3,
                 if board.lanes[1].is_empty() {
                     if side >= 23 {
-                        "A ONLY  ·  B 待启用"
+                        self.lang.a_only()
                     } else {
                         "A ONLY"
                     }

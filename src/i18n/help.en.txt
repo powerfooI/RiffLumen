@@ -1,0 +1,46 @@
+RiffLumen · Guitar and bass multi-effects processor
+
+  rifflumen [--lang en|zh] [--factory 1..10 | --preset board.json | --nam amp.nam --ir cab.wav]
+  rifflumen --strike [--nam head.nam] [--ir cab.wav]
+  rifflumen --list | --catalog | --midi-list
+  rifflumen --midi 0
+  rifflumen --factory 7 --export-preset glass.json
+  rifflumen --preset board.json --pack MyRig
+  rifflumen --import MyRig [--home DIR]
+  rifflumen --render INPUT.wav OUTPUT.wav [--preset board.json] [--stereo]
+
+Space  Monitor    1–9 / 0  Presets   F2–F5  User slots   F6  Switch language
+Tab    Select     [ ]  Adjust        Enter  Toggle       +/-  Master volume
+X      Chain      L  Library         S  Save             J  Practice
+T      Tuner      R  Record          ?  Help             Q  Quit
+B      Bypass     E  Echo            M  Mute             G  Calibrate
+↑↓ / ←→  Input / output devices       C / P  Input / output channels
+
+--help, -h        Show this guide.
+--version, -V     Show the application version.
+--list            List audio devices.
+--midi-list       List MIDI input ports.
+--catalog         List factory presets, effects and parameters.
+--factory N       Start with factory preset 1–10.
+--preset FILE     Load a JSON preset.
+--export-preset FILE   Write a JSON preset without overwriting an existing file.
+--nam FILE        Load a NAM amp model.
+--ir FILE         Load a WAV cabinet impulse response.
+--lang en|zh      Interface language. Overrides RIFFLUMEN_LANG. Default en.
+--strike          Eight effects inspired by A00-1. Use --nam or --ir to replace the amp or cabinet.
+--nam-engine auto|fast|reference   Fast uses Fasttanh. Default auto.
+--ir-length full|8192|2048|512     Limit the IR after resampling. Default full.
+--ir-dedup        Keep one copy of an exactly repeated IR.
+--inspect-ir FILE.wav   Check the source IR for repeated sections.
+--crunch          Classic overdrive preset.
+--echo            Enable ambience.
+--rate HZ         44100, 48000 (default) or 96000. NAM and offline input must match. IRs are resampled.
+--buffer FRAMES   64, 128 (default), 256 or 512.
+--gain DB         Integer from -{limit} to +{limit} dB. Monitoring and rendering start at 0 dB.
+--midi PORT       Enable MIDI input. In the chain, Z learns a CC and Shift+Z learns a switch.
+--pack DIR        Save the preset and its NAM and IR files in a new folder.
+--import DIR      Verify and import a preset folder.
+--home DIR        Set the library folder. Overrides RIFFLUMEN_HOME.
+--track FILE      Load a WAV, MP3, FLAC, Ogg or M4A backing track. Press Space, then J.
+--render IN OUT   Render a 32-bit float WAV with tails. Dry by default. No limiter or overwrite.
+--stereo          Keep both output channels when rendering. Default mono.

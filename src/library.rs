@@ -160,7 +160,7 @@ pub fn slot(root: &Path, n: usize) -> Result<Preset> {
     }
     let path = root.join("plugin").join(format!("{n}.json"));
     if !path.exists() {
-        return Err(format!("User {n} 为空，按 S 再用 Tab 选择槽位").into());
+        return Err(crate::Diagnostic::EmptySlot(n).into());
     }
     load(&path)
 }

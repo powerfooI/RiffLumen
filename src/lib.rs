@@ -2,6 +2,8 @@
 mod cabinet;
 pub use cabinet::{inspect_ir, IrInfo};
 mod crunch;
+mod diagnostic;
+pub use diagnostic::Diagnostic;
 pub mod dsp;
 pub mod preset;
 mod strike;

@@ -1,92 +1,107 @@
-# RiffLumen 操作手册
+# RiffLumen user manual
 
-[开始使用](../README.md) · [Ampero II Stomp](ampero.md) · [DAW 插件](plugins.md)
+[Quick start](../README.md) · [Ampero II Stomp](ampero.md) · [DAW plug-ins](plugins.md)
 
-## 监听与路由
+## Language
 
-启动后先检查输入、输出和通道。推荐使用同一台声卡完成输入和输出，避免独立时钟带来的漂移。监听采集单个乐器通道，效果链输出立体声。选中最后一个落单的输出通道时自动合为单声道，其他通道输出静音。
+The terminal and command-line help start in English. Press **F6** on any page, including help, search and save, to switch between English and Simplified Chinese. On the main board you can also click the language button next to RIFFLUMEN. Switching languages keeps your current board, monitoring state and text entries intact. The change lasts until you quit.
 
-| 主面板按键 | 操作 |
+| Setting | Scope |
 | --- | --- |
-| 空格 | 开始或停止监听。停止时结束录音并关闭文件 |
-| ↑ ↓ 和 ← → | 换输入和输出设备。可连续选，约 180 ms 后切到最后一台 |
-| C 和 P | 循环选择输入通道、输出通道对 |
-| 1 2 3 4 5 | CLEAN、CRUNCH、LEAD、SPACE、STRIKE |
-| 6 7 8 9 0 | BASS DI、GLASS、HEAVY、SWELL、DUAL |
-| F2 到 F5 | 召回共享用户槽位 1 到 4 |
-| Tab 和 Shift+Tab | 在四个宏控制之间切换 |
-| [ ] 和滚轮 | 调整选中的控制。点击旋钮标题或按 Enter 开关 |
-| B 和 E | 全局旁通、切换空间效果 |
-| + 和 − | 监听总音量，−60 至 +60 dB，每次 1 dB |
-| M | 静音监听，包括伴奏和节拍。录音继续 |
-| G | 测量输入与效果链电平 |
-| F | 全屏面板和精简布局之间切换 |
-| ? 或 F1 | 帮助。Esc 关闭帮助或返回演奏面板 |
-| Q 或 Ctrl+C | 退出。编辑名称时先按 Esc，或用 Ctrl+C |
+| `--lang en` or `--lang zh` | Choose the startup language for this run, overriding the environment. |
+| `RIFFLUMEN_LANG` | Set to `en` or `zh` in your shell profile to choose a persistent default. |
+| No setting | Use English. An unrecognized environment value also falls back to English. |
 
-切换通道时交叉淡化一段回调。跨设备要等待新声卡启动，可能有短暂停顿。新设备打开失败时保留原设备。XRUN 持续增加可试 256 帧缓冲。独立程序默认 48 kHz、128 帧。还支持 44.1 和 96 kHz、64、256、512 帧。缓冲长度只占总延迟的一部分。
+Locale tags such as `en_US.UTF-8` and `zh-CN` work too. An unsupported language on the command line produces an error. Run `rifflumen --lang zh --help` to read the command-line guide in Chinese.
 
-## 调节响度
+Preset names, model names, filenames, parameter identifiers and shortcuts are shared across languages. Messages from the operating system, audio drivers and decoders may appear in their original language.
 
-MASTER 的启动默认值从 −18 dB 提高到 0 dB。开启监听前请先调低耳机或音箱音量。需要沿用旧版音量时，启动时加上 `--gain -18`。
+## Monitoring and routing
 
-用 `+` 和 `−` 同时调节吉他、伴奏和节拍器的监听音量。切换预设会保留当前 MASTER。旋钮正中为 0 dB，从 +20 dB 起显示橙色。+60 dB 会在限幅前将信号振幅放大 1000 倍。请从 0 dB 逐步上调，若 OUT 频繁显示 CLIP，降低 MASTER。
+Check the selected devices and channels before you start. Use the same audio interface for input and output when possible to avoid drift between independent clocks. RiffLumen captures one instrument channel and processes it in stereo. Selecting a final unpaired output channel downmixes the signal to mono. All other output channels are silent.
 
-命令行 `--gain` 同样接受 −60 到 +60 之间的整数。离线导出不经过监听限幅器，播放前请检查导出峰值。
-
-若只有某个音色偏小，可以单独校准该预设。
-
-1. 开启监听、关闭旁通，按 G。用接近平常的力度演奏三秒。
-2. 输入电平不合适时，按 I 应用输入补偿。目标峰值为 −12 dBFS，增益上调最多 12 dB。若物理输入已经削波，先调低声卡增益。输入补偿会改变失真程度。
-3. 再按 G 测量一次。按 G 应用预设音量建议，或按 Esc 放弃。建议值以有效音频段约 −18 dBFS RMS 为目标，同时给采样峰值留 3 dB 余量。一次最多增加 12 dB。不同琴和弹奏方式的结果会有差别。
-4. 按 S 保存。监听总音量和设备选择独立于预设。实时总线有 −1 dBFS 的立体声联动峰值限幅，输出表显示限幅前电平。录音与离线浮点导出保留原始余量，播放前检查波形峰值。
-
-## 编排效果链
-
-按 X 或点击主面板下方的「效果链」。按 0 载入 DUAL 可以直接试双路编排。建议终端至少 100 × 32。小窗口仍保留两路、POST 和全部 33 个备选模块，参数显示会缩成横条或文字。
-
-A、B 两路接收同一输入，信号从左向右流动，合流后经公共 POST 输出。B 为空时只听到 A，加入第一个 B 路模块后按预设的 B mix 混合。A 留空可作为干声通道。点击路径左侧标签可调 MASTER 里的输入增益、预设电平和 B mix。整板最多 32 个模块。
-
-- 从下方的动态、驱动、箱头、音色、调制、延迟、效果七列中拖出效果器。松在「+」上会追加到该路末尾。松在已有卡片左半边插到前面，右半边插到后面。也可以直接点备选模块，插入选中模块之后。选中 MASTER 时插到当前路径最前面。
-- 拖动已有卡片可重排或跨路移动，保留参数、开关、文件引用和 MIDI 绑定。橙色标线和底部文字指示插入位置。拖动中按 Esc 或在路径外松手取消。长链可点击两侧三角箭头，或在路径上滚动选择模块。
-- NAM、Cabinet IR 会先打开文件库。选中文件后按 Enter 确认，按 Esc 取消。普通模块松手后生效。点击卡片选中，再点一次开关模块。选中参数后可用滚轮调节。
-- 右上角 S 保存当前预设，星号表示有未保存的修改。终端需要将鼠标按下、拖动和松开事件传给应用。若终端拦截鼠标事件，下面的键盘操作仍然可用。
-
-| 按键 | 操作 |
+| Board key | Action |
 | --- | --- |
-| V | 在 A、B、POST 之间切换，选中该路的 MASTER |
-| Shift+V | 将选中模块移至下一路末尾，POST 之后回到 A |
-| ↑ ↓ | 按信号顺序选择模块和 MASTER |
-| A | 从完整列表选择一个模块，插到当前模块之后。可叠加多个 NAM 或 IR |
-| D 或 Delete | 从当前工作副本删除选中模块 |
-| 逗号、句号 | 将模块往前或往后移一格 |
-| Enter | 切换选中模块。鼠标先选中，第二次点击切换 |
-| Tab 和 Shift+Tab | 循环选择所有参数。宽屏每页最多显示三个旋钮，点击带页码的模块标题可翻页 |
-| ← → 或 [ ] | 调参数。Shift 加速。宽屏下也可以滚动对应旋钮 |
-| I | 选中 Brit 2204 或 NAM 时用 NAM 替换，选中 V30 4x12 或 Cabinet IR 时用 IR 替换。同类型替换保留 MIDI 绑定。其他行打开当前路径的模型库 |
-| Z、Shift+Z、U | 学习参数 CC、学习开关 CC、清除当前模块的绑定 |
+| Space | Start or stop monitoring. Stopping also finishes recording and closes the files. |
+| ↑ ↓ and ← → | Select the input and output devices respectively. Scroll through devices continuously. After about 180 ms RiffLumen switches to the last selection. |
+| C and P | Cycle the input channel and output pair respectively. |
+| 1 2 3 4 5 | CLEAN, CRUNCH, LEAD, SPACE, STRIKE |
+| 6 7 8 9 0 | BASS DI, GLASS, HEAVY, SWELL, DUAL |
+| F2–F5 | Recall shared user slots 1–4. |
+| F6 | Switch languages. |
+| Tab and Shift+Tab | Cycle through the four macro controls. |
+| [ ] or mouse wheel | Adjust a control. Click its title or press Enter to toggle it. |
+| B and E | Toggle global bypass and ambience respectively. |
+| + and − | Adjust monitor gain from −60 to +60 dB in 1 dB steps. |
+| M | Mute monitoring, including the backing track and click. Recording continues. |
+| G | Measure input and chain levels. |
+| F | Switch between the full board and compact layout. |
+| ? or F1 | Open help. Esc closes help or returns to the board. |
+| Q or Ctrl+C | Quit. While editing a name, press Esc first or use Ctrl+C. |
 
-Classic Amp 和 British 800 自带箱体滤波。Brit 2204 单独建模箱头，可搭配 V30 4x12 或 Cabinet IR。NAM 和内置箱头把输入左右声道取平均后推理，再输出到左右两侧。需要保留立体声宽度时，把合唱、声像、延迟或其他立体声模块放在箱头后。Pitch Shift 可调 ±24 半音，混入干声形成固定音程和声。Doubler 对右声道加入短延迟。
+Channel changes crossfade over one audio callback. Switching devices may cause a brief pause while the new device starts. If it fails to open, the previous device stays active. Try a 256-frame buffer if XRUN keeps rising. The standalone application defaults to 48 kHz and 128 frames. It also supports 44.1 and 96 kHz and buffer sizes of 64, 256 and 512 frames. The buffer accounts for only part of the total latency.
 
-主面板 DRIVE 控制 A、POST、B 顺序中首个箱头或增益模块，TONE 控制首先遇到的 Tilt 或 Green Drive 的 Tone。空间旋钮优先寻找 POST 的回声、延迟或混响。删去对应模块后再次调节宏会补入基础模块。
+## Levels and calibration
 
-[STRIKE](ampero.md#strike-音色) 的 DRIVE 调节 Brit 2204 的 Gain，TONE 调节 Green Drive 的 Tone。AMBI 联动 Dual Delay 和 Concert，按 E 同时开关这两项，在 X 页可分别设置。
+MASTER now starts at 0 dB, up from −18 dB. **Turn down your headphones or speakers before enabling monitoring.** To use the previous level, start with `--gain -18`.
 
-## NAM 与箱体处理
+Use **+** and **−** to adjust the guitar, backing track and click together. Switching presets preserves MASTER. The center position is 0 dB. The knob turns orange at +20 dB. At +60 dB, the signal amplitude increases 1,000 times before limiting. Raise the level gradually from 0 dB and reduce MASTER if OUT frequently shows CLIP.
 
-按 `X` 进入效果链，用 ↑ ↓ 选中模块，按 Tab 选参数，用 ← → 或滚轮切换。按 `S` 把选择保存到预设。同类型换文件时保留这些设置。旧预设默认使用 `Auto`、`Full` 和 `Dedup Off`。
+The `--gain` option accepts whole numbers from −60 to +60. Offline rendering bypasses the monitor limiter, so check exported peaks before playback.
 
-| 模块 | 参数 | 选项与用途 |
+If only one preset sounds quiet, calibrate that preset individually.
+
+1. Start monitoring, turn off bypass and press **G**. Play at your usual intensity for three seconds.
+2. To correct the input level, press **I**. The target peak is −12 dBFS and the maximum boost is 12 dB. If the physical input clips, reduce the interface gain first. Input compensation changes how hard you drive the effects.
+3. Press **G** to measure again. Press **G** once more to apply the proposed preset level or **Esc** to cancel. The suggestion targets about −18 dBFS RMS during active playing, leaves 3 dB of sample peak headroom and adds at most 12 dB per pass. Results depend on your instrument and playing style.
+4. Press **S** to save. Monitor gain and device selections are independent of the preset. The live bus has a stereo-linked peak limiter at −1 dBFS. OUT shows the level before limiting. Recordings and offline float exports retain the original headroom, so check waveform peaks before playback.
+
+## Editing the signal chain
+
+Press **X** or click **Chain** at the bottom of the board. Press **0** on the board to try the dual-lane DUAL preset. A terminal of at least 100 × 32 is recommended. Smaller windows keep both lanes, POST and all 33 effects in the bank, with compact bars or text for parameters.
+
+A and B receive the same input. Signal flows from left to right and the mix feeds POST. With B empty you hear only A. Adding a first effect to B activates the preset's B mix. Leave A empty to use it as a dry path. Click a lane label on the left to access input gain, preset level and B mix under MASTER. A board can contain up to 32 blocks.
+
+- Drag an effect from the Dynamics, Drive, Amps, Tone, Modulation, Delay or Effects column. Drop on **+** to append to a lane. Drop on the left half of a card to insert before it or the right half to insert after it. Clicking a bank entry inserts it after the selection, or at the start of the current lane if MASTER is selected.
+- Drag cards within or between lanes to move them with their parameters, switch states, file references and MIDI bindings. An orange line and a footer message show the destination. Press **Esc** or release outside the lanes to cancel. On long chains, click the side arrows or scroll over a lane to select a block.
+- NAM and Cabinet IR open a file browser. Press **Enter** to confirm or **Esc** to cancel. Other effects take effect on drop. Click a card to select it and click again to toggle it. Scroll over a selected parameter to adjust it.
+- Click **S** at the top right to save. An asterisk marks unsaved changes. Mouse editing requires a terminal that forwards press, drag and release events. The keyboard controls below work even if the terminal intercepts the mouse.
+
+| Key | Action |
+| --- | --- |
+| V | Cycle through A, B and POST, selecting MASTER in each lane. |
+| Shift+V | Move the selected block to the end of the next lane. POST wraps to A. |
+| ↑ ↓ | Select blocks and MASTER in signal order. |
+| A | Choose from the full list and insert after the current block. You can stack multiple NAM or IR blocks. |
+| D or Delete | Remove the selected block from the working copy. |
+| Comma and period | Move the block one position earlier or later. |
+| Enter | Toggle the selected block. With the mouse, click once to select and again to toggle. |
+| Tab and Shift+Tab | Cycle through all parameters. Wide layouts display up to three knobs per page. Click the numbered block heading to change pages. |
+| ← → or [ ] | Adjust a parameter. Hold Shift for larger steps. On wide screens you can also scroll over the knob. |
+| I | Replace Brit 2204 or NAM with a NAM model, or V30 4x12 or Cabinet IR with an IR. Replacing a file with one of the same type keeps MIDI bindings. Other selections open the model library for the current lane. |
+| Z, Shift+Z and U | Learn a parameter CC, learn a switch CC or clear the selected block's bindings. |
+
+Classic Amp and British 800 include cabinet filtering. Brit 2204 models the head separately and pairs with V30 4x12 or Cabinet IR. NAM and the built-in amps average the left and right inputs before processing and send the result to both channels. Place chorus, pan, delay and other stereo effects after the amp to preserve stereo width. Pitch Shift covers ±24 semitones. Mix in the dry signal for fixed-interval harmony. Doubler delays the right channel slightly.
+
+On the board, DRIVE controls the first amp or gain block found in A, POST, then B. TONE controls the first Tilt or Green Drive Tone control. The ambience macro looks for echo, delay or reverb in POST first. Adjusting a macro after removing its target adds a basic replacement block.
+
+For [STRIKE](ampero.md#strike-preset), DRIVE adjusts Brit 2204 Gain and TONE adjusts Green Drive Tone. AMBI links Dual Delay and Concert. Press **E** to toggle both or **X** to edit them independently.
+
+## NAM and cabinet processing
+
+Press **X**, select a block with **↑ ↓**, choose a parameter with **Tab** and change it with **← →** or the mouse wheel. Press **S** to save your choices. Replacing a file with one of the same type preserves these settings. Older presets default to `Auto`, `Full` and `Dedup Off`.
+
+| Block | Parameter | Options |
 | --- | --- | --- |
-| NAM | Engine | `Auto` 保留模型指定的激活函数。在支持 NEON 的 ARM64 上，为兼容的单声道 WaveNet 使用融合计算，其他模型和平台自动使用 nam-rs。 |
-| NAM | Engine | `Fast` 在加载时将 WaveNet 的 Tanh 替换成 Fasttanh，输出可能略有变化。只含 LeakyReLU 的模型保持原样。 |
-| NAM | Engine | `Reference` 强制用原始 nam-rs 推理，可与 Auto 对照。该选项仅影响 NAM。 |
-| Cabinet IR | Length | `Full` 保留完整长度。也可选 `8192`、`2048`、`512` 点，按引擎采样率计算。48 kHz 下分别约为 171、43、11 毫秒。发生截短时，最后约 1 毫秒线性淡出。 |
-| Cabinet IR | Dedup | `On` 只保留所有声道共同的首个完整周期，前提是整份文件由完全相同的周期组成。默认 `Off`。 |
+| NAM | Engine | `Auto` preserves the model's activation functions. It uses fused computation for compatible mono WaveNets on ARM64 with NEON and falls back to nam-rs for other models and platforms. |
+| NAM | Engine | `Fast` replaces WaveNet Tanh with Fasttanh at load time. This may change the sound slightly. Models using only LeakyReLU are unchanged. |
+| NAM | Engine | `Reference` forces the original nam-rs inference path for comparison with Auto. This affects NAM only. |
+| Cabinet IR | Length | `Full` keeps the entire response. Limits of `8192`, `2048` and `512` samples at the engine rate correspond to about 171, 43 and 11 ms at 48 kHz. Truncated responses fade out linearly over the last millisecond or so. |
+| Cabinet IR | Dedup | `On` keeps only the first complete period shared by all channels when the whole file consists of exact repetitions. The default is `Off`. |
 
-箱体先去重，再重采样，最后限制长度。若 48 kHz 文件由两段相同的 24,000 点组成，打开去重会移除晚 500 毫秒的副本。去重和缩短尾音都可能改变听感和响度，程序不会自动补偿电平或改写原文件。只想提速并保留原音色时，使用默认设置即可。
+The cabinet processor deduplicates, resamples and then applies the length limit. For a 48 kHz file containing two identical 24,000-sample sections, deduplication removes the copy that arrives 500 ms later. Deduplication and truncation can both change tone and loudness. RiffLumen leaves the source file and gain unchanged. Use the defaults for acceleration that preserves the original tone.
 
-这些设置会在控制线程重新准备效果链。监听时在下一个可用的音频块交叉淡化切换，原有延迟和混响的历史会重置。插件在激活时读取已保存的设置。
+Changing these settings rebuilds the chain on the control thread. During monitoring, the new chain crossfades in at the next available block. Delay and reverb history reset. Plug-ins read saved settings on activation.
 
 ```sh
 rifflumen --inspect-ir cab.wav
@@ -94,28 +109,30 @@ rifflumen --nam amp.nam --ir cab.wav --nam-engine fast --ir-length 8192 --ir-ded
 rifflumen --preset board.json --nam-engine reference --export-preset reference.json
 ```
 
-命令行选项会覆盖本次运行中同类型的所有模块。在效果链页可以分别调整各模块。
+Command-line overrides apply to every block of the matching type for that run. Edit blocks individually on the chain page.
 
-## 本地音色库
+## Local library
 
-默认目录为 `$XDG_DATA_HOME/rifflumen`，未设置时为 `~/.local/share/rifflumen`。可通过环境变量 `RIFFLUMEN_HOME` 或命令行 `--home 路径` 更改。首次进入交互模式会创建以下目录。
+The library defaults to `$XDG_DATA_HOME/rifflumen` or, when unset, `~/.local/share/rifflumen`. Set `RIFFLUMEN_HOME` or pass `--home DIR` to change it. The terminal creates these directories on first use.
 
-| 目录 | 内容 |
+| Directory | Contents |
 | --- | --- |
-| presets | 版本化 JSON 用户预设。L 页也列出十个内置预设 |
-| models | 本地 .nam 模型，包括选择完整尺寸的 A2 容器 |
-| cabs | 单声道或立体声 WAV 箱体 IR，32 至 192 kHz，最长两秒 |
-| tracks | 单声道或双声道 WAV、MP3、FLAC、Ogg Vorbis、AAC、M4A 中的 AAC 音频 |
-| takes | 每次录音产生一对带时间戳的 WAV |
-| plugin | 共享给 DAW 的 1.json 到 4.json |
+| `presets` | Versioned user presets in JSON. The library also lists the ten built-in presets. |
+| `models` | Local .nam files, including the full-size model from an A2 container. |
+| `cabs` | Mono or stereo WAV cabinet IRs, 32–192 kHz, up to two seconds long. |
+| `tracks` | Mono or stereo WAV, MP3, FLAC, Ogg Vorbis, AAC or AAC in M4A. |
+| `takes` | A pair of timestamped WAV files for each recording. |
+| `plugin` | Shared DAW slots `1.json` through `4.json`. |
 
-按 L 后用左右键换分类，上下键选文件，Enter 载入，U 刷新。按 / 搜索当前分类的文件名、相对路径和出厂预设名。多个关键词用空格分开，按 Esc 清空搜索。模型和箱体可分类放在子目录。V 切换目标路径。直接从 L 加载 NAM 会替换该路径首个箱头，路径里已有的箱体仍然存在。完整音箱模型通常自带箱体，应旁通多余的 IR。载入失败保留原来的板。模型需要与当前引擎采样率一致。
+Press **L**, change categories with **← →**, select a file with **↑ ↓**, load it with **Enter** and refresh with **U**. Press **/** to search filenames, relative paths and factory preset names in the current category. Separate terms with spaces. Press **Esc** to clear the search. You can organize models and cabinets in subdirectories.
 
-箱体 IR 会自动重采样。从音色库新载入 IR 或用 `--strike --ir` 替换箱体时，程序按两声道中最强的频率响应估算初始衰减，范围为 −48 至 0 dB。可在 X 页修改并保存。读取已有预设时沿用保存的电平。单独用 `--ir` 指定文件做离线渲染时保留原始电平。
+Press **V** to change the target lane. Loading a NAM from the library replaces the first amp in that lane and keeps the existing cabinet. Full-rig models usually include a cabinet, so bypass any redundant IR. A failed load leaves the current board intact. Models must match the engine sample rate.
 
-按 S 输入预设名，Delete 清空，Enter 保存，重名时再按一次确认。Tab 切换到插件槽位。切换预设会丢弃未保存的调整。保存内容包括模块顺序、开关、参数、文件引用、音量补偿和 MIDI 绑定。移动库时连同模型和 IR 一起移动。外部数据文件不嵌入 JSON。
+Cabinet IRs are resampled automatically. When you load a new IR from the library or replace the cabinet with `--strike --ir`, RiffLumen estimates an initial attenuation between −48 and 0 dB from the strongest frequency response across both channels. Edit and save the level on the chain page. Saved presets retain their stored levels. Specifying an IR on its own with `--ir` for offline rendering preserves the original level.
 
-## 迁移和分享音色
+Press **S** and enter a preset name. **Delete** clears it. Press **Enter** to save and press it again to confirm an overwrite. **Tab** switches to plug-in slots. Switching presets discards unsaved changes. Presets store block order, switch states, parameters, file references, level compensation and MIDI bindings. When moving the library, take the models and IRs with it. JSON files contain references to these assets.
+
+## Moving and sharing presets
 
 ```sh
 cargo run --release -- --preset my-rig.json --pack MyRig
@@ -123,17 +140,19 @@ cargo run --release -- --preset MyRig/preset.json
 cargo run --release -- --import MyRig
 ```
 
-第一条命令打包到新目录。把整个目录搬到另一台电脑，第二条命令可以直接试音，第三条将它导入本地库。包内包含 preset.json 及其引用的 NAM 和箱体 IR，单个资源上限 64 MiB。导入会核对 SHA-256，按内容去重。重复导入相同的包会复用已有文件，遇到同名且内容不同的文件会报错。校验用来发现文件损坏，务必确认来源可信。对外分享时先确认模型和 IR 允许再分发。
+The first command creates a new folder. Copy the entire folder to another computer, then use the second command to audition the preset directly or the third to import it into the local library.
 
-## 练习和录音
+Each package contains `preset.json` and the referenced NAM models and cabinet IRs. Each asset can be up to 64 MiB. Import verifies SHA-256 checksums and deduplicates by content. Repeated imports reuse existing files. A name collision with different content produces an error. Checksums help detect corruption. Use trusted sources and check redistribution rights for models and IRs before sharing.
 
-按 J。播放、录音、节拍和调音都使用当前监听时钟。先按空格启动声卡。L 的 TRACKS 页选择伴奏，或使用启动参数 `--track song.mp3`。解码在后台进行，音频解码后驻留内存。单文件上限 5760 万帧，48 kHz 时约 20 分钟。
+## Practice and recording
 
-- T 开关单音调音器。使用原始乐器输入，A4 默认 440 Hz。调弦时其余弦要制音。
-- K 开关节拍器，H 连按打拍。用上下键选择速度、每小节拍数、节拍音量、伴奏音量、伴奏速度和移调，左右键调整。伴奏速度范围 25% 到 200%，移调 ±12 半音。大幅变速可能产生颗粒感。
-- Enter 播放或暂停，[ ] 前后跳转 5 秒。较大的终端中会显示节拍、波形和播放位置，可用鼠标点击波形跳转。播放时按 A 记起点，再按 B 记终点并循环。O 开关循环，C 清除区间。练习页的 B 和 C 优先用于区间操作。
-- R 开始，R 结束。干声为单声道，效果声为双声道，均为 32 位浮点 WAV。监听静音、监听音量、伴奏、节拍、总线保护限幅均位于录音之后。写入线程排空队列后才结束，磁盘过慢会报告丢帧。
-- 录完按 Y，把最近一段干声送回效果链。也可到 L 的 TAKES 页选以 `-dry.wav` 结尾的文件。此时实时吉他被回放替代，可一边听一边切换预设。效果声文件按普通伴奏播放。
+Start monitoring with **Space**, then press **J**. Playback, recording, the metronome and the tuner all use the monitor clock. Select a backing track under **L → TRACKS** or launch with `--track song.mp3`. Tracks decode in the background and stay in memory. Each file is limited to 57.6 million frames, about 20 minutes at 48 kHz.
+
+- **T** toggles the monophonic tuner. It reads the raw instrument input and defaults to A4 = 440 Hz. Mute the other strings while tuning.
+- **K** toggles the metronome. Tap **H** to set the tempo. Use **↑ ↓** to select tempo, beats per bar, click volume, backing volume, playback speed or transposition. Use **← →** to adjust. Speed ranges from 25% to 200% and pitch from −12 to +12 semitones. Large speed changes may sound grainy.
+- **Enter** plays or pauses. **[ ]** seeks in five-second steps. Larger terminals show the beat, waveform and playhead. Click the waveform to seek. During playback, press **A** to mark the loop start and **B** to set the end and start looping. **O** toggles looping and **C** clears the region. Loop controls take priority over other uses of **B** and **C** on this page.
+- **R** starts or stops recording. RiffLumen writes mono dry and stereo wet 32-bit float WAVs. The recording tap precedes monitor mute, monitor gain, backing track, click and bus limiter. The writer drains its queue before closing and reports frames dropped if the disk falls behind.
+- Press **Y** after recording to reamp the latest dry take. You can also select a file ending in `-dry.wav` under **L → TAKES**. Playback replaces the live guitar input, so you can compare presets on the same performance. Wet recordings play as ordinary backing tracks.
 
 ## MIDI
 
@@ -142,9 +161,9 @@ cargo run --release -- --midi-list
 cargo run --release -- --midi 0
 ```
 
-默认不连接 MIDI。选择输入端口后接收所有通道的 Program Change 和 CC 0 到 119。按 MIDI 消息原始编号，PC 0 到 9 调出厂预设，10 到 13 调共享用户槽，14 起按路径排序调 presets 中的文件。现场演奏建议使用固定槽位。模块开关接收 0 到 63 关闭、64 到 127 开启。绑定后按 S 保存。
+MIDI starts disconnected. After you select an input port, RiffLumen accepts Program Change and CC 0–119 on all channels. Using the raw MIDI numbers, PC 0–9 recall factory presets and 10–13 recall shared user slots. From 14 onward, program numbers select files in `presets` sorted by path. Fixed slots work best for live use. Switches turn off at values 0–63 and on at 64–127. Press **S** to save bindings.
 
-## 离线渲染
+## Offline rendering
 
 ```sh
 cargo run --release -- --render dry.wav output.wav --crunch --echo
@@ -152,4 +171,4 @@ cargo run --release -- --render dry.wav wide.wav --factory 10 --stereo --gain -1
 cargo run --release -- --render dry.wav wet.wav --nam amp.nam --ir cab.wav --stereo
 ```
 
-输入 WAV 支持一或两个声道，采样率必须匹配。未指定音色时导出干声。默认输出单声道，--stereo 保留左右通道。分块处理后冲洗尾音，最多 60 秒。不覆盖同名文件，不启动声卡。不同于实时监听，离线增益默认 0 dB。
+The input WAV can have one or two channels and must match the engine sample rate. With no preset or effects selected, the output is dry. The renderer defaults to mono and 0 dB gain. Add `--stereo` to keep both channels. After processing the input in blocks, it renders up to 60 seconds of effect tails. Rendering leaves the audio interface closed and refuses to overwrite an existing file.

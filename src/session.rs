@@ -5,7 +5,7 @@ use crate::{
     dsp::db,
     editor::{Dials, Macro},
     preset::Preset,
-    Format, Rack, Result,
+    Diagnostic, Format, Rack, Result,
 };
 use std::time::{Duration, Instant};
 
@@ -148,7 +148,7 @@ impl Session {
     pub fn poll(&mut self) -> Result<()> {
         if self.monitor.as_ref().is_some_and(Monitor::failed) {
             self.stop()?;
-            return Err("音频流异常，已停止监听。请检查声卡。".into());
+            return Err(Diagnostic::MonitorStopped.into());
         }
         if let Some(m) = &mut self.monitor {
             m.controller.collect();
@@ -157,13 +157,18 @@ impl Session {
                 m.practice.recorder.stop()?;
             }
             self.input
-                .apply(|i, ch| m.switch_input(self.inputs.get(i).ok_or("无效输入设备")?, ch))
-                .map_err(|e| format!("输入切换失败，保留原设备 · {e}"))?;
+                .apply(|i, ch| {
+                    m.switch_input(self.inputs.get(i).ok_or(Diagnostic::InvalidInput)?, ch)
+                })
+                .map_err(Diagnostic::SwitchInput)?;
             self.output
                 .apply(|i, pair| {
-                    m.switch_output(self.outputs.get(i).ok_or("无效输出设备")?, pair * 2)
+                    m.switch_output(
+                        self.outputs.get(i).ok_or(Diagnostic::InvalidOutput)?,
+                        pair * 2,
+                    )
                 })
-                .map_err(|e| format!("输出切换失败，保留原设备 · {e}"))?;
+                .map_err(Diagnostic::SwitchOutput)?;
         }
         Ok(())
     }
@@ -190,11 +195,11 @@ impl Session {
         let input = self
             .inputs
             .get(self.input.index)
-            .ok_or("没有可用输入设备")?;
+            .ok_or(Diagnostic::NoInput)?;
         let output = self
             .outputs
             .get(self.output.index)
-            .ok_or("没有可用输出设备")?;
+            .ok_or(Diagnostic::NoOutput)?;
 
         let controls = audio::Controls::default();
         self.update(&controls);
