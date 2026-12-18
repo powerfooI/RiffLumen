@@ -3,6 +3,7 @@ RiffLumen · Guitar and bass multi-effects processor
   rifflumen [--lang en|zh] [--factory 1..10 | --preset board.json | --nam amp.nam --ir cab.wav]
   rifflumen --strike [--nam head.nam] [--ir cab.wav]
   rifflumen --list | --catalog | --midi-list
+  rifflumen doctor --strike --seconds 10
   rifflumen --midi 0
   rifflumen --factory 7 --export-preset glass.json
   rifflumen --preset board.json --pack MyRig

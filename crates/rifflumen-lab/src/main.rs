@@ -1,5 +1,6 @@
 mod analysis;
 mod bench;
+mod calibrate;
 mod compare;
 mod report;
 
@@ -8,6 +9,7 @@ use std::{fs, path::Path};
 
 const HELP: &str = "RiffLumen Lab • offline audio tools
   probe NEW_DIR
+  calibrate DRY.wav REFERENCE.wav PRESET.json NEW_DIR
   bench builtin|ampero|PRESET_DIR NEW_DIR [--rate HZ] [--block FRAMES] [--baseline report.json]
   compare REFERENCE.wav CANDIDATE.wav NEW_DIR [--offset FRAMES] [--tone HZ]
 
@@ -52,6 +54,12 @@ fn run(args: &[String]) -> Result<()> {
         [] => println!("{HELP}"),
         [cmd] if matches!(cmd.as_str(), "-h" | "--help") => println!("{HELP}"),
         [cmd, bank, out, opts @ ..] if cmd == "bench" => bench::run(bank, Path::new(out), opts)?,
+        [cmd, dry, reference, preset, out] if cmd == "calibrate" => calibrate::run(
+            dry.as_ref(),
+            reference.as_ref(),
+            preset.as_ref(),
+            out.as_ref(),
+        )?,
         [cmd, out] if cmd == "probe" => probe(Path::new(out))?,
         [cmd, a, b, out, opts @ ..] if cmd == "compare" => {
             compare::run(Path::new(a), Path::new(b), Path::new(out), opts)?

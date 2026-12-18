@@ -3,6 +3,7 @@ RiffLumen · 吉他与贝斯综合效果器
   rifflumen [--lang en|zh] [--factory 1..10 | --preset board.json | --nam amp.nam --ir cab.wav]
   rifflumen --strike [--nam head.nam] [--ir cab.wav]
   rifflumen --list | --catalog | --midi-list
+  rifflumen doctor --strike --seconds 10
   rifflumen --midi 0   （在效果链里按 Z 学习 CC，Shift+Z 学习开关）
   rifflumen --factory 7 --export-preset glass.json
   rifflumen --preset board.json --pack MyRig

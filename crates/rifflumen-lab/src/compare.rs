@@ -21,7 +21,7 @@ pub struct Comparison {
     pub playback_db: [f32; 2],
 }
 
-fn read(path: &Path) -> Result<(u32, Vec<Frame>)> {
+pub(crate) fn read(path: &Path) -> Result<(u32, Vec<Frame>)> {
     let mut file = hound::WavReader::open(path)?;
     let spec = file.spec();
     let rate = spec.sample_rate;

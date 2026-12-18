@@ -1,3 +1,4 @@
+mod doctor;
 mod i18n;
 mod tui;
 
@@ -68,6 +69,8 @@ fn run() -> Result<()> {
     settings.explicit.language = language.is_some();
     let mut lang = language.unwrap_or_default();
     let mut help = false;
+    let mut doctor = false;
+    let mut seconds = None;
     let (mut nam, mut ir, mut preset, mut export, mut render) = (None, None, None, None, None);
     let (mut pack, mut import) = (None, None);
     let mut selected = None;
@@ -80,6 +83,8 @@ fn run() -> Result<()> {
                 .ok_or_else(|| lang.missing_arg(arg.to_string_lossy()))
         };
         match arg.to_str() {
+            Some("doctor" | "--doctor") => doctor = true,
+            Some("--seconds") => seconds = Some(next()?.to_string_lossy().parse::<usize>()?),
             Some("-h" | "--help") => help = true,
             Some("--lang") => {
                 lang = Language::parse(&next()?.to_string_lossy())?;
@@ -214,6 +219,17 @@ fn run() -> Result<()> {
         .format()
         .validate()
         .map_err(|_| lang.buffer_range())?;
+    if (!doctor && seconds.is_some())
+        || (doctor
+            && (render.is_some()
+                || import.is_some()
+                || export.is_some()
+                || pack.is_some()
+                || settings.track.is_some()
+                || settings.midi.is_some()))
+    {
+        return Err("Use doctor [--seconds N] with a board source and optional --rate".into());
+    }
     let external = nam.is_some() || ir.is_some();
     if let Some(dir) = import {
         if external
@@ -295,6 +311,9 @@ fn run() -> Result<()> {
     }
     if echo && !rifflumen::editor::Macro::Space.read(&board).1 {
         rifflumen::editor::Macro::Space.change(&mut board, None)?;
+    }
+    if doctor {
+        return doctor::run(&board, settings.rate, seconds.unwrap_or(8));
     }
     if let Some(dir) = pack {
         println!(
