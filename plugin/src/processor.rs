@@ -2,11 +2,11 @@
 //! NAM/IR presets. Both dry and wet paths carry the reported 64-frame delay.
 use rifflumen::{
     dsp::db,
-    library::{self, PLUGIN_SLOTS as SLOTS},
+    library::PLUGIN_SLOTS as SLOTS,
     preset::{factory, Kind, Pedal, Preset, FACTORY},
     Format, Frame, Rack, Result,
 };
-use std::path::Path;
+pub type Slots = [Option<Preset>; SLOTS];
 
 pub const SIZE: usize = 64;
 pub const COUNT: usize = FACTORY.len() + SLOTS;
@@ -34,26 +34,23 @@ pub struct Processor {
 }
 
 impl Processor {
-    pub fn prepare(rate: u32, dir: &Path) -> Result<Self> {
+    pub fn prepare(rate: u32, slots: &Slots) -> Result<Self> {
         let fmt = Format { rate, size: SIZE };
         let mut rigs = Vec::with_capacity(COUNT);
         for i in 0..FACTORY.len() {
             rigs.push(Rack::prepare(&factory(i), fmt)?);
         }
-        // Numbered user slots are opt-in. No directory scan and no disk reads
-        // from the processing callback, including during host automation.
-        for i in 1..=SLOTS {
-            let file = dir.join(format!("{i}.json"));
-            let user = library::load(&file).and_then(|p| Rack::prepare(&p, fmt));
-            rigs.push(match user {
-                Ok(rack) => rack,
-                Err(e) => {
-                    if file.exists() {
-                        eprintln!("RiffLumen slot {i}: {e}");
+        for (i, slot) in slots.iter().enumerate() {
+            if let Some(p) = slot {
+                match Rack::prepare(p, fmt) {
+                    Ok(rack) => {
+                        rigs.push(rack);
+                        continue;
                     }
-                    Rack::prepare(&Preset::empty("Empty"), fmt)?
+                    Err(e) => eprintln!("RiffLumen slot {}: {e}", i + 1),
                 }
-            });
+            }
+            rigs.push(Rack::prepare(&Preset::empty("Empty"), fmt)?);
         }
         let mut bus = Preset::empty("Host controls");
         bus.lanes[0] = vec![
@@ -169,7 +166,7 @@ mod tests {
     use super::*;
     #[test]
     fn host_splits_and_bypass_keep_exact_latency_and_reset_silences_history() {
-        let mut engine = Processor::prepare(48000, Path::new("unused-test-slots")).unwrap();
+        let mut engine = Processor::prepare(48000, &Slots::default()).unwrap();
         let mix = Mix {
             rig: 4,
             input: 5.,

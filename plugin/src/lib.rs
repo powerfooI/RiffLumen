@@ -3,10 +3,15 @@ mod processor;
 use nice_plug::prelude::*;
 use processor::{Mix, Processor, COUNT, SIZE};
 use rifflumen::{library, preset::FACTORY};
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 #[derive(Params)]
 struct Controls {
+    #[persist = "user_slots_v1"]
+    slots: Mutex<Option<processor::Slots>>,
     #[id = "rig"]
     rig: IntParam,
     #[id = "input"]
@@ -41,6 +46,7 @@ impl Default for Controls {
             .with_unit(" dB")
         };
         Self {
+            slots: Mutex::default(),
             rig: IntParam::new(
                 "Rig",
                 2,
@@ -68,6 +74,28 @@ impl Default for Controls {
     }
 }
 impl Controls {
+    // Only activation and state transfer access the saved boards. Automation
+    // switches between fully prepared rigs without locking or reading files.
+    fn prepare(&self, rate: u32, dir: &Path) -> rifflumen::Result<Processor> {
+        let mut guard = self.slots.lock().map_err(|_| "Slot state unavailable")?;
+        let slots = guard.get_or_insert_with(|| {
+            std::array::from_fn(|i| {
+                let file = dir.join(format!("{}.json", i + 1));
+                if !file.exists() {
+                    return None;
+                }
+                match library::load(&file) {
+                    Ok(board) => Some(board),
+                    Err(e) => {
+                        eprintln!("RiffLumen slot {}: {e}", i + 1);
+                        None
+                    }
+                }
+            })
+        });
+        Processor::prepare(rate, slots)
+    }
+
     fn snapshot(&self) -> Mix {
         Mix {
             rig: (self.rig.value() - 1) as usize,
@@ -116,11 +144,13 @@ impl Plugin for RiffLumen {
         config: &BufferConfig,
         ctx: &mut impl ActivateContext<Self>,
     ) -> bool {
-        self.processor = Processor::prepare(
-            config.sample_rate.round() as u32,
-            &library::home().join("plugin"),
-        )
-        .ok();
+        self.processor = self
+            .params
+            .prepare(
+                config.sample_rate.round() as u32,
+                &library::home().join("plugin"),
+            )
+            .ok();
         ctx.set_latency_samples(SIZE as u32);
         self.processor.is_some()
     }
@@ -164,3 +194,40 @@ nice_export_clap!(RiffLumen);
 nice_export_vst3!(RiffLumen);
 #[cfg(target_os = "macos")]
 clap_wrapper::export_auv2!();
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rifflumen::preset::Preset;
+    #[test]
+    fn host_state_restores_the_saved_tone_after_the_slot_is_replaced() {
+        let dir = std::env::temp_dir().join(format!("rl-slot-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("1.json");
+        let mut board = Preset::empty("User tone");
+        board.level_db = -12;
+        library::save(&board, &path, false).unwrap();
+        let render = |controls: &Controls, size: usize| {
+            let mut engine = controls.prepare(48000, &dir).unwrap();
+            let mut mix = controls.snapshot();
+            mix.rig = FACTORY.len();
+            let mut samples = [0.25; 512];
+            for chunk in samples.chunks_mut(size) {
+                engine.process(&mut [chunk], &mix);
+            }
+            samples
+        };
+        let initial = Controls::default();
+        let expected = render(&initial, 17);
+        let state = initial.serialize_fields();
+        assert!(state.contains_key("user_slots_v1"));
+        board.level_db = 0;
+        library::save(&board, &path, true).unwrap();
+        assert_ne!(expected, render(&Controls::default(), 64));
+        let restored = Controls::default();
+        restored.deserialize_fields(&state);
+        assert_eq!(expected, render(&restored, 89));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(expected, render(&restored, 1));
+    }
+}
