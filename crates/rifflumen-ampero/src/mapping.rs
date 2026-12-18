@@ -25,7 +25,7 @@ pub struct Warning {
 }
 
 impl Warning {
-    fn new(slot: &'static str, reason: Reason, message: impl Into<String>) -> Self {
+    pub(crate) fn new(slot: &'static str, reason: Reason, message: impl Into<String>) -> Self {
         Self {
             slot,
             reason,
@@ -201,10 +201,16 @@ pub(crate) fn map(patch: &Patch, options: &Options, warnings: &mut Vec<Warning>)
     let mut preset = Preset::empty(&patch.name);
     match patch.routing {
         Routing::Serial => (),
-        Routing::Parallel => warnings.push(Warning::new("A/B", Approximation,
-            "Parallel lanes share the same input and a 50/50 mix. Hardware pan is not reproduced")),
-        Routing::SplitMix { .. } => warnings.push(Warning::new("A/B", Approximation,
-            "Shared prefix copied to both lanes. Using a 50/50 mix without split filters or hardware pan")),
+        Routing::Parallel => warnings.push(Warning::new(
+            "A/B",
+            Approximation,
+            "Parallel lanes share the same input and a 50/50 mix. Hardware pan is not reproduced",
+        )),
+        Routing::SplitMix { .. } => warnings.push(Warning::new(
+            "A/B",
+            Approximation,
+            "Shared prefix copied to both lanes. Split filters and mixer tapers are approximate",
+        )),
     }
     for block in &scene.blocks {
         let mut pedal = None;
@@ -232,10 +238,18 @@ pub(crate) fn map(patch: &Patch, options: &Options, warnings: &mut Vec<Warning>)
                 )),
             }
         }
-        let Some(mut pedal) = pedal.or_else(|| native(block, scene.tempo, warnings)) else {
+        let mut effects = if let Some(fx) = pedal {
+            vec![fx]
+        } else if let Some(effects) = crate::voices::translate(block, scene.tempo, warnings) {
+            effects
+        } else if let Some(fx) = native(block, scene.tempo, warnings) {
+            vec![fx]
+        } else {
             continue;
         };
-        pedal.enabled = block.enabled;
+        for fx in &mut effects {
+            fx.enabled = block.enabled;
+        }
         let pos = SLOTS
             .iter()
             .position(|&s| s == block.slot)
@@ -252,7 +266,7 @@ pub(crate) fn map(patch: &Patch, options: &Options, warnings: &mut Vec<Warning>)
             Routing::SplitMix { split, merge } => {
                 if pos < split {
                     // No native PRE bus. Both paths need the shared prefix.
-                    preset.lanes[1].push(pedal.clone());
+                    preset.lanes[1].extend_from_slice(&effects);
                 }
                 if pos >= 6 {
                     1
@@ -263,10 +277,23 @@ pub(crate) fn map(patch: &Patch, options: &Options, warnings: &mut Vec<Warning>)
                 }
             }
         };
-        preset.lanes[lane].push(pedal);
+        preset.lanes[lane].extend(effects);
     }
     if preset.pedals().next().is_none() {
         return Err("No supported effects in this scene".into());
+    }
+    if let Some(mixer) = &patch.mixer {
+        let [a, b] = mixer.levels;
+        let balance = mixer.balance.unwrap_or(50.);
+        let weights = [a * (100. - balance), b * balance];
+        if weights[0] + weights[1] > 0. {
+            preset.blend = (100. * weights[1] / (weights[0] + weights[1])).round() as u8;
+        }
+        for (lane, pan) in mixer.pans.iter().enumerate() {
+            if *pan != 0. {
+                preset.lanes[lane].push(Pedal::new(Kind::Pan).with(&[(pan * 2.).round() as i16]));
+            }
+        }
     }
     apply_level(&mut preset, scene, &patch.routing, warnings);
     preset.validate()?;

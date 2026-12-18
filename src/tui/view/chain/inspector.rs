@@ -35,7 +35,7 @@ impl Screen<'_> {
         let readout = |i, value, unit: &str, gap: &str| {
             if let Some(label) = fx.and_then(|p| p.kind.choices(i).get(value as usize)) {
                 label.to_string()
-            } else if fx.is_some_and(|p| p.kind == V30)
+            } else if fx.is_some_and(|p| matches!(p.kind, V30 | Speaker))
                 && matches!((i, value), (1, 19) | (2, 20001))
             {
                 "OFF".to_string()

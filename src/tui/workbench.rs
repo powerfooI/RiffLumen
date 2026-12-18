@@ -368,14 +368,15 @@ impl Panel {
                     .checked_sub(1)
                     .and_then(|i| path.get(i))
                     .map(|fx| fx.kind);
-                t.asset_target = if selected
-                    .is_some_and(|k| k.needs_file() || matches!(k, Kind::Brit2204 | Kind::V30))
-                {
+                t.asset_target = if selected.is_some_and(|k| {
+                    k.needs_file()
+                        || matches!(k, Kind::Brit2204 | Kind::V30 | Kind::Stack | Kind::Speaker)
+                }) {
                     AssetTarget::Replace(idx)
                 } else {
                     AssetTarget::Auto
                 };
-                t.category = if matches!(selected, Some(Kind::Ir | Kind::V30)) {
+                t.category = if matches!(selected, Some(Kind::Ir | Kind::V30 | Kind::Speaker)) {
                     2
                 } else {
                     1

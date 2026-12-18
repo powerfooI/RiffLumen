@@ -9,16 +9,25 @@ pub(crate) const SLOTS: [&str; 12] = [
     "A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "B5", "B6",
 ];
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Patch {
     pub revision: u32,
     pub header: Vec<u8>,
     pub name: String,
     pub routing: Routing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mixer: Option<Mixer>,
     pub scenes: Vec<Scene>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize)]
+pub struct Mixer {
+    pub levels: [f32; 2],
+    pub pans: [f32; 2],
+    pub balance: Option<f32>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Routing {
     Serial,
@@ -30,7 +39,7 @@ pub enum Routing {
     },
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Scene {
     pub number: u8,
     pub name: String,
@@ -39,7 +48,7 @@ pub struct Scene {
     pub blocks: Vec<Block>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Block {
     pub slot: &'static str,
     pub id: u32,
@@ -48,7 +57,7 @@ pub struct Block {
 }
 
 // Only called on fixed-width fields after section length checks.
-fn u32_at(data: &[u8], at: usize) -> u32 {
+pub(crate) fn u32_at(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(data[at..at + 4].try_into().unwrap())
 }
 
@@ -113,6 +122,16 @@ pub fn decode(bytes: &[u8]) -> Result<Patch> {
     let packed: Vec<u8> = serde_json::from_slice(&json)?;
     let raw = lzo::decompress(&packed, 16 * 1024)?;
     let [header, info, _, _, board, data, nodes, _, _, _] = sections(&raw)?;
+    patch(header, info, board, data, nodes)
+}
+
+pub(crate) fn patch(
+    header: &[u8],
+    info: &[u8],
+    board: &[u8],
+    data: &[u8],
+    nodes: &[u8],
+) -> Result<Patch> {
     let revision = u32_at(info, 0);
     if !matches!(revision, 1 | 2) {
         return Err(format!("Unsupported patch revision {revision}").into());
@@ -180,11 +199,30 @@ pub fn decode(bytes: &[u8]) -> Result<Patch> {
     if scenes.is_empty() {
         return Err("No active scenes".into());
     }
+    let routing = route(nodes)?;
+    let mixer = if matches!(routing, Routing::SplitMix { .. }) {
+        let [a, pa, b, pb, mode, balance] =
+            std::array::from_fn(|i| f32::from_bits(u32_at(nodes, 500 + i * 4)));
+        if ![a, b, balance].iter().all(|v| (0.0..=100.).contains(v))
+            || ![pa, pb].iter().all(|v| v.abs() <= 50.)
+            || !matches!(mode, 0.0 | 1.0)
+        {
+            return Err("Unsupported split mixer values".into());
+        }
+        Some(Mixer {
+            levels: [a, b],
+            pans: [pa, pb],
+            balance: (mode == 1.).then_some(balance),
+        })
+    } else {
+        None
+    };
     Ok(Patch {
         revision,
         header: header.to_vec(),
         name,
-        routing: route(nodes)?,
+        routing,
+        mixer,
         scenes,
     })
 }

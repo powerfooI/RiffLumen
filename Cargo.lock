@@ -345,6 +345,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crc32fast"
+version = "1.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "crossbeam"
 version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1470,6 +1479,7 @@ name = "rifflumen-ampero"
 version = "0.2.0"
 dependencies = [
  "base64",
+ "crc32fast",
  "hound",
  "lzo",
  "rifflumen",

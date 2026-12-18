@@ -422,3 +422,134 @@ impl Hall {
         }
     }
 }
+
+/// Independent taps, cross-feedback, reverse grains or a four-tap rhythm.
+pub(super) struct Stereo {
+    line: Line,
+    tone: Frame,
+    phase: f32,
+    reverse: Frame,
+    last: Option<Frame>,
+}
+impl Stereo {
+    pub fn new(rate: u32) -> Self {
+        Self {
+            line: Line::new(4 * rate as usize + 4),
+            tone: [0.; 2],
+            phase: 0.,
+            reverse: [0.; 2],
+            last: None,
+        }
+    }
+    pub fn reset(&mut self) {
+        self.line.filled = 0;
+        self.tone = [0.; 2];
+        self.reverse = [0.; 2];
+        self.phase = 0.;
+        self.last = None;
+    }
+    pub fn tail(rate: usize, p: &[f32]) -> usize {
+        let repeats = 1. + (0.0001_f32.ln() / (p[1] * 0.01).max(0.00001).ln()).ceil();
+        let factor = match p[6] as usize {
+            2 => 2.,
+            3 => 1.5,
+            _ => 1.,
+        };
+        (rate as f32 * (p[0].max(p[3]) * 0.001 * factor + 0.005) * repeats).ceil() as usize
+    }
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32]) {
+        let times = [p[0], p[3]].map(|t| t * rate * 0.001);
+        let prev = self.last.replace(times).unwrap_or(times);
+        let mode = p[6] as usize;
+        let tone = 1. - (-TAU * (1150. + p[4] * 136.) / rate).exp();
+        let fade = 1. / data.len() as f32;
+        for (i, x) in data.iter_mut().enumerate() {
+            let mut next = *x;
+            if mode == 1 {
+                next = [(x[0] + x[1]) * 0.5, 0.];
+            }
+            let wobble = if p[5] > 0. {
+                (TAU * self.phase).sin() * rate * 0.000018 * p[5]
+            } else {
+                0.
+            };
+            self.phase = (self.phase + 0.73 / rate).fract();
+            for ch in 0..2 {
+                let t = times[ch];
+                let mut wet = if mode == 2 {
+                    let a = self.reverse[ch];
+                    let b = (a + 0.5).fract();
+                    let w = 0.5 - 0.5 * (TAU * a).cos();
+                    self.reverse[ch] = (a + 1. / t).fract();
+                    w * self.line.sample(ch, 2. + 2. * a * t)
+                        + (1. - w) * self.line.sample(ch, 2. + 2. * b * t)
+                } else {
+                    let mut tap = self.line.sample(ch, t + wobble);
+                    if prev != times {
+                        let old = self.line.sample(ch, prev[ch] + wobble);
+                        tap = old + (tap - old) * (i + 1) as f32 * fade;
+                    }
+                    if mode == 3 {
+                        let ratio = if ch == 0 { 0.75 } else { 1.5 };
+                        tap = 0.6 * tap + 0.4 * self.line.sample(ch, times[0] * ratio);
+                    }
+                    tap
+                };
+                self.tone[ch] += tone * (wet - self.tone[ch]);
+                wet = self.tone[ch];
+                next[if mode == 1 { 1 - ch } else { ch }] += wet * p[1] * 0.01;
+                x[ch] = (x[ch] + p[2] * 0.01 * wet) * p[7] * 0.02;
+            }
+            self.line.push(next);
+        }
+    }
+}
+
+// Three parallel moving-head shifters read a common dry delay line.
+pub(super) struct Voices {
+    line: Line,
+    phase: [f32; 3],
+}
+impl Voices {
+    pub fn new(rate: u32) -> Self {
+        Self {
+            line: Line::new(rate as usize / 16),
+            phase: [0.; 3],
+        }
+    }
+    pub fn reset(&mut self) {
+        self.line.filled = 0;
+        self.phase = [0.; 3];
+    }
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32]) {
+        let width = rate * 0.042;
+        let steps = [0, 2, 4].map(|i| (1. - 2_f32.powf(p[i] / 12.)) / width);
+        let scale = 1. / (p[1] + p[3] + p[5]).max(1.);
+        for x in data {
+            let mut wet = [0.; 2];
+            for (i, phase) in self.phase.iter_mut().enumerate() {
+                let volume = p[i * 2 + 1] * scale;
+                if volume == 0. {
+                    continue;
+                }
+                let a = *phase;
+                let b = (a + 0.5).fract();
+                let fade = 0.5 - 0.5 * (TAU * a).cos();
+                for ch in 0..2 {
+                    wet[ch] += volume
+                        * if steps[i] == 0. {
+                            x[ch]
+                        } else {
+                            fade * self.line.sample(ch, 2. + a * width)
+                                + (1. - fade) * self.line.sample(ch, 2. + b * width)
+                        };
+                }
+                *phase = (*phase + steps[i]).rem_euclid(1.);
+            }
+            self.line.push(*x);
+            for ch in 0..2 {
+                x[ch] += p[6] * 0.01 * (wet[ch] - x[ch]);
+            }
+        }
+    }
+}
