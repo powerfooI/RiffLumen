@@ -29,6 +29,8 @@ impl Screen<'_> {
             Page::Save => self.lang.save_title(),
             Page::Calibrate => self.lang.gain_title(),
             Page::Jam => self.lang.jam_title(),
+            Page::Compare => self.lang.compare_title(),
+            Page::Performance => self.lang.perf_title(),
             Page::Board | Page::Chain => return,
         };
         self.text(x, y, width, title, bold(AMBER));
@@ -47,6 +49,25 @@ impl Screen<'_> {
             );
         }
         let (help, detail) = match t.page {
+            Page::Compare => {
+                self.compare(p, area);
+                if width >= super::width(self.lang.compare_keys()) {
+                    (self.lang.compare_keys(), self.lang.compare_tip())
+                } else {
+                    (self.lang.compare_short(), self.lang.compare_tip_short())
+                }
+            }
+            Page::Performance => {
+                self.performance(p, area);
+                (
+                    self.lang.perf_keys(),
+                    if p.session.monitor.is_some() {
+                        self.lang.perf_detail()
+                    } else {
+                        self.lang.perf_idle()
+                    },
+                )
+            }
             Page::Add => {
                 for (row, i) in window(t.index, Kind::ALL.len(), area.height as usize).enumerate() {
                     let kind = Kind::ALL[i];
@@ -193,6 +214,11 @@ impl Screen<'_> {
             ),
             _ => (help, detail),
         };
+        let detail = if t.page == Page::Library && t.category == 0 {
+            self.lang.shelf_detail()
+        } else {
+            detail
+        };
         if p.message.is_empty() {
             self.text(
                 x,
@@ -270,6 +296,18 @@ impl Screen<'_> {
                 ),
                 JADE,
             );
+        } else if t.category == 0 {
+            self.text(
+                x,
+                y + 1,
+                w,
+                &format!(
+                    "{}    ·    / {}",
+                    self.lang.results(t.catalog.len()),
+                    self.lang.search_label()
+                ),
+                DIM,
+            );
         } else {
             self.text(
                 x,
@@ -283,6 +321,21 @@ impl Screen<'_> {
                 DIM,
             );
         }
+        let presets = t.category == 0;
+        if presets {
+            let labels = [
+                self.lang.shelf_all(),
+                self.lang.shelf_fav(),
+                self.lang.shelf_recent(),
+            ];
+            for (i, label) in labels.iter().enumerate() {
+                let item = Rect::new(x + i as u16 * (w / 3), y + 2, w / 3 - 1, 1);
+                let selected = t.shelf.filter == i;
+                self.paint(item, if selected { AMBER } else { TILE });
+                self.center(item, label, bold(if selected { BG } else { DIM }));
+                self.hits.push((item, Hit::Collection(i)));
+            }
+        }
         if t.catalog.is_empty() {
             self.text(
                 x,
@@ -290,18 +343,40 @@ impl Screen<'_> {
                 w,
                 if t.query.is_some() {
                     self.lang.no_results()
+                } else if presets && t.shelf.filter == 1 {
+                    self.lang.no_favorites()
+                } else if presets && t.shelf.filter == 2 {
+                    self.lang.no_recent()
                 } else {
                     self.lang.empty_dir()
                 },
                 INK,
             );
         }
-        let list = Rect::new(x, y + 3, w, h - 3);
+        let offset = if presets && h >= 12 { 4 } else { 3 };
+        let list = Rect::new(x, y + offset, w, h - offset);
         for (row, i) in window(t.index, t.catalog.len(), list.height as usize).enumerate() {
+            let mut line = list;
+            if presets {
+                let star = Rect::new(x, list.y + row as u16, 3, 1);
+                let marked = t
+                    .catalog
+                    .get(i)
+                    .is_some_and(|entry| t.shelf.favorites.contains(entry));
+                self.paint(star, if i == t.index { KEY } else { BAR });
+                self.center(
+                    star,
+                    if marked { "★" } else { "☆" },
+                    bold(if marked { AMBER } else { DIM }),
+                );
+                self.hits.push((star, Hit::Favorite(i)));
+                line.x += 3;
+                line.width -= 3;
+            }
             match t.catalog.get(i) {
                 Some(Entry::File(path)) => {
                     let display = path.strip_prefix(&dir).unwrap_or(path).to_string_lossy();
-                    self.item(list, row, i, i == t.index, &display);
+                    self.item(line, row, i, i == t.index, &display);
                 }
                 Some(&Entry::Factory(index)) => {
                     let name = FACTORY[index];
@@ -323,7 +398,7 @@ impl Screen<'_> {
                         name,
                         descriptions[index]
                     );
-                    self.item(list, row, i, i == t.index, &title);
+                    self.item(line, row, i, i == t.index, &title);
                 }
                 None => break,
             }

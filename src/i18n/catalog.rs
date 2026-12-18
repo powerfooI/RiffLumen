@@ -88,6 +88,51 @@ labels! {
     language_button: "F6 EN", "F6 中";
     language_help: "F6  Language", "F6  切换语言";
 
+    // Audition, library collections and performance
+    compare_title: "A/B   /   COMPARE", "A/B   /   音色对比";
+    perf_title: "DSP   /   PERFORMANCE", "DSP   /   实时性能";
+    match_label: "Match", "响度匹配";
+    match_on: "N  Match ON", "N  匹配开启";
+    match_off: "N  Match OFF", "N  匹配关闭";
+    match_failed: "Loudness analysis failed", "响度分析失败";
+    compare_keys: "Tab Switch   1–0 or L Load   N Match   Y Reamp   O Loop   C Keep active   Esc Back", "Tab 切换   1–0 或 L 加载   N 匹配   Y 干声   O 循环   C 保留当前   Esc 返回";
+    compare_short: "Tab A/B  L Load  N Match  C Keep", "Tab 切换  L 载入  N 匹配  C 留当前";
+    compare_tip: "Choose a different preset for this side. F7 switches sides on other pages.", "为当前一侧选择另一个音色。其他页面按 F7 随时切换。";
+    compare_tip_short: "F7 Switch from other pages", "F7 在其他页面切换音色";
+    swap_label: "Tab  Switch", "Tab  切换";
+    keep_label: "C  Keep active", "C  保留当前";
+    keep_short: "C  Keep", "C 留当前";
+    load_short: "L  Load", "L 载入";
+    reamp_tip: "R to record a dry take or choose one in L → TAKES", "R 录制干声，或在 L → TAKES 中选择录音";
+    reamp_button: "Y Reamp", "Y 重放干声";
+    loop_button: "O Loop", "O 循环";
+    play_button: "Enter Play", "Enter 播放";
+    pause_button: "Enter Pause", "Enter 暂停";
+    load_label: "L  Load preset", "L  载入音色";
+    matching_detail: "Match reduces the louder side in the monitor only. Recordings retain their levels.", "仅衰减较响一侧的监听音量，录音保留原始电平。";
+    synth_reference: "Plucked reference  ·  2 s", "合成拨弦参考  ·  2 秒";
+    dry_reference: "Dry take  ·  first 6 s max", "干声参考  ·  最长取前 6 秒";
+    trim: "Monitor trim", "监听补偿";
+    estimate: "Estimated level", "估算响度";
+    perf_keys: "Space Monitor   H or Esc Back", "空格 监听   H 或 Esc 返回";
+    perf_detail: "Timing covers the effects chain. Queue fill is sampled after writing.", "计时范围为效果链。队列占用在每次写入后采样。";
+    perf_idle: "Start monitoring for live statistics.", "启动监听后显示实时数据";
+    dsp_time: "DSP time", "处理耗时";
+    dsp_max: "Max DSP", "最大耗时";
+    budget: "Block budget", "每块预算";
+    fill: "Queue", "队列占用";
+    dsp_note: "IN and OUT are sample peaks. OUT is measured before limiting.", "IN 和 OUT 为采样峰值，OUT 在限幅前测量。";
+    search_label: "Search", "搜索";
+    shelf_all: "All", "全部";
+    shelf_fav: "Favorites", "收藏";
+    shelf_recent: "Recent", "最近";
+    no_favorites: "Press * on a preset to add it here.", "在预设上按 * 加入收藏";
+    no_recent: "Load a preset to see it here.", "加载预设后会显示在这里";
+    shelf_detail: "* Star   F All / Favorites / Recent", "* 收藏   F 全部 / 收藏 / 最近";
+    session_invalid: "Invalid session file", "会话文件无效";
+    route_missing: "Saved route unavailable. Check devices and levels before monitoring.", "上次的设备或通道不可用，开始监听前请检查设备和电平";
+    help_compare: "Compare / match / DSP", "对比 / 响度匹配 / 性能";
+    help_history: "Undo / redo", "撤销 / 重做";
     // Signal chain
     chain_title: "SIGNAL CHAIN", "SIGNAL CHAIN   /   效果链";
     chain_short: "CHAIN", "效果链";
@@ -201,6 +246,9 @@ labels! {
 }
 
 messages! {
+    resume_error(error: impl Display): "Resume failed · Autosave off · {error}", "恢复失败 · 已停用自动保存 · {error}";
+    history(undo: usize, redo:usize): "Ctrl+Z Undo {undo}    Ctrl+Y Redo {redo}", "Ctrl+Z 撤销 {undo}    Ctrl+Y 重做 {redo}";
+    level_gap(value:f32): "Level difference  {value:.1} LU", "原始响度差  {value:.1} LU";
     master_range(limit: i32): "Master volume ±{limit} dB", "调节总音量 ±{limit} dB";
     tiny_title(state: &str): "{state}  RIFFLUMEN   Q Quit", "{state}  RIFFLUMEN   Q 退出";
     drop_target(lane: &str, position: usize): "{lane}   Slot {position:02}   ·   Drop here", "{lane}   第 {position:02} 位   ·   松开放置";

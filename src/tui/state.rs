@@ -1,0 +1,190 @@
+//! Per-library desktop preferences. Headless commands never open this file.
+use super::{library, Language, Panel, Preset, Result, Settings};
+use library::Entry;
+use rifflumen::{
+    audio::Endpoint,
+    session::{Selection, MASTER_LIMIT_DB},
+};
+use serde::{Deserialize, Serialize};
+use std::{fs::File, io::Read, path::Path};
+
+const LIMIT: u64 = 2 * 1024 * 1024;
+const FILE: &str = "session.json";
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub(super) struct Shelf {
+    pub favorites: Vec<Entry>,
+    recent: Vec<Entry>,
+    #[serde(skip)]
+    pub filter: usize,
+}
+impl Shelf {
+    pub fn visit(&mut self, entry: Entry) {
+        self.recent.retain(|e| e != &entry);
+        self.recent.insert(0, entry);
+        self.recent.truncate(20);
+    }
+    pub fn toggle(&mut self, entry: Entry) {
+        if let Some(i) = self.favorites.iter().position(|e| e == &entry) {
+            self.favorites.remove(i);
+        } else {
+            self.favorites.push(entry);
+        }
+    }
+    pub fn section(&self) -> Option<&[Entry]> {
+        match self.filter {
+            1 => Some(&self.favorites),
+            2 => Some(&self.recent),
+            _ => None,
+        }
+    }
+    fn files(&mut self, mut f: impl FnMut(&Path) -> std::path::PathBuf) {
+        for e in self.favorites.iter_mut().chain(&mut self.recent) {
+            if let Entry::File(path) = e {
+                *path = f(path);
+            }
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Route {
+    id: String,
+    channel: usize,
+}
+
+impl Route {
+    fn remember(devices: &[Endpoint], selection: &Selection) -> Option<Self> {
+        let (index, channel) = selection.committed();
+        Some(Self {
+            id: devices.get(index)?.id(),
+            channel,
+        })
+    }
+    fn restore(&self, devices: &[Endpoint], selection: &mut Selection, stride: usize) -> bool {
+        let Some(i) = devices.iter().position(|d| d.id() == self.id) else {
+            return false;
+        };
+        if self.channel >= devices[i].channels.div_ceil(stride) {
+            return false;
+        }
+        selection.select(i, self.channel, false);
+        selection.channel = self.channel;
+        true
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct State {
+    version: u8,
+    language: String,
+    gain_db: i32,
+    input: Option<Route>,
+    output: Option<Route>,
+    board: Preset,
+    saved: Option<Preset>,
+    shelf: Shelf,
+    matching: bool,
+    compact: bool,
+}
+
+fn absolute_assets(mut board: Preset) -> Result<Preset> {
+    for pedal in board.lanes.iter_mut().flatten() {
+        if let Some(file) = &mut pedal.file {
+            *file = std::path::absolute(&*file)?;
+        }
+    }
+    Ok(board)
+}
+
+impl Panel {
+    pub(super) fn remember(&self, s: &Settings) -> Result<()> {
+        // A failed load may be recoverable on a later run (e.g. an offline IR drive).
+        if self.tools.protect_session {
+            return Ok(());
+        }
+        let ses = &self.session;
+        let mut state = State {
+            version: 1,
+            language: match self.lang {
+                Language::English => "en",
+                Language::Chinese => "zh",
+            }
+            .into(),
+            gain_db: ses.db,
+            input: Route::remember(&ses.inputs, &ses.input),
+            output: Route::remember(&ses.outputs, &ses.output),
+            board: absolute_assets(ses.board().clone())?,
+            saved: ses
+                .dirty()
+                .then(|| absolute_assets(ses.saved().clone()))
+                .transpose()?,
+            shelf: self.tools.shelf.clone(),
+            matching: self.tools.compare.enabled,
+            compact: self.deck.compact,
+        };
+        state
+            .shelf
+            .files(|p| p.strip_prefix(&s.home).unwrap_or(p).to_owned());
+        let bytes = serde_json::to_vec_pretty(&state)?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(self.lang.session_invalid().into());
+        }
+        library::atomic_write(&s.home.join(FILE), &bytes, true)
+    }
+
+    pub(super) fn restore(&mut self, s: &Settings) -> Result<()> {
+        let result = self.read_session(s);
+        self.tools.protect_session = result.is_err();
+        if result.is_err() && !s.explicit.gain {
+            self.session.db = self.session.db.min(0);
+        }
+        result
+    }
+
+    fn read_session(&mut self, s: &Settings) -> Result<()> {
+        let file = match File::open(s.home.join(FILE)) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut data = Vec::new();
+        file.take(LIMIT + 1).read_to_end(&mut data)?;
+        if data.len() as u64 > LIMIT {
+            return Err(self.lang.session_invalid().into());
+        }
+        let mut state: State = serde_json::from_slice(&data)?;
+        if state.version != 1 || !(-MASTER_LIMIT_DB..=MASTER_LIMIT_DB).contains(&state.gain_db) {
+            return Err(self.lang.session_invalid().into());
+        }
+        if !s.explicit.language {
+            self.lang = Language::parse(&state.language)?;
+        }
+        self.deck.compact = state.compact;
+        self.tools.compare.enabled = state.matching;
+        state.shelf.files(|p| s.home.join(p));
+        self.tools.shelf = state.shelf;
+        let ses = &mut self.session;
+        let input = state.input.map_or(ses.inputs.is_empty(), |r| {
+            r.restore(&ses.inputs, &mut ses.input, 1)
+        });
+        let output = state.output.map_or(ses.outputs.is_empty(), |r| {
+            r.restore(&ses.outputs, &mut ses.output, 2)
+        });
+        if !s.explicit.gain {
+            ses.db = if input && output {
+                state.gain_db
+            } else {
+                state.gain_db.min(0)
+            };
+        }
+        if !input || !output {
+            self.message = self.lang.route_missing().into();
+        }
+        if !s.explicit.board {
+            let saved = state.saved.unwrap_or_else(|| state.board.clone());
+            ses.resume(state.board, saved)?;
+        }
+        Ok(())
+    }
+}

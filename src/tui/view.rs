@@ -1,3 +1,4 @@
+mod audition;
 mod chain;
 mod pages;
 use super::{dial, is_stomp, Hit, KeyCode, Language, Meter, Page, Panel, Settings, FACTORY};
@@ -144,6 +145,38 @@ impl Screen<'_> {
             .monitor
             .as_ref()
             .is_some_and(|m| m.practice.recorder.running());
+        let tail = (right - 10).saturating_sub(if rec && p.session.muted && w >= 90 {
+            15
+        } else if rec || p.session.muted || p.session.bypass {
+            9
+        } else {
+            0
+        });
+        let mut next = pad + 26;
+        if p.session.alternate().is_some() && next + 6 <= tail {
+            let (tag, tint) = if p.session.side_b() {
+                ("F7 B", BLUE)
+            } else {
+                ("F7 A", AMBER)
+            };
+            let slot = Rect::new(next, y, 6, 1);
+            self.paint(slot, KEY);
+            self.center(slot, tag, bold(tint));
+            self.hits.push((slot, Hit::Key(KeyCode::F(7))));
+            next += 7;
+        }
+        if p.tools.compare.enabled && next + 9 <= tail {
+            let cmp = &p.tools.compare;
+            let tag = if cmp.pending() {
+                "MATCH …".into()
+            } else {
+                format!("N {:+.1}dB", cmp.trim)
+            };
+            let slot = Rect::new(next, y, 9, 1);
+            self.paint(slot, KEY);
+            self.center(slot, &tag, bold(JADE));
+            self.hits.push((slot, Hit::Key(KeyCode::F(8))));
+        }
         if rec || p.session.muted || p.session.bypass {
             let text = if rec && p.session.muted && w >= 90 {
                 " ● REC · MUTE "
@@ -154,8 +187,7 @@ impl Screen<'_> {
             } else {
                 " BYPASS "
             };
-            let limit = pad + 24;
-            if right >= limit + 11 + width(text) {
+            if right >= pad + 35 + width(text) {
                 self.button(
                     Rect::new(right - 11 - width(text), y, width(text), 1),
                     text,
@@ -701,6 +733,9 @@ impl Screen<'_> {
                 ("X", self.lang.chain()),
                 ("L", self.lang.library()),
                 ("J", self.lang.practice()),
+                ("A", "A/B"),
+                ("N", self.lang.match_label()),
+                ("H", "DSP"),
                 ("S", self.lang.save()),
                 ("R", self.lang.record()),
                 ("G", self.lang.calibrate()),
@@ -762,6 +797,8 @@ impl Screen<'_> {
                     ("X", self.lang.chain()),
                     ("L", self.lang.library()),
                     ("J", self.lang.practice()),
+                    ("A", "A/B"),
+                    ("H", "DSP"),
                     ("Tab", self.lang.select()),
                     ("[]", self.lang.adjust()),
                     ("Q", self.lang.quit()),
@@ -807,6 +844,8 @@ impl Screen<'_> {
             ("X / L / S", self.lang.help_pages()),
             ("J / T / R", self.lang.help_practice()),
             ("Tab / [ ]", self.lang.help_knobs()),
+            ("A / N / H", self.lang.help_compare()),
+            ("Ctrl+Z / Y", self.lang.help_history()),
             ("Enter", self.lang.help_toggle()),
             ("B / E / M", self.lang.help_states()),
             ("+ -", master.as_str()),
@@ -815,8 +854,12 @@ impl Screen<'_> {
             ("G / F / Q", self.lang.help_tools()),
             ("? / Esc", self.lang.help_back()),
         ];
-        let start = y + 1 + (h - 13) / 2;
-        for (i, (key, desc)) in rows.iter().enumerate() {
+        let start = y + 1 + h.saturating_sub(15) / 2;
+        for (i, (key, desc)) in rows
+            .iter()
+            .filter(|(key, _)| h >= 15 || !matches!(*key, "Enter" | "? / Esc"))
+            .enumerate()
+        {
             self.text(x + 2, start + i as u16, 12, key, bold(AMBER));
             self.text(x + 15, start + i as u16, w - 16, desc, INK);
         }

@@ -4,17 +4,23 @@
 
 ## Language
 
-The terminal and command-line help start in English. Press **F6** on any page, including help, search and save, to switch between English and Simplified Chinese. On the main board you can also click the language button next to RIFFLUMEN. Switching languages keeps your current board, monitoring state and text entries intact. The change lasts until you quit.
+The first terminal session and command-line help default to English. Press **F6** on any page, including help, search and save, to switch between English and Simplified Chinese. On the main board you can also click the language button next to RIFFLUMEN. Switching languages keeps your current board, monitoring state and text entries intact. The TUI saves the selection on normal exit.
 
 | Setting | Scope |
 | --- | --- |
 | `--lang en` or `--lang zh` | Choose the startup language for this run, overriding the environment. |
 | `RIFFLUMEN_LANG` | Set to `en` or `zh` in your shell profile to choose a persistent default. |
-| No setting | Use English. An unrecognized environment value also falls back to English. |
+| No setting | Use the saved TUI language, then English. Command-line help ignores the session file. |
 
 Locale tags such as `en_US.UTF-8` and `zh-CN` work too. An unsupported language on the command line produces an error. Run `rifflumen --lang zh --help` to read the command-line guide in Chinese.
 
 Preset names, model names, filenames, parameter identifiers and shortcuts are shared across languages. Messages from the operating system, audio drivers and decoders may appear in their original language.
+
+## Resuming a session
+
+Quit with **Q** or **Ctrl+C** to save the active board, including pending edits, its save point, device identifiers, channels, MASTER, language, layout, matching preference, favorites and recent presets. RiffLumen replaces `session.json` atomically in the library root. A separate `--home` gives you a separate session. Press **S** to keep a named preset independently of this snapshot.
+
+Monitoring, recording and backing playback always start stopped. Check the restored level before pressing **Space**. If a device or channel is unavailable, the app uses its usual selection for that endpoint and drops any positive saved master boost. If session loading fails, including when a model is missing, RiffLumen keeps the startup board, drops any positive saved boost and disables autosave for that run to preserve the original file. Restore the missing asset before restarting, or move the unreadable session file aside to start fresh. You can still save individual presets with **S**. A preset or model chosen at the command line overrides the saved board. Use `--gain 0` to start at unity. Exports, imports, plug-ins and offline rendering ignore the session file.
 
 ## Monitoring and routing
 
@@ -29,6 +35,10 @@ Check the selected devices and channels before you start. Use the same audio int
 | 6 7 8 9 0 | BASS DI, GLASS, HEAVY, SWELL, DUAL |
 | F2–F5 | Recall shared user slots 1–4. |
 | F6 | Switch languages. |
+| A / F7 | Open the comparison page / switch the active side. |
+| N / F8 | Toggle loudness matching in the monitor. |
+| H / F9 | Show the performance page. In Practice, H still taps tempo. |
+| Ctrl+Z / Ctrl+Y | Undo / redo the last board change. |
 | Tab and Shift+Tab | Cycle through the four macro controls. |
 | [ ] or mouse wheel | Adjust a control. Click its title or press Enter to toggle it. |
 | B and E | Toggle global bypass and ambience respectively. |
@@ -43,7 +53,7 @@ Channel changes crossfade over one audio callback. Switching devices may cause a
 
 ## Levels and calibration
 
-MASTER now starts at 0 dB, up from −18 dB. **Turn down your headphones or speakers before enabling monitoring.** To use the previous level, start with `--gain -18`.
+MASTER starts at 0 dB on first use. Later sessions restore the last setting. **Turn down your headphones or speakers before enabling monitoring.** To use the previous level, start with `--gain -18`.
 
 Use **+** and **−** to adjust the guitar, backing track and click together. Switching presets preserves MASTER. The center position is 0 dB. The knob turns orange at +20 dB. At +60 dB, the signal amplitude increases 1,000 times before limiting. Raise the level gradually from 0 dB and reduce MASTER if OUT frequently shows CLIP.
 
@@ -56,9 +66,23 @@ If only one preset sounds quiet, calibrate that preset individually.
 3. Press **G** to measure again. Press **G** once more to apply the proposed preset level or **Esc** to cancel. The suggestion targets about −18 dBFS RMS during active playing, leaves 3 dB of sample peak headroom and adds at most 12 dB per pass. Results depend on your instrument and playing style.
 4. Press **S** to save. Monitor gain and device selections are independent of the preset. The live bus has a stereo-linked peak limiter at −1 dBFS. OUT shows the level before limiting. Recordings and offline float exports retain the original headroom, so check waveform peaks before playback.
 
+## Comparing two tones
+
+1. Choose a preset and press **A** on the board. The current sound stays in A. B starts as an editable copy and becomes the active side. These are two complete boards, each with its own A, B and POST signal lanes.
+2. Use a number key or **L** to load another preset into the active side. Click a card, press **←** or **→** to select a side, or **Tab** to switch. **Esc** leaves the page with the pair available. **F7** switches sides from the board, chain or practice page.
+3. To compare the same performance, record with **R**, stop with **R** and press **Y** to reamp. You can also open a dry WAV under **L → TAKES**. Use **O** to loop and **Enter** to play or pause. Switching sides keeps the playback position. A new chain can reset effect tails.
+4. Press **N** to match loudness. In a pair the louder side is attenuated toward the quieter one. Outside a pair, signals above −21 LUFS are attenuated toward that reference. Each adjustment is capped at 60 dB of attenuation. A silent or very short reference gives no correction.
+5. **C** on the comparison page keeps the active board and drops the alternate. Save any other edits first. The alternate and both undo histories are temporary.
+
+The meter estimates integrated loudness using the same two-second synthetic pluck for both sides. Loading a dry take substitutes up to its first six seconds at the original speed and pitch. Analysis runs in the background and keeps the previous trim until the new result is ready. An estimate can differ from your own playing. Matching changes only the monitored instrument, after the recording tap and before the backing, click, MASTER and limiter. Bypass suspends it. Preset files, calibration, recordings and offline renders keep their original levels.
+
+## Performance
+
+Press **H** on the board or **F9** to see the latest DSP block time, maximum since monitoring started, percentage of the block budget, output queue occupancy in frames, XRUN and peak meters. The queue is sampled after writing. The budget is block size divided by sample rate. DSP time covers the live effects processor including crossfades. It excludes device latency, playback, capture and output mixing. Dashes indicate unavailable measurements.
+
 ## Editing the signal chain
 
-Press **X** or click **Chain** at the bottom of the board. Press **0** on the board to try the dual-lane DUAL preset. A terminal of at least 100 × 32 is recommended. Smaller windows keep both lanes, POST and all 33 effects in the bank, with compact bars or text for parameters.
+Press **X** or click **Chain** at the bottom of the board. Press **0** on the board to try the dual-lane DUAL preset. A terminal of at least 100 × 32 is recommended. Smaller windows keep both lanes, POST and all 39 effects in the bank, with compact bars or text for parameters.
 
 A and B receive the same input. Signal flows from left to right and the mix feeds POST. With B empty you hear only A. Adding a first effect to B activates the preset's B mix. Leave A empty to use it as a dry path. Click a lane label on the left to access input gain, preset level and B mix under MASTER. A board can contain up to 32 blocks.
 
@@ -126,11 +150,13 @@ The library defaults to `$XDG_DATA_HOME/rifflumen` or, when unset, `~/.local/sha
 
 Press **L**, change categories with **← →**, select a file with **↑ ↓**, load it with **Enter** and refresh with **U**. Press **/** to search filenames, relative paths and factory preset names in the current category. Separate terms with spaces. Press **Esc** to clear the search. You can organize models and cabinets in subdirectories.
 
+On the PRESETS tab, click the star beside a preset or press `*` to add or remove a favorite, including while searching. Click the collection tabs or press **F** outside the search field to cycle All, Favorites and Recent. Recent lists up to 20 distinct built-in or local presets, newest first. Entries use file paths or factory indices so duplicate names stay distinct. Missing files disappear when you refresh. Collection order leaves MIDI program numbers unchanged.
+
 Press **V** to change the target lane. Loading a NAM from the library replaces the first amp in that lane and keeps the existing cabinet. Full-rig models usually include a cabinet, so bypass any redundant IR. A failed load leaves the current board intact. Models must match the engine sample rate.
 
 Cabinet IRs are resampled automatically. When you load a new IR from the library or replace the cabinet with `--strike --ir`, RiffLumen estimates an initial attenuation between −48 and 0 dB from the strongest frequency response across both channels. Edit and save the level on the chain page. Saved presets retain their stored levels. Specifying an IR on its own with `--ir` for offline rendering preserves the original level.
 
-Press **S** and enter a preset name. **Delete** clears it. Press **Enter** to save and press it again to confirm an overwrite. **Tab** switches to plug-in slots. Switching presets discards unsaved changes. Presets store block order, switch states, parameters, file references, level compensation and MIDI bindings. When moving the library, take the models and IRs with it. JSON files contain references to these assets.
+Press **S** and enter a preset name. **Delete** clears it. Press **Enter** to save and press it again to confirm an overwrite. **Tab** switches to plug-in slots. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo up to 64 board changes per side, including preset loads, macro and chain edits, calibration and MIDI edits. A new edit clears redo. Monitor gain, device routing, transport and file writes stay outside this history. Presets store block order, switch states, parameters, file references, level compensation and MIDI bindings. When moving the library, take the models and IRs with it. JSON files contain references to these assets.
 
 ## Moving and sharing presets
 

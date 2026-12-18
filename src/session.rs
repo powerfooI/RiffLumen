@@ -7,10 +7,22 @@ use crate::{
     preset::Preset,
     Diagnostic, Format, Rack, Result,
 };
-use std::time::{Duration, Instant};
+use std::{
+    collections::VecDeque,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// Symmetric master gain range, with unity at the center of the dial.
 pub const MASTER_LIMIT_DB: i32 = 60;
+
+fn monitor_gain(trim_db: f32) -> f32 {
+    if trim_db.is_finite() {
+        db(trim_db.clamp(-60., 0.))
+    } else {
+        1.
+    }
+}
 
 // Ampero II Stomp USB inputs 7/8 carry the dry L/R jacks (manual pp. 61–63).
 pub fn is_stomp(name: &str, channels: usize) -> bool {
@@ -63,6 +75,11 @@ impl Selection {
     pub fn pending(&self) -> bool {
         self.pending.is_some()
     }
+    /// Only persist routes whose handoff completed successfully.
+    pub fn committed(&self) -> (usize, usize) {
+        self.pending
+            .map_or((self.index, self.channel), |(i, ch, _)| (i, ch))
+    }
     fn active_channel(&self) -> usize {
         self.pending.map_or(self.channel, |(_, channel, _)| channel)
     }
@@ -81,6 +98,38 @@ impl Selection {
     }
 }
 
+// Editing and comparison happen entirely on the control thread. Each side
+// retains its own save point, including when undo crosses a preset recall.
+#[derive(Clone)]
+struct Revision {
+    board: Preset,
+    saved: Arc<Preset>,
+}
+
+struct Timeline {
+    now: Revision,
+    past: VecDeque<Revision>,
+    future: Vec<Revision>,
+}
+
+impl Timeline {
+    fn new(now: Revision) -> Self {
+        Self {
+            now,
+            past: VecDeque::new(),
+            future: Vec::new(),
+        }
+    }
+
+    fn commit(&mut self, next: Revision) {
+        if self.past.len() == 64 {
+            self.past.pop_front();
+        }
+        self.past.push_back(std::mem::replace(&mut self.now, next));
+        self.future.clear();
+    }
+}
+
 pub struct Session {
     pub inputs: Vec<Endpoint>,
     pub outputs: Vec<Endpoint>,
@@ -89,8 +138,10 @@ pub struct Session {
     pub db: i32,
     pub bypass: bool,
     pub muted: bool,
-    board: Preset,
-    saved: Preset,
+    edits: Timeline,
+    alternate: Option<Timeline>,
+    side_b: bool,
+    listen_gain: f32,
     pub monitor: Option<Monitor>,
     pub format: Format,
 }
@@ -127,21 +178,105 @@ impl Session {
             db: db.clamp(-MASTER_LIMIT_DB, MASTER_LIMIT_DB),
             bypass: false,
             muted: false,
-            saved: board.clone(),
-            board,
+            edits: Timeline::new(Revision {
+                saved: Arc::new(board.clone()),
+                board,
+            }),
+            alternate: None,
+            side_b: false,
+            listen_gain: 1.,
             monitor: None,
             format,
         }
     }
     pub fn board(&self) -> &Preset {
-        &self.board
+        &self.edits.now.board
+    }
+    pub fn saved(&self) -> &Preset {
+        &self.edits.now.saved
     }
     pub fn dirty(&self) -> bool {
-        self.board != self.saved
+        self.board() != self.saved()
     }
     pub fn mark_saved(&mut self, name: String) {
-        self.board.name = name;
-        self.saved.clone_from(&self.board);
+        self.edits.now.board.name = name;
+        let saved = Arc::new(self.board().clone());
+        let old = &self.edits.now.saved;
+        for step in self.edits.past.iter_mut().chain(&mut self.edits.future) {
+            if Arc::ptr_eq(&step.saved, old) {
+                step.saved = saved.clone();
+            }
+        }
+        self.edits.now.saved = saved;
+    }
+    /// Resume an edited snapshot without modifying its source file or
+    /// adding the initial program to the undo stack.
+    pub fn resume(&mut self, board: Preset, saved: Preset) -> Result<()> {
+        saved.validate()?;
+        self.publish(&board)?;
+        self.edits = Timeline::new(Revision {
+            board,
+            saved: Arc::new(saved),
+        });
+        Ok(())
+    }
+    pub fn history(&self) -> (usize, usize) {
+        (self.edits.past.len(), self.edits.future.len())
+    }
+    pub fn undo(&mut self) -> Result<()> {
+        if let Some(next) = self.edits.past.back().cloned() {
+            self.publish(&next.board)?;
+            self.edits.past.pop_back();
+            self.edits
+                .future
+                .push(std::mem::replace(&mut self.edits.now, next));
+        }
+        Ok(())
+    }
+    pub fn redo(&mut self) -> Result<()> {
+        if let Some(next) = self.edits.future.last().cloned() {
+            self.publish(&next.board)?;
+            self.edits.future.pop();
+            self.edits
+                .past
+                .push_back(std::mem::replace(&mut self.edits.now, next));
+        }
+        Ok(())
+    }
+
+    pub fn alternate(&self) -> Option<&Preset> {
+        self.alternate.as_ref().map(|t| &t.now.board)
+    }
+    pub fn side_b(&self) -> bool {
+        self.side_b
+    }
+    /// The first switch pins the current sound as A and selects a copy for B.
+    /// The transport, monitor and master never change ownership.
+    pub fn swap_sides(&mut self, trim_db: f32) -> Result<()> {
+        if let Some(other) = &self.alternate {
+            let next = other.now.board.clone();
+            let gain = monitor_gain(trim_db);
+            self.publish_with_trim(&next, gain)?;
+            self.listen_gain = gain;
+            std::mem::swap(&mut self.edits, self.alternate.as_mut().unwrap());
+        } else {
+            self.listen_trim(trim_db);
+            let copy = Timeline::new(self.edits.now.clone());
+            self.alternate = Some(std::mem::replace(&mut self.edits, copy));
+        }
+        self.side_b = !self.side_b;
+        Ok(())
+    }
+    pub fn end_comparison(&mut self) {
+        self.alternate = None;
+        self.side_b = false;
+    }
+    /// Attenuation of the monitored instrument only, applied after capture.
+    pub fn listen_trim(&mut self, db: f32) {
+        self.listen_gain = monitor_gain(db);
+        if let Some(m) = &mut self.monitor {
+            m.controller.set_listen_gain(self.listen_gain);
+        }
     }
     /// Reclaim retired graphs and complete delayed route changes. Only the
     /// control thread can wait for device handoff or finalize a recording.
@@ -178,8 +313,10 @@ impl Session {
     }
 
     pub fn stop(&mut self) -> Result<()> {
-        self.input.pending = None;
-        self.output.pending = None;
+        for route in [&mut self.input, &mut self.output] {
+            let (index, channel) = route.committed();
+            *route = Selection::new(index, channel);
+        }
         if let Some(mut monitor) = self.monitor.take() {
             if monitor.practice.recorder.running() {
                 monitor.practice.recorder.stop()?;
@@ -201,41 +338,53 @@ impl Session {
             .get(self.output.index)
             .ok_or(Diagnostic::NoOutput)?;
 
-        let controls = audio::Controls::default();
+        let controls = audio::Controls::with_listen_gain(self.listen_gain);
         self.update(&controls);
         let monitor = audio::start(
             input,
             output,
             (self.input.channel, self.output.channel * 2),
             self.format,
-            &self.board,
+            self.board(),
             controls,
         )?;
         self.monitor = Some(monitor);
         Ok(())
     }
     pub fn dials(&self) -> Dials {
-        Dials::read(&self.board)
+        Dials::read(self.board())
+    }
+    fn publish(&mut self, next: &Preset) -> Result<()> {
+        self.publish_with_trim(next, self.listen_gain)
+    }
+    fn publish_with_trim(&mut self, next: &Preset, gain: f32) -> Result<()> {
+        next.validate()?;
+        if let Some(m) = &mut self.monitor {
+            m.controller.submit_with_trim(next, gain)?;
+        } else if !next.same_topology(self.board()) && next.pedals().any(|fx| fx.file.is_some()) {
+            Rack::prepare(next, self.format)?;
+        }
+        Ok(())
     }
     pub fn apply(&mut self, next: Preset) -> Result<()> {
-        next.validate()?;
-        if self.monitor.is_none()
-            && !next.same_topology(&self.board)
-            && next.pedals().any(|fx| fx.file.is_some())
-        {
-            Rack::prepare(&next, self.format)?;
+        if &next != self.board() {
+            self.publish(&next)?;
+            self.edits.commit(Revision {
+                board: next,
+                saved: self.edits.now.saved.clone(),
+            });
         }
-        if let Some(m) = &mut self.monitor {
-            m.controller.submit(&next)?;
-        }
-
-        self.board = next;
         Ok(())
     }
     pub fn recall(&mut self, next: Preset) -> Result<()> {
-        self.apply(next)?;
+        if &next != self.board() || self.dirty() {
+            self.publish(&next)?;
+            self.edits.commit(Revision {
+                saved: Arc::new(next.clone()),
+                board: next,
+            });
+        }
         self.bypass = false;
-        self.saved.clone_from(&self.board);
         Ok(())
     }
     /// Performance controls 0–2 drive the graph macros, 3 controls monitoring.
@@ -255,7 +404,7 @@ impl Session {
             return Ok(());
         }
         let control = [Macro::Drive, Macro::Tone, Macro::Space][knob];
-        let mut next = self.board.clone();
+        let mut next = self.board().clone();
         if step.is_some() || !self.bypass || !control.read(&next).1 {
             control.change(
                 &mut next,
@@ -302,6 +451,16 @@ mod tests {
         input.select(2, 6, true);
         assert!(input.pending.is_none());
         assert_eq!(input.channel, 3);
+    }
+
+    #[test]
+    fn pending_route_is_not_restored_as_a_successful_selection() {
+        let mut route = Selection::new(2, 3);
+        route.select(5, 0, true);
+        assert_eq!(route.committed(), (2, 3));
+        route.pending.as_mut().unwrap().2 = Instant::now();
+        route.apply(|_, _| Ok(())).unwrap();
+        assert_eq!(route.committed(), (5, 0));
     }
 
     #[test]

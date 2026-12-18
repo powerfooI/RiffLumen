@@ -13,7 +13,15 @@ use rifflumen::{
 };
 use std::{env, path::PathBuf};
 
+#[derive(Default)]
+struct Overrides {
+    board: bool,
+    language: bool,
+    gain: bool,
+}
+
 struct Settings {
+    explicit: Overrides,
     rate: u32,
     size: usize,
     gain_db: i32,
@@ -24,6 +32,7 @@ struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            explicit: Overrides::default(),
             rate: 48000,
             size: 128,
             gain_db: 0,
@@ -53,10 +62,11 @@ fn choice(lang: Language, kind: Kind, index: usize, raw: &std::ffi::OsStr) -> Re
 
 fn run() -> Result<()> {
     let mut settings = Settings::default();
-    let mut lang = env::var("RIFFLUMEN_LANG")
+    let language = env::var("RIFFLUMEN_LANG")
         .ok()
-        .and_then(|tag| Language::parse(&tag).ok())
-        .unwrap_or_default();
+        .and_then(|tag| Language::parse(&tag).ok());
+    settings.explicit.language = language.is_some();
+    let mut lang = language.unwrap_or_default();
     let mut help = false;
     let (mut nam, mut ir, mut preset, mut export, mut render) = (None, None, None, None, None);
     let (mut pack, mut import) = (None, None);
@@ -71,8 +81,14 @@ fn run() -> Result<()> {
         };
         match arg.to_str() {
             Some("-h" | "--help") => help = true,
-            Some("--lang") => lang = Language::parse(&next()?.to_string_lossy())?,
-            Some(flag) if flag.starts_with("--lang=") => lang = Language::parse(&flag[7..])?,
+            Some("--lang") => {
+                lang = Language::parse(&next()?.to_string_lossy())?;
+                settings.explicit.language = true;
+            }
+            Some(flag) if flag.starts_with("--lang=") => {
+                lang = Language::parse(&flag[7..])?;
+                settings.explicit.language = true;
+            }
             Some("-V" | "--version") => {
                 println!("RiffLumen {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
@@ -180,6 +196,7 @@ fn run() -> Result<()> {
                 if !(-MASTER_LIMIT_DB..=MASTER_LIMIT_DB).contains(&db) {
                     return Err(lang.gain_range(MASTER_LIMIT_DB).into());
                 }
+                settings.explicit.gain = true;
                 settings.gain_db = db;
             }
             Some("--render") => render = Some((PathBuf::from(next()?), PathBuf::from(next()?))),
@@ -227,6 +244,13 @@ fn run() -> Result<()> {
     {
         return Err(lang.preset_source().into());
     }
+    settings.explicit.board = selected.is_some()
+        || preset.is_some()
+        || external
+        || echo
+        || engine.is_some()
+        || length.is_some()
+        || dedup.is_some();
     let mut board = if let Some(file) = preset {
         library::load(&file)?
     } else if let Some(index) = selected {

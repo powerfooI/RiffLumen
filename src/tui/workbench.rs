@@ -23,6 +23,8 @@ pub(super) enum Page {
     Library,
     Jam,
     Calibrate,
+    Compare,
+    Performance,
     Save,
 }
 #[derive(Default)]
@@ -36,6 +38,10 @@ pub(super) struct Tools {
     pub category: usize,
     pub asset_target: AssetTarget,
     pub catalog: library::Catalog,
+    pub shelf: super::state::Shelf,
+    pub protect_session: bool,
+    pub compare: super::compare::Comparison,
+    pub library_return: Page,
     pub query: Option<String>,
     pub name: String,
     pub confirm: bool,
@@ -74,6 +80,7 @@ impl Tools {
         self.page = match self.page {
             Add => Chain,
             Library if self.asset_target != AssetTarget::Auto => Chain,
+            Library => self.library_return,
             Save => self.previous,
             _ => Board,
         };
@@ -90,7 +97,24 @@ impl Tools {
         self.query = None;
         self.catalog = library::Catalog::default();
         self.catalog = library::Catalog::open(&s.home, Category::ALL[self.category])?;
+        self.refilter();
         Ok(())
+    }
+    pub fn visit(&mut self, entry: library::Entry) {
+        self.shelf.visit(entry);
+        if self.page == Library && self.shelf.filter == 2 {
+            self.refilter();
+        }
+    }
+    pub fn refilter(&mut self) {
+        let section = if self.category == 0 {
+            self.shelf.section()
+        } else {
+            None
+        };
+        self.catalog
+            .filter_collection(self.query.as_deref().unwrap_or_default(), section);
+        self.index = self.index.min(self.catalog.len().saturating_sub(1));
     }
     pub fn filter_key(&mut self, code: KeyCode) -> bool {
         let Some(query) = &mut self.query else {
@@ -101,6 +125,7 @@ impl Tools {
             KeyCode::Backspace => {
                 query.pop();
             }
+            KeyCode::Char('*') if self.category == 0 => return false,
             KeyCode::Char(c) if !c.is_control() && query.len() < 128 => query.push(c),
             KeyCode::Up
             | KeyCode::Down
@@ -111,8 +136,7 @@ impl Tools {
             | KeyCode::Right => return false,
             _ => return true,
         }
-        self.catalog
-            .filter(self.query.as_deref().unwrap_or_default());
+        self.refilter();
         self.index = 0;
         true
     }
@@ -161,6 +185,7 @@ impl Panel {
                 t.back();
                 if t.slot == 0 {
                     self.session.mark_saved(next.name);
+                    t.shelf.visit(library::Entry::File(path.clone()));
                     self.message = self.lang.saved(path.display());
                 } else {
                     self.message = self.lang.saved_slot(t.slot);
@@ -175,8 +200,18 @@ impl Panel {
     }
 
     pub(super) fn browse(&mut self, s: &Settings) -> Result<()> {
-        self.tools.open(Library);
         if self.tools.page == Library {
+            self.tools.back();
+        } else {
+            if self.tools.page == Compare {
+                self.tools.category = 0;
+            }
+            self.tools.library_return = if self.tools.page == Compare {
+                Compare
+            } else {
+                Board
+            };
+            self.tools.open(Library);
             self.tools.refresh(s)?;
         }
         Ok(())
@@ -206,6 +241,19 @@ impl Panel {
             Add => self.add_key(key.code, s),
             Library => self.library_key(key.code, s),
             Jam => self.jam_key(key.code),
+            Compare => match key.code {
+                KeyCode::Tab | KeyCode::BackTab => self.swap(),
+                KeyCode::Right if !self.session.side_b() => self.swap(),
+                KeyCode::Left if self.session.side_b() => self.swap(),
+                KeyCode::Char('c' | 'C') => {
+                    self.session.end_comparison();
+                    self.tools.page = Board;
+                    Ok(())
+                }
+                KeyCode::Char('o' | 'O' | 'y' | 'Y') | KeyCode::Enter => self.jam_key(key.code),
+                _ => Ok(()),
+            },
+            Performance => Ok(()),
             Board | Save | Calibrate => Ok(()),
         }
     }
@@ -221,10 +269,10 @@ impl Panel {
                 Message::Program(pc) => {
                     self.tools.learn = None;
                     let n = pc as usize;
-                    let board = if n < super::FACTORY.len() {
-                        super::factory(n)
+                    let (board, entry) = if n < super::FACTORY.len() {
+                        (super::factory(n), Some(library::Entry::Factory(n)))
                     } else if n < super::FACTORY.len() + library::PLUGIN_SLOTS {
-                        library::slot(&s.home, n - super::FACTORY.len() + 1)?
+                        (library::slot(&s.home, n - super::FACTORY.len() + 1)?, None)
                     } else {
                         let files = library::scan(&s.home, Category::Preset)?;
                         let Some(path) =
@@ -232,9 +280,15 @@ impl Panel {
                         else {
                             continue;
                         };
-                        library::load(path)?
+                        (
+                            library::load(path)?,
+                            Some(library::Entry::File(path.clone())),
+                        )
                     };
                     self.recall(board)?;
+                    if let Some(entry) = entry {
+                        self.tools.visit(entry);
+                    }
                     next = None;
                     self.sync();
                 }
@@ -381,6 +435,7 @@ impl Panel {
                 } else {
                     1
                 };
+                t.library_return = Chain;
                 t.page = Library;
                 t.refresh(s)?;
             }
@@ -423,6 +478,17 @@ impl Panel {
                 t.row = 0;
                 t.param = 0;
             }
+            KeyCode::Char('f' | 'F') if t.category == 0 => {
+                t.shelf.filter = cycle(t.shelf.filter, 3, true);
+                t.index = 0;
+                t.refilter();
+            }
+            KeyCode::Char('*') if t.category == 0 => {
+                if let Some(entry) = t.catalog.get(t.index).cloned() {
+                    t.shelf.toggle(entry);
+                    t.refilter();
+                }
+            }
             KeyCode::Char('u' | 'U') => t.refresh(s)?,
             KeyCode::Char('/') => t.query = Some(String::new()),
             KeyCode::Up | KeyCode::Down if !t.catalog.is_empty() => {
@@ -431,9 +497,11 @@ impl Panel {
             KeyCode::Enter => {
                 let path = match t.catalog.get(t.index).ok_or(self.lang.no_file())? {
                     library::Entry::Factory(i) => {
-                        let preset = super::factory(*i);
+                        let i = *i;
+                        let preset = super::factory(i);
                         self.recall(preset)?;
-                        self.tools.page = Board;
+                        self.tools.visit(library::Entry::Factory(i));
+                        self.tools.page = self.tools.library_return;
                         return Ok(());
                     }
                     library::Entry::File(path) => path.clone(),
@@ -443,7 +511,8 @@ impl Panel {
                     Category::Preset => {
                         let next = library::load(&path)?;
                         self.recall(next)?;
-                        self.tools.page = Board;
+                        self.tools.visit(library::Entry::File(path));
+                        self.tools.page = self.tools.library_return;
                     }
                     Category::Cabinet | Category::Model => {
                         let mut next = self.session.board().clone();
@@ -474,7 +543,11 @@ impl Panel {
                     Category::Backing | Category::Recording => {
                         let reamp = kind == Category::Recording
                             && path.to_string_lossy().ends_with("-dry.wav");
+                        let comparing = t.library_return == Compare;
                         self.load_track(path, reamp)?;
+                        if comparing {
+                            self.tools.page = Compare;
+                        }
                     }
                 }
             }
@@ -486,7 +559,9 @@ impl Panel {
         if self.tools.decoding.is_some() {
             return Err(self.lang.busy_loading().into());
         }
-        self.tools.page = Jam;
+        if self.tools.page != Compare {
+            self.tools.page = Jam;
+        }
         self.tools.decoding = Some(
             std::thread::Builder::new()
                 .name("track-decode".into())
@@ -520,6 +595,7 @@ impl Panel {
                 m.practice.load(track.clone());
                 m.practice.play(true);
             }
+            self.tools.compare.reset_source();
             self.tools.audio = Some(track);
         }
         Ok(())
