@@ -21,6 +21,7 @@ cargo doc --locked --no-deps --open
 | wav | Block streaming for offline rendering using the same Rack |
 | src/tui | Input dispatch, presentation state, terminal drawing and mouse hit testing |
 | plugin | Host parameters, preloaded program bank and variable-to-fixed buffer adapter |
+| [crates/rifflumen-ampero](ampero-conversion.md) | Optional offline reader and CLI. Depends on the library with only `sharing` enabled. All Ampero export parsing and effect mappings stay here. |
 
 A preset stores three ordered lists. Path A is the primary path. B runs in parallel from the same input, with a linear blend expressed as B's percentage. Empty B disables the split. The third list runs after the merge. Input trim precedes the split, preset level follows the common bus. Pedals may repeat. Each processor owns independent state. A frame is two f32 samples, with mono guitar input duplicated. The amp stages intentionally sum to mono. The post bus can generate and preserve width.
 

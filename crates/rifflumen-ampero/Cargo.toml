@@ -1,0 +1,19 @@
+[package]
+name = "rifflumen-ampero"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Offline Ampero II Stomp preset converter for RiffLumen"
+
+[dependencies]
+rifflumen = { path = "../..", default-features = false, features = ["sharing"] }
+base64 = "0.22"
+lzo = "0.1.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+hound = "3.5"
+tempfile = "3"

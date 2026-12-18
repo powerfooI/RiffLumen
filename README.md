@@ -112,6 +112,8 @@ The 0.2 series focuses on local playing and recording. Use your own models, IRs 
 
 All factory sounds are independent implementations. [STRIKE](docs/ampero.md#strike-preset) recreates the eight-block layout of factory preset A00-1, including separate overdrive, amp head, cabinet, stereo dual delay and concert hall reverb. Its sound has yet to be calibrated against Ampero hardware recordings.
 
+Have an Ampero II Stomp export? [Convert a local `.prst` file or folder](docs/ampero-conversion.md) into editable presets. The separate offline converter covers the eight STRIKE effects and reports unsupported blocks by slot.
+
 RiffLumen is released under the [MIT license](LICENSE). Third-party libraries retain their own licenses. Users supply their own models, IRs and audio. See [dependencies and distribution](docs/dependencies.md).
 
 [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
