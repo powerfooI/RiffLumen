@@ -113,11 +113,24 @@ impl Head {
         }
     }
     pub fn run(&mut self, block: &mut [Frame], rate: f32, p: &[f32]) {
+        // Selectable voicings share the oversampled valve stages. Voice 0
+        // is the original 2204 transfer used by the six-control head.
+        let (input_gain, cutoff, stage, bright_gain, mid_hz, scoop, output) =
+            match p.get(6).copied().unwrap_or_default() as u8 {
+                1 => (0.58, 74., 1.40, 0.42, 480., -4., 0.68),
+                2 => (0.52, 93., 1.85, 0.86, 880., 1., 0.44),
+                3 => (0.55, 86., 2.45, 0.52, 620., 0., 0.29),
+                4 => (1.32, 152., 3.75, 0.94, 780., 1.5, 0.21),
+                5 => (2.14, 188., 4.68, 0.71, 490., -4.5, 0.22),
+                6 => (0.26, 33., 1.65, 0.19, 360., 0., 0.34),
+                7 => (0.42, 61., 1.18, 0.27, 810., -2., 0.81),
+                _ => (1., 145., 3.3, 1., 678., -1.5, 0.21),
+            };
         let params = [p[3], p[4], p[5], p[1]];
         if self.last != Some(params) {
             for (stage, (hz, q, gain)) in self.eq.iter_mut().zip([
                 (118., 0.74, 0.17 * (p[3] - 50.)),
-                (678., 0.63, 0.16 * (p[4] - 50.) - 1.5),
+                (mid_hz, 0.63, 0.16 * (p[4] - 50.) + scoop),
                 (2150., 0.75, 0.14 * (p[5] - 50.)),
                 (4080., 0.9, 0.12 * (p[1] - 50.) + 2.),
             ]) {
@@ -127,13 +140,13 @@ impl Head {
         }
         let fs = rate * OS as f32;
         let bright = pole(fs, 1250.);
-        let low = pole(fs, 145.);
-        let coupling = pole(fs, 48.);
+        let low = pole(fs, cutoff);
+        let coupling = pole(fs, if cutoff < 40. { 20. } else { 48. });
         let dc = pole(fs, 28.);
         let follow = pole(fs, 4.);
-        let drive = 7.5 * db((p[0] - 50.) * 0.36) * (p[0] / 5.).min(1.);
+        let drive = 7.5 * db((p[0] - 50.) * 0.36) * (p[0] / 5.).min(1.) * input_gain;
         let master = p[2] * 0.024;
-        let boost = 1.1 - 0.009 * p[0];
+        let boost = (1.1 - 0.009 * p[0]) * bright_gain;
         for frame in block {
             let input = (frame[0] + frame[1]) * 0.5;
             let step = (input - self.prev) / OS as f32;
@@ -143,7 +156,8 @@ impl Head {
                 let bright_x = x + boost * self.bright.high(x, bright);
                 let first = (bright_x * drive).tanh();
                 // Asymmetric cold stage and AC coupling ahead of the master.
-                let cold = (self.interstage.high(first, low) * 3.3 + 0.42).tanh() - 0.42_f32.tanh();
+                let cold =
+                    (self.interstage.high(first, low) * stage + 0.42).tanh() - 0.42_f32.tanh();
                 let pre =
                     (self.coupling.high(cold, coupling) * 1.85 - 0.12).tanh() + 0.12_f32.tanh();
                 self.sag += follow * (pre.abs() - self.sag);
@@ -155,7 +169,7 @@ impl Head {
             for band in &mut self.eq {
                 y = band.tick(y);
             }
-            *frame = [y * 0.21; 2];
+            *frame = [y * output; 2];
         }
     }
 }
@@ -226,6 +240,125 @@ impl CabFilter {
                 if p[2] < 20001. {
                     *v = self.high[c].tick(*v, hi);
                 }
+            }
+        }
+    }
+}
+
+// Generate a short cabinet or instrument-body impulse off the audio thread.
+// The resonant frequencies, damping and reflection paths are original models.
+pub(super) fn speaker(rate: u32, p: &[i16]) -> Vec<f32> {
+    let fs = rate as f32;
+    let profile = p[3] as usize;
+    let acoustic = profile >= 10;
+    // Air resonance, cone/body resonance, upper bandwidth and midrange.
+    let (fundamental, color, cutoff, mid) = [
+        (148., 3180., 5900., 1.),
+        (119., 2620., 5400., -2.),
+        (108., 2830., 5600., 0.),
+        (125., 3460., 6300., 2.),
+        (96., 3020., 6000., -3.),
+        (113., 2300., 4850., 2.5),
+        (104., 2780., 5420., 1.5),
+        (93., 3680., 5130., -2.),
+        (65., 1850., 6700., 0.),
+        (57., 1630., 5800., -1.),
+        (101., 205., 11600., -3.),
+        (118., 234., 12500., -1.),
+        (91., 187., 10400., -4.),
+        (132., 248., 12800., 0.),
+        (258., 492., 13400., 3.),
+        (55., 116., 5100., -1.),
+    ][profile];
+    let mic = [1., 0.78, 1.14, 0.88][p[4] as usize];
+    let edge = p[5] as f32 * 0.08;
+    let pole_bass = pole(fs, fundamental * 0.56);
+    let mut bass = [Low::default(); 2];
+    let mut lp =
+        [0.56, 0.92].map(|q| Biquad::lowpass(fs, (cutoff * mic * (1. - edge)).min(fs * 0.44), q));
+    let mut bands = if acoustic {
+        [
+            (fundamental, 5., 6.),
+            (color, 4., 5.),
+            (color * 1.53, 3., -4.),
+            (color * 2.3, 3.8, 3.),
+            (820., 1., mid),
+            (1820., 1.5, -2.),
+            (3770., 0.8, 2.),
+        ]
+    } else {
+        [
+            (fundamental, 1.35, 6.5),
+            (325., 1.35, -3.),
+            (810., 1.1, mid),
+            (color * 0.74, 2.7, -3.),
+            (color, 2., 5. - edge * 7.),
+            (color * 1.31, 3., -4.),
+            (color * 1.63, 3., 3.),
+        ]
+    }
+    .map(|(hz, q, gain)| Peak::new(fs, hz, q, gain));
+    let mut ir = vec![0.; (fs * 0.048) as usize];
+    ir[0] = 0.85;
+    for (ms, level) in [(0.28, -0.13), (0.72, 0.17), (1.56, -0.08), (3.3, 0.06)] {
+        let delay = ms * (if acoustic { 1.65 } else { 1. } + edge);
+        ir[(delay * 0.001 * fs) as usize] = level;
+    }
+    for value in &mut ir {
+        for f in &mut bass {
+            *value = f.high(*value, pole_bass);
+        }
+        for f in &mut bands {
+            *value = f.tick(*value);
+        }
+        for f in &mut lp {
+            *value = f.tick(*value);
+        }
+    }
+    ir
+}
+
+#[derive(Default)]
+pub(super) struct Envelope {
+    env: f32,
+    phase: f32,
+    state: [Frame; 2],
+}
+impl Envelope {
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32], swell: bool) {
+        let release = (-1. / (0.024 * rate)).exp();
+        if swell {
+            let threshold = db(p[2]);
+            let step = 1000. / (rate * p[0]);
+            for x in data {
+                self.env = (self.env * release).max(x[0].abs()).max(x[1].abs());
+                if self.env >= threshold {
+                    self.phase = (self.phase + step).min(1.);
+                } else {
+                    self.phase = (self.phase - 100. / rate).max(0.);
+                }
+                let gain = self.phase * (1. + (self.phase - 1.) * p[1] * 0.01);
+                *x = x.map(|s| s * gain);
+            }
+            return;
+        }
+        // Topology-preserving state-variable bandpass, stereo-linked envelope.
+        let damping = 1.2 - p[2] * 0.01;
+        for x in data {
+            self.env = (self.env * release).max(x[0].abs()).max(x[1].abs());
+            let sweep = if p[4] > 0. {
+                self.phase = (self.phase + p[4] * 0.001 / rate) % 8.;
+                [0.2, 0.7, 0.3, 0.9, 0.5, 1., 0.7, 0.35][self.phase as usize]
+            } else {
+                (self.env * (1. + 0.24 * p[0])).min(1.)
+            };
+            let g = (0.5 * TAU * (100. + p[1] * 8. + sweep * 2500.) / rate).tan();
+            let a = 1. / (1. + g * (g + damping));
+            for (s, [bp, lp]) in x.iter_mut().zip(&mut self.state) {
+                let band = (*bp + g * (*s - *lp)) * a;
+                *lp += 2. * g * band;
+                *bp = 2. * band - *bp;
+                *s += p[3] * 0.01 * (band * damping * 1.6 - *s);
             }
         }
     }

@@ -1,9 +1,11 @@
 //! Offline, one-way conversion of Ampero II Stomp editor presets.
 //! Vendor data stays in the report. Only native objects reach the player.
 mod decode;
+pub mod factory;
 mod mapping;
+mod voices;
 
-pub use decode::{decode, Block, Patch, Routing, Scene};
+pub use decode::{decode, Block, Mixer, Patch, Routing, Scene};
 pub use mapping::{Reason, Warning};
 use rifflumen::{
     library,

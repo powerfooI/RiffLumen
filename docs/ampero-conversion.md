@@ -1,6 +1,36 @@
-# Convert an Ampero II Stomp export
+# Ampero II Stomp presets
 
 `rifflumen-ampero` reads local `.prst` files and writes ordinary editable RiffLumen presets. Conversion runs offline without an audio or MIDI device. After conversion, the player and WAV renderer need only the preset and any bundled assets. The converter never writes to the pedal.
+
+## Factory bank
+
+Use a local **Ampero II Stomp (MP-300) firmware 2.4.0 or 2.4.1** update file. The reader opens the file read-only, checks the model, version, lengths and per-patch CRCs, then decodes the preset section. It never runs the updater. Both versions contain the same 99 factory patch records.
+
+```sh
+cargo run --release --locked -p rifflumen-ampero -- factory \
+  "Ampero II Stomp Firmware V2.4.1.bin" --install
+cargo run --release --locked -p rifflumen
+```
+
+Press **L**, **/**, enter a number such as `A07-2` or a name such as `Dual Plexi`, then press **Enter** to recall it and **X** to edit it. The ten built-in presets and number shortcuts stay unchanged. Use a build containing the new effects to play these JSON files.
+
+- The bank covers **A00-1 through A32-3**. A33-1 through A99-3 are empty user locations. A02-1 also has S2 and S3 files. Their sparse records inherit unset parameters and switches from the first scene. The two extra scenes produce identical audio with the available controls.
+- `--install` selects the default RiffLumen library. Use `--out ./my-library` instead to prepare a separate collection. Pass `--home ./my-library` to the player to open it. Presets and reports are stored under `presets/Ampero II Stomp/` and `reports/Ampero II Stomp/`. A previous collection is never overwritten.
+- The importer requires a mapping for every occupied slot before writing. It uses the native engine to measure a synthetic plucked reference at 48 kHz and sets a static output trim, targeting −21 dBFS RMS and at most −7 dBFS peak on that reference with up to 18 dB of boost. A00-1 retains STRIKE's existing gain. Actual instrument levels will vary.
+
+### Sound and coverage
+
+The two banks use 206 distinct algorithm IDs across 848 occupied slots in the first scenes. The converter maps each ID to one or more editable native effects. Its reports preserve the source controls and switch states. The 72 serial and 27 split/mix layouts were checked against both update files. A fixed 48 kHz dry take rendered through all 101 resulting files on macOS. Hardware recordings have yet to be compared.
+
+| Source family | Native interpretation and limits |
+| --- | --- |
+| Amps and preamps | Amp Stack uses eight voicings with different input gain, coupling, EQ and saturation. Related amp models share a voicing. Acoustic preamps use peaks and EQ. |
+| Cabinets and instrument IRs | Speaker synthesizes 16 responses with mic and position controls. The bank is self-contained and contains no vendor impulses or model captures. |
+| Gates, dynamics, drive and EQ | Gates, compressor, boosts, drives and cascaded parametric EQ bands. Native gain tapers, clipping and envelope times differ. Editing a compound block can require switching multiple pedals. |
+| Modulation, pitch and filters | Chorus, flanger, tremolo, phaser, Auto Swell, Auto Filter and a three-voice Harmonizer. Harmony uses fixed intervals. Rotary, step patterns, detuning and octave tracking are approximations. |
+| Delay and reverb | Stereo Delay supports independent tap lengths, ping-pong, reverse grains and four-tap patterns. Sync divisions use the selected scene tempo. Reverb families share a modulated hall with different decay tapers. Shimmer uses a pitch stage. |
+
+In the repository only synthetic records are used for tests. Keep device firmware, original editor files, generated collections and reports local. The importer supports the two listed Stomp versions. Other family members and newer revisions need separate validation.
 
 ## Try it with the included fixture
 
@@ -72,12 +102,12 @@ Files over 128 KiB, expanded streams over 16 KiB and unfamiliar layouts are reje
 | `0x0b000022` | Dual Delay | Scene tempo, four feedback paths, mix, cuts and level. Fixed quarter and dotted eighth divisions. |
 | `0x0c00000d` | Concert | Pre-delay, decay, mix, low and high damping and modulation |
 
-Other algorithms are reported and skipped unless replaced. Native effects approximate the hardware sound. Values are rounded to native integer units and clamped to the shared parameter catalog. Patch level is estimated as linear amplitude relative to 50, converted to whole dB. Zero uses the native −48 dB floor. The eight-block STRIKE chain retains its +3 dB compensation at nonzero levels.
+The table details the original STRIKE controls. The wider factory mappings above also apply to individual exports. Unrecognized algorithms are reported and skipped unless replaced. Values are rounded to native integer units and clamped to the shared parameter catalog. Patch level is estimated as linear amplitude relative to 50, converted to whole dB. Zero uses the native −48 dB floor. The eight-block STRIKE chain retains its +3 dB compensation at nonzero levels.
 
 ## Routing and scenes
 
 - A serial chain uses lane A followed by POST. A00-1's B1 and B2 become POST 1 and 2, leaving parallel lane B empty.
-- Independent paths use A and B with a common input and equal blend. For a split and merge inside A, the converter copies the common prefix into both lanes and places the suffix in POST. These routing variants have synthetic test coverage. Physical input selection, pan, split filters, mixer gains and hardware controller assignments are not reproduced.
-- A preset contains one scene. The default is scene 1. Select another active scene with `--scene 1` through `--scene 5` and a different output directory. Other active scenes remain in the report. Live scene switching and pedal-specific trail switches are unavailable.
+- Independent paths use A and B with a common input and equal blend. For a split and merge inside A, the converter copies the common prefix into both lanes and places the suffix in POST. Branch levels and balance set the blend. Pan blocks precede the merge. Physical input selection, split filters, absolute mixer gain and hardware controller assignments are not reproduced.
+- A preset contains one scene. For individual exports the default is scene 1. Select another active scene with `--scene 1` through `--scene 5` and a different output directory. Other active scenes remain in the report. Factory import writes all active scenes automatically. Live scene switching and pedal-specific trail switches are unavailable.
 
 For library use, `rifflumen_ampero::decode` and `Patch::to_preset` work in memory. The CLI uses `rifflumen_ampero::convert` for the same conversion plus file handling, validation, reporting and packing.

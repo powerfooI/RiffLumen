@@ -104,12 +104,49 @@ catalog! {
         param("Low Cut","Hz",100,1000,400,10),param("High Cut","Hz",1000,10000,10000,100),pct("Level",50)],
     Concert => "Concert" [param("Pre Delay","ms",0,300,60,1),pct("Decay",45),pct("Mix",18),
         pct("Low Damp",75),pct("Hi Damp",50),pct("Mod",50)],
+    Stack => "Amp Stack" [pct("Gain",35),pct("Presence",50),pct("Master",50),
+        pct("Bass",50),pct("Middle",50),pct("Treble",50),param("Voice","",0,7,1,1)],
+    Speaker => "Speaker" [pct("Volume",50),param("Low Cut","Hz",19,2000,19,1),
+        param("High Cut","Hz",2000,20001,20001,1),param("Cabinet","",0,15,2,1),
+        param("Mic","",0,3,0,1),param("Position","",0,5,0,1)],
+    StereoDelay => "Stereo Delay" [param("Time L","ms",10,2000,500,1),param("Feedback","%",0,90,28,1),pct("Mix",18),
+        param("Time R","ms",10,2000,375,1),pct("Tone",70),pct("Mod",0),param("Mode","",0,3,0,1),pct("Level",50)],
+    Swell => "Auto Swell" [param("Attack","ms",5,2000,300,5),pct("Curve",50),THRESHOLD],
+    Sweep => "Auto Filter" [pct("Sense",40),pct("Freq",40),pct("Resonance",45),MIX,
+        param("Step","mHz",0,12000,0,50)],
+    Voices => "Harmonizer" [param("Voice 1","st",-24,24,12,1),pct("Level 1",30),
+        param("Voice 2","st",-24,24,-12,1),pct("Level 2",30),
+        param("Voice 3","st",-24,24,7,1),pct("Level 3",0),MIX],
 }
 
 impl Kind {
     /// Discrete settings which require preparing a new processor off the audio thread.
     pub fn choices(self, param: usize) -> &'static [&'static str] {
         match (self, param) {
+            (Self::Stack, 6) => &[
+                "British", "Clean", "Chime", "Vintage", "Hot", "Modern", "Bass", "Jazz",
+            ],
+            (Self::Speaker, 3) => &[
+                "1x10",
+                "1x12",
+                "2x12",
+                "Blue 2x12",
+                "4x10",
+                "Green 4x12",
+                "UK 4x12",
+                "US 4x12",
+                "Bass 2x10",
+                "Bass 4x10",
+                "Dread",
+                "Orchestra",
+                "Jumbo",
+                "Concert",
+                "Mandolin",
+                "Upright",
+            ],
+            (Self::Speaker, 4) => &["Dynamic", "Ribbon", "Condenser", "Room"],
+            (Self::Speaker, 5) => &["Center", "Cap", "Cone", "Edge", "Off axis", "Far"],
+            (Self::StereoDelay, 6) => &["Stereo", "Ping Pong", "Reverse", "Four Tap"],
             (Self::Nam, 2) => &["Auto", "Fast", "Reference"],
             (Self::Ir, 1) => &["Full", "8192", "2048", "512"],
             (Self::Ir, 2) => &["Off", "On"],
@@ -122,7 +159,7 @@ impl Kind {
     pub fn is_head(self) -> bool {
         matches!(
             self,
-            Self::Nam | Self::Crunch | Self::Strike | Self::Brit2204
+            Self::Nam | Self::Crunch | Self::Strike | Self::Brit2204 | Self::Stack
         )
     }
 }

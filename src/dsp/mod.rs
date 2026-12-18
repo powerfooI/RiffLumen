@@ -38,6 +38,9 @@ enum Processor {
     Green(rig::Green),
     Head(Box<rig::Head>),
     Dual(time::Dual),
+    Stereo(time::Stereo),
+    Voices(time::Voices),
+    Envelope(rig::Envelope),
     Concert(Box<time::Hall>),
     Classic(Crunch),
     British(Box<Amp>),
@@ -74,7 +77,10 @@ impl Unit {
         let processor = match p.kind {
             CustomGate => Processor::CustomGate(rig::Gate::default()),
             GreenDrive => Processor::Green(rig::Green::new(rate)),
-            Brit2204 => Processor::Head(Box::new(rig::Head::new(rate))),
+            Brit2204 | Stack => Processor::Head(Box::new(rig::Head::new(rate))),
+            StereoDelay => Processor::Stereo(time::Stereo::new(rate)),
+            Voices => Processor::Voices(time::Voices::new(rate)),
+            Swell | Sweep => Processor::Envelope(rig::Envelope::default()),
             DualDelay => Processor::Dual(time::Dual::new(rate)),
             Concert => Processor::Concert(Box::new(time::Hall::new(rate))),
             Crunch => Processor::Classic(crate::crunch::Crunch::new(rate)),
@@ -83,9 +89,11 @@ impl Unit {
                 let path = p.file.as_ref().ok_or("Missing NAM")?;
                 Processor::Neural(neural::Engine::load(path, rate, p.values[2])?)
             }
-            Ir | V30 => {
+            Ir | V30 | Speaker => {
                 let ir = if p.kind == V30 {
                     vec![rig::v30(rate)]
+                } else if p.kind == Speaker {
+                    vec![rig::speaker(rate, &p.values)]
                 } else {
                     impulse(
                         p.file.as_ref().ok_or("Missing IR")?,
@@ -127,6 +135,7 @@ impl Unit {
         let [time, feedback, ..] = self.values;
         match self.kind {
             Kind::DualDelay => time::Dual::tail(rate, &self.values),
+            Kind::StereoDelay => time::Stereo::tail(rate, &self.values),
             Kind::Concert => time::Hall::tail(rate, &self.values),
             Kind::Echo => rate * 6 / 10,
             Kind::Delay | Kind::Tape => {
@@ -141,7 +150,7 @@ impl Unit {
                 ((0.044 * 0.001_f32.ln() / (0.51 + 0.0045 * time).ln()).ceil() * rate as f32)
                     as usize
             }
-            Kind::Chorus | Kind::Pitch | Kind::Flanger | Kind::Doubler => rate / 16,
+            Kind::Chorus | Kind::Pitch | Kind::Voices | Kind::Flanger | Kind::Doubler => rate / 16,
             _ => self.ir_tail,
         }
     }
@@ -151,6 +160,9 @@ impl Unit {
             Processor::Green(f) => *f = rig::Green::new(rate),
             Processor::Head(f) => **f = rig::Head::new(rate),
             Processor::Dual(f) => f.reset(),
+            Processor::Stereo(f) => f.reset(),
+            Processor::Voices(f) => f.reset(),
+            Processor::Envelope(f) => *f = rig::Envelope::default(),
             Processor::Concert(f) => f.reset(),
             Processor::Classic(amp) => *amp = Crunch::new(rate),
             Processor::British(amp) => **amp = Amp::new(rate),
@@ -184,6 +196,9 @@ impl Unit {
             Processor::Green(f) => f.run(data, rate, p),
             Processor::Head(f) => f.run(data, rate, &self.values),
             Processor::Dual(f) => f.run(data, rate, &self.values),
+            Processor::Stereo(f) => f.run(data, rate, &self.values),
+            Processor::Voices(f) => f.run(data, rate, &self.values),
+            Processor::Envelope(f) => f.run(data, rate, &self.values, self.kind == Kind::Swell),
             Processor::Concert(f) => f.run(data, rate, &self.values),
             Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => {
                 let drive = db(p[0]);
@@ -223,13 +238,13 @@ impl Unit {
                 }
             }
             Processor::Cabinet(cabs, filter) => {
-                let gain = if self.kind == Kind::V30 {
+                let gain = if matches!(self.kind, Kind::V30 | Kind::Speaker) {
                     p[0] * 0.02
                 } else {
                     db(p[0])
                 };
                 cabs.process(data, gain);
-                if self.kind == Kind::V30 {
+                if matches!(self.kind, Kind::V30 | Kind::Speaker) {
                     filter.run(data, rate, p);
                 }
             }

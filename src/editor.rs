@@ -25,6 +25,7 @@ impl Macro {
                     Self::Drive if fx.kind.is_head() || fx.kind == Kind::Gain => 0,
                     Self::Tone if fx.kind == Kind::Tilt => 0,
                     Self::Tone if fx.kind == Kind::GreenDrive => 1,
+                    Self::Tone if fx.kind == Kind::Stack => 5,
                     Self::Space if fx.kind == Kind::Echo => 0,
                     Self::Space
                         if matches!(
@@ -33,6 +34,7 @@ impl Macro {
                                 | Kind::Delay
                                 | Kind::Reverb
                                 | Kind::DualDelay
+                                | Kind::StereoDelay
                                 | Kind::Concert
                         ) =>
                     {
@@ -148,7 +150,7 @@ impl Dials {
         let head = Macro::Drive.locate(p).map(|(l, i, _)| p.lanes[l][i].kind);
         Self {
             drive,
-            drive_percent: head == Some(Kind::Brit2204),
+            drive_percent: matches!(head, Some(Kind::Brit2204 | Kind::Stack)),
             drive_off: !d,
             tone,
             tone_off: !t,
@@ -157,7 +159,10 @@ impl Dials {
             linked_space: Macro::Space
                 .locate(p)
                 .is_some_and(|(l, i, _)| linked_reverb(p, l, i).is_some()),
-            external: !matches!(head, Some(Kind::Crunch | Kind::Strike | Kind::Brit2204)),
+            external: !matches!(
+                head,
+                Some(Kind::Crunch | Kind::Strike | Kind::Brit2204 | Kind::Stack)
+            ),
         }
     }
 }
@@ -202,7 +207,7 @@ pub fn load_asset_with_info(
             if let Some(i) = effects.iter().position(|x| {
                 x.kind == kind
                     || (kind == Kind::Nam && x.kind.is_head())
-                    || (kind == Kind::Ir && x.kind == Kind::V30)
+                    || (kind == Kind::Ir && matches!(x.kind, Kind::V30 | Kind::Speaker))
             }) {
                 AssetTarget::Replace(i)
             } else if kind == Kind::Ir {
@@ -216,7 +221,7 @@ pub fn load_asset_with_info(
                 AssetTarget::Insert(
                     effects
                         .iter()
-                        .position(|x| matches!(x.kind, Kind::Ir | Kind::V30))
+                        .position(|x| matches!(x.kind, Kind::Ir | Kind::V30 | Kind::Speaker))
                         .unwrap_or(effects.len()),
                 )
             }

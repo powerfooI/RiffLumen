@@ -2,11 +2,28 @@ use rifflumen::{preset::Kind, Result};
 use rifflumen_ampero::{convert, Asset, Options, Status};
 use std::{env, path::PathBuf, process::ExitCode};
 
-const USAGE: &str = "rifflumen-ampero convert <file.prst|directory> --out <new-directory> [--scene 1..5] [--nam A4=head.nam] [--ir A5=cab.wav]";
+const USAGE: &str = "rifflumen-ampero convert <file.prst|directory> --out <new-directory> [--scene 1..5] [--nam A4=head.nam] [--ir A5=cab.wav]\nrifflumen-ampero factory <firmware.bin> (--out <library> | --install)";
 
 fn run() -> Result<ExitCode> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
+        Some("factory") => {
+            let input = PathBuf::from(args.next().ok_or(USAGE)?);
+            let root = match args.next().as_deref() {
+                Some("--out") => PathBuf::from(args.next().ok_or(USAGE)?),
+                Some("--install") => rifflumen::library::home(),
+                _ => return Err(USAGE.into()),
+            };
+            if args.next().is_some() {
+                return Err(USAGE.into());
+            }
+            let n = rifflumen_ampero::factory::import(&input, &root)?;
+            println!(
+                "99 factory patches, {n} playable scenes in {}. See reports for approximations.",
+                root.display()
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
         Some("--help" | "-h") => {
             println!("{USAGE}");
             return Ok(ExitCode::SUCCESS);

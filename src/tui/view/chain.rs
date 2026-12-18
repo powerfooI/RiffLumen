@@ -23,7 +23,7 @@ const BANK: &[Group] = &[
         "DYN",
         Language::dynamics,
         JADE,
-        &[Gate, CustomGate, Compressor, Limiter, Volume],
+        &[Gate, CustomGate, Compressor, Limiter, Volume, Swell],
     ),
     (
         "DRV",
@@ -35,26 +35,26 @@ const BANK: &[Group] = &[
         "AMP",
         Language::amps,
         AMBER,
-        &[Brit2204, Crunch, Strike, Nam],
+        &[Brit2204, Crunch, Strike, Nam, Stack, Speaker],
     ),
     ("EQ", Language::tone, BLUE, &[V30, Ir, Tilt, Eq, Peak]),
     (
         "MOD",
         Language::modulation,
         LILAC,
-        &[MagicWah, Wah, Chorus, Flanger, Phaser],
+        &[MagicWah, Wah, Chorus, Flanger, Phaser, Sweep],
     ),
     (
         "DLY",
         Language::delays,
         ROSE,
-        &[DualDelay, Delay, Tape, Echo, Doubler],
+        &[DualDelay, Delay, Tape, Echo, Doubler, StereoDelay],
     ),
     (
         "FX",
         Language::effects,
         JADE,
-        &[Concert, Reverb, Tremolo, Pitch],
+        &[Concert, Reverb, Tremolo, Pitch, Voices],
     ),
 ];
 
@@ -74,6 +74,12 @@ fn name(kind: Kind, w: u16) -> &'static str {
         MagicWah => "M.Wah",
         GreenDrive => "808",
         Brit2204 => "2204",
+        Stack => "Head",
+        Speaker => "Spkr",
+        StereoDelay => "S.Dl",
+        Swell => "Swll",
+        Sweep => "VCF",
+        Voices => "Harm",
         V30 => "V30",
         Volume => "Vol",
         DualDelay => "Dual",
@@ -161,8 +167,8 @@ impl Screen<'_> {
         self.routes(preset, t, graph, rows, gutter);
         let footer = if h < 19 { h - 1 } else { h - 2 };
         let pitch = if h >= 40 { 2 } else { 1 };
-        let groups_y = footer - 5 * pitch - 1;
-        let bank_y = groups_y - u16::from(h >= 18);
+        let groups_y = footer - 6 * pitch - u16::from(h > 13);
+        let bank_y = groups_y - u16::from(h >= 18 && groups_y > graph.bottom() + 1);
         let inspector = Rect::new(pad, graph.bottom(), w, bank_y - graph.bottom());
         self.inspector(preset, t, inspector);
         if groups_y > bank_y {
@@ -452,17 +458,20 @@ impl Screen<'_> {
     }
 
     fn bank(&mut self, t: &Tools, area: Rect, pitch: u16) {
+        let header = u16::from(area.height > 6 * pitch);
         for (i, (code, group, color, kinds)) in BANK.iter().enumerate() {
             let n = BANK.len() as u32;
             let x = area.x + (area.width as u32 * i as u32 / n) as u16;
             let w = area.x + (area.width as u32 * (i as u32 + 1) / n) as u16 - x - 1;
             let head = Rect::new(x, area.y, w, 1);
-            self.paint(head, tint(*color));
-            let label = group(self.lang);
-            let heading = if width(label) <= w { label } else { code };
-            self.center(head, heading, bold(*color));
+            if header != 0 {
+                self.paint(head, tint(*color));
+                let label = group(self.lang);
+                let heading = if width(label) <= w { label } else { code };
+                self.center(head, heading, bold(*color));
+            }
             for (j, kind) in kinds.iter().enumerate() {
-                let y = area.y + 1 + pitch * j as u16;
+                let y = area.y + header + pitch * j as u16;
                 let rect = Rect::new(x, y, w, pitch);
                 let grabbed = t.chain.drag.is_some_and(|d| d.source == Source::New(*kind));
                 self.hits.push((rect, Hit::Bank(*kind)));
