@@ -395,3 +395,63 @@ fn recall_keeps_reverb_and_does_not_double_the_dry_signal() {
         assert!(block.as_flattened().iter().all(|x| (x - 0.25).abs() < 1e-6));
     }
 }
+
+#[test]
+fn shared_prefix_and_delayed_inverted_return_cross_block_boundaries() {
+    use rifflumen::preset::Branch;
+    let mut board = Preset::empty("Shared");
+    board.lanes[0].push(Pedal::new(Kind::Gain).with(&[6]));
+    board.lanes[1].push(Pedal::new(Kind::Gain).with(&[0]));
+    let json = serde_json::to_string(&board).unwrap();
+    assert!(!json.contains("routing"));
+    assert_eq!(board, serde_json::from_str(&json).unwrap());
+    board.routing.prefix = 1;
+    board.blend = 100;
+    board.routing.branches[1] = Branch {
+        db: -3,
+        pan: 100,
+        invert: true,
+        delay: 130,
+    };
+    let mut rack = Rack::prepare(&board, FORMAT).unwrap();
+    let mut block = [[0.; 2]; 128];
+    block[0] = [0.25; 2];
+    rack.process(&mut block);
+    assert_eq!(block, [[0.; 2]; 128]);
+    rack.process(&mut block);
+    assert_eq!(block[2][0], 0.);
+    assert!((block[2][1] + 0.25 * db(3.)).abs() < 1e-6);
+    rack.process(&mut block);
+    rack.reset();
+    block.fill([0.; 2]);
+    rack.process(&mut block);
+    assert_eq!(block, [[0.; 2]; 128]);
+    board.routing.branches[1].delay = 2049;
+    assert!(Rack::prepare(&board, FORMAT).is_err());
+}
+
+#[test]
+fn complementary_bands_recombine_at_unity_and_can_be_edited_live() {
+    let mut board = Preset::empty("Bands");
+    board.lanes[1].push(Pedal::new(Kind::Gain).with(&[0]));
+    board.routing.hz = 800;
+    let (mut ctl, mut audio) = live::prepare(&board, FORMAT, 1.).unwrap();
+    for k in 0..8 {
+        let mut block =
+            std::array::from_fn::<_, 128, _>(|i| [0.25, ((k * 128 + i) as f32 * 0.39).sin()]);
+        let original = block;
+        audio.process(&mut block, 1., false);
+        for (a, b) in block.as_flattened().iter().zip(original.as_flattened()) {
+            assert!((a - b).abs() < 1e-6);
+        }
+    }
+    board.routing.branches[0].pan = 100;
+    ctl.submit(&board).unwrap();
+    let mut block = [[0.; 2]; 128];
+    for _ in 0..12 {
+        block.fill([0.25; 2]);
+        audio.process(&mut block, 1., false);
+    }
+    assert!(block[127][0].abs() < 1e-6);
+    assert!((block[127][1] - 0.25).abs() < 1e-6);
+}

@@ -25,6 +25,8 @@ cargo doc --locked --no-deps --open
 
 A preset stores three ordered lists. Path A is the primary path. B runs in parallel from the same input, with a linear blend expressed as B's percentage. Empty B disables the split. The third list runs after the merge. Input trim precedes the split, preset level follows the common bus. Pedals may repeat. Each processor owns independent state. A frame is two f32 samples, with mono guitar input duplicated. The amp stages intentionally sum to mono. The post bus can generate and preserve width.
 
+A nondefault optional `routing` object moves the first `prefix` units of A before the split. A nonzero `hz` enables complementary first-order low and high bands. The two `branches` apply sample delay, trim, balance and polarity before the blend. Each band receives a factor of two on return to compensate for the centered linear mix. Routing edits require a prepared replacement. An empty B preserves the serial path. Default settings omit the object so existing presets retain their layout.
+
 ### Real-time processing
 
 - The ARM64 NEON WaveNet backend packs each matrix once. A layer writes its residual into the next layer's input window. It keeps up to 512 extra history rows per layer to reduce copying on short callbacks. Padding fills the last SIMD tile, but only valid frames advance the window. Auto retains the model's activation functions. Fast remains opt-in.

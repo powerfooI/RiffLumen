@@ -3,6 +3,7 @@
 mod level;
 mod neural;
 mod rig;
+mod router;
 mod time;
 
 use crate::{
@@ -387,6 +388,7 @@ pub struct Rack {
     format: Format,
     paths: [Vec<Unit>; 3],
     parallel: Vec<Frame>,
+    router: Option<router::Router>,
     tmp: Scratch,
     input: f32,
     level: f32,
@@ -408,6 +410,8 @@ impl Rack {
         Ok(Self {
             format,
             paths,
+            router: (!preset.lanes[1].is_empty() && !preset.routing.inactive())
+                .then(|| router::Router::new(preset.routing, format.rate)),
             parallel: vec![[0.; 2]; size],
             tmp: Scratch {
                 mono: vec![0.; size],
@@ -428,7 +432,18 @@ impl Rack {
                 .map(|unit| unit.tail(self.format.rate as usize))
                 .sum::<usize>()
         });
-        (a.max(b) + post).min(self.format.rate as usize * 60)
+        let rate = self.format.rate as usize;
+        let total = if let Some(router) = &self.router {
+            let prefix: usize = self.paths[0]
+                .iter()
+                .take(router.prefix)
+                .map(|fx| fx.tail(rate))
+                .sum();
+            a.max(prefix + b) + router.tail(rate)
+        } else {
+            a.max(b)
+        };
+        (total + post).min(rate * 60)
     }
     pub(crate) fn trail_frames(&self) -> usize {
         if self.paths.iter().flatten().any(Unit::has_trail) {
@@ -445,6 +460,9 @@ impl Rack {
         let valid = if first { data.len() } else { 0 };
         let [a, b, post] = &mut self.paths;
         let lanes = a.iter().chain(b.iter()).any(Unit::has_trail);
+        let count = self.router.as_ref().map_or(0, |r| r.prefix.min(a.len()));
+        let (pre, a) = a.split_at_mut(count);
+        let shared_tail = pre.iter().any(Unit::has_trail);
         let mut path = |units: &mut [Unit], buf: &mut [Frame], fade: bool| {
             let send = if fade {
                 units
@@ -473,15 +491,23 @@ impl Rack {
             ramp(data, self.input, self.input);
         }
         if first || lanes {
-            if !b.is_empty() {
+            if first || shared_tail {
+                path(pre, data, shared_tail);
+            } else {
+                data.fill([0.; 2]);
+            }
+            if let Some(r) = &mut self.router {
+                r.split(data, &mut self.parallel);
+            } else if !b.is_empty() {
                 self.parallel.copy_from_slice(data);
             }
-            path(a, data, lanes);
+            path(a, data, lanes && !shared_tail);
             if !b.is_empty() {
-                path(b, &mut self.parallel, lanes);
-            }
-            if !b.is_empty() {
-                crossfade(&self.parallel, data, self.blend, self.blend);
+                path(b, &mut self.parallel, lanes && !shared_tail);
+                if let Some(r) = &mut self.router {
+                    r.mix(data, &mut self.parallel);
+                }
+                crossfade(&self.parallel, data, 1. - self.blend, 1. - self.blend);
             }
         }
         path(post, data, !lanes);
@@ -490,6 +516,9 @@ impl Rack {
 
     /// Clear histories without reallocating delay lines, models or FFT plans.
     pub fn reset(&mut self) {
+        if let Some(r) = &mut self.router {
+            r.reset();
+        }
         for fx in self.paths.iter_mut().flatten() {
             fx.reset(self.format.rate);
             fx.mix = u8::from(fx.on) as f32;
@@ -533,7 +562,14 @@ impl Rack {
         ramp(block, self.input, input);
         self.input = input;
         let [a, b, post] = &mut self.paths;
-        if !b.is_empty() {
+        let count = self.router.as_ref().map_or(0, |r| r.prefix.min(a.len()));
+        let (pre, a) = a.split_at_mut(count);
+        for unit in pre {
+            unit.run(block, &mut self.tmp, valid, rate);
+        }
+        if let Some(r) = &mut self.router {
+            r.split(block, &mut self.parallel);
+        } else if !b.is_empty() {
             self.parallel.copy_from_slice(block);
         }
         for unit in a {
@@ -542,6 +578,9 @@ impl Rack {
         if !b.is_empty() {
             for unit in b {
                 unit.run(&mut self.parallel, &mut self.tmp, valid, rate);
+            }
+            if let Some(r) = &mut self.router {
+                r.mix(block, &mut self.parallel);
             }
             crossfade(&self.parallel, block, 1. - self.blend, 1. - blend);
         }

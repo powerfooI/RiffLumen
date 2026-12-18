@@ -252,9 +252,35 @@ impl Pedal {
     }
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Branch {
+    pub db: i16,
+    pub pan: i16,
+    pub delay: u16,
+    pub invert: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Routing {
+    /// Number of A slots ahead of the split. Clamped to A's current length.
+    pub prefix: u8,
+    /// Low band to A and high band to B. Zero duplicates the full spectrum.
+    pub hz: u16,
+    pub branches: [Branch; 2],
+}
+impl Routing {
+    pub fn inactive(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Preset {
+    #[serde(default, skip_serializing_if = "Routing::inactive")]
+    pub routing: Routing,
     pub version: u8,
     #[serde(default, skip_serializing_if = "unassigned")]
     pub scenes: [Option<Scene>; SCENES],
@@ -273,6 +299,7 @@ impl Preset {
     pub fn empty(name: &str) -> Self {
         Self {
             version: 1,
+            routing: Routing::default(),
             scene_cc: [None; SCENES],
             scenes: Default::default(),
             name: name.to_owned(),
@@ -303,6 +330,15 @@ impl Preset {
         }
         if self.pedals().count() > MAX_PEDALS {
             return Err(format!("Maximum {MAX_PEDALS} pedals").into());
+        }
+        let r = self.routing;
+        if r.prefix as usize > MAX_PEDALS
+            || (r.hz != 0 && !(40..=12000).contains(&r.hz))
+            || r.branches.iter().any(|b| {
+                !(-24..=12).contains(&b.db) || !(-100..=100).contains(&b.pan) || b.delay > 2048
+            })
+        {
+            return Err("Invalid parallel routing".into());
         }
         self.validate_scenes()?;
         for pedal in self.pedals() {
@@ -349,18 +385,19 @@ impl Preset {
         Ok(())
     }
     pub(crate) fn same_topology(&self, other: &Self) -> bool {
-        self.lanes.iter().zip(&other.lanes).all(|(a, b)| {
-            a.len() == b.len()
-                && a.iter().zip(b).all(|(x, y)| {
-                    x.kind == y.kind
-                        && x.file == y.file
-                        && x.values
-                            .iter()
-                            .zip(&y.values)
-                            .enumerate()
-                            .all(|(i, (a, b))| a == b || x.kind.choices(i).is_empty())
-                })
-        })
+        self.routing == other.routing
+            && self.lanes.iter().zip(&other.lanes).all(|(a, b)| {
+                a.len() == b.len()
+                    && a.iter().zip(b).all(|(x, y)| {
+                        x.kind == y.kind
+                            && x.file == y.file
+                            && x.values
+                                .iter()
+                                .zip(&y.values)
+                                .enumerate()
+                                .all(|(i, (a, b))| a == b || x.kind.choices(i).is_empty())
+                    })
+            })
     }
     pub fn external(nam: Option<&Path>, ir: Option<&Path>, echo: bool) -> Self {
         let mut p = Self::empty("EXTERNAL");
