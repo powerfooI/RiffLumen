@@ -25,22 +25,37 @@ fn curve(values: &[f32], color: &str) -> String {
     format!(r#"<polyline points="{points}" stroke="{color}" stroke-width="2" fill="none"/>"#)
 }
 
+pub fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
 pub fn comparison(r: &Comparison) -> String {
     let (a, b) = (&r.reference, &r.candidate);
     let mut s = format!(
-        r#"<h1>Tone comparison</h1><p>{} Hz · {:.2} s overlap · B offset {:+} frames ({:+.2} ms) · Auto correlation {:+.3}</p>"#,
+        r#"<h1>Tone comparison</h1><p>{} Hz · {:.2} s overlap · B offset {:+} frames ({:+.2} ms) · Aligned correlation {:+.3}</p>"#,
         r.rate,
         r.frames as f32 / r.rate as f32,
         r.offset_frames,
         r.offset_frames as f32 * 1000. / r.rate as f32,
-        r.auto_correlation
+        r.correlation
     );
-    if r.auto_correlation.abs() < 0.35 {
+    if let Some(hz) = r.tone_hz {
+        write!(s, "<p>Harmonic analysis · {hz} Hz sine</p>").unwrap();
+    }
+    if r.offset_frames != r.auto_offset_frames {
+        write!(
+            s,
+            "<p>Manual offset applied. Automatic estimate {:+} frames · correlation {:+.3}</p>",
+            r.auto_offset_frames, r.auto_correlation
+        )
+        .unwrap();
+    } else if r.correlation.abs() < 0.35 {
         s.push_str(
             "<p class=a>Weak correlation. Check that the takes match and verify the offset.</p>",
         )
     }
-    if r.auto_correlation < -0.35 {
+    if r.correlation < -0.9 {
         s.push_str("<p class=a>Check for inverted polarity.</p>")
     }
     s.push_str(r#"<section><h2>Listen at matched levels</h2><div class="pair">"#);
@@ -48,7 +63,7 @@ pub fn comparison(r: &Comparison) -> String {
         .into_iter()
         .enumerate()
     {
-        write!(s,r#"<div class={file}>{label} &nbsp; {:+.2} dB<audio preload="metadata" controls src="{file}.wav"></audio></div>"#,r.playback_db[i]).unwrap()
+        write!(s,r#"<div class={file}>{label} &nbsp; {:+.2} dB<br><small>{}</small><audio preload="metadata" controls src="{file}.wav"></audio></div>"#,r.playback_db[i],escape(&r.files[i])).unwrap()
     }
     s.push_str(r#"</div><a href="ab.wav" download>Download A then B</a> · <a href="report.json">Raw measurements</a></section>
     <section><h2>Original levels and dynamics</h2><table><tr><th>Metric</th><th class=a>Reference</th><th class=b>Candidate</th><th>B − A</th></tr>"#);

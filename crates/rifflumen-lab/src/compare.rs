@@ -13,6 +13,8 @@ pub struct Comparison {
     pub offset_frames: isize,
     pub auto_offset_frames: isize,
     pub auto_correlation: f32,
+    pub correlation: f32,
+    pub files: [String; 2],
     pub tone_hz: Option<f32>,
     pub reference: Metrics,
     pub candidate: Metrics,
@@ -47,6 +49,12 @@ fn read(path: &Path) -> Result<(u32, Vec<Frame>)> {
 }
 
 pub fn run(a: &Path, b: &Path, out: &Path, options: &[String]) -> Result<()> {
+    let files = [a, b].map(|p| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    });
     let (rate, a) = read(a)?;
     let (other, b) = read(b)?;
     if rate != other {
@@ -89,7 +97,21 @@ pub fn run(a: &Path, b: &Path, out: &Path, options: &[String]) -> Result<()> {
         .min(la - reference.peak_dbfs - 1.)
         .min(lb - candidate.peak_dbfs - 1.);
     let playback_db = [target - la, target - lb];
+    // Evaluate the chosen offset over the actual common interval. The
+    // automatic peak is measured on a shorter window and may be overridden.
+    let mut dot = 0.;
+    let mut aa = 0.;
+    let mut bb = 0.;
+    for (&x, &y) in a.as_flattened().iter().zip(b.as_flattened()) {
+        let (x, y) = (f64::from(x), f64::from(y));
+        dot += x * y;
+        aa += x * x;
+        bb += y * y;
+    }
+    let correlation = (dot / (aa * bb).sqrt()).clamp(-1., 1.) as f32;
     let result = Comparison {
+        files,
+        correlation,
         rate,
         frames,
         offset_frames,
@@ -101,8 +123,9 @@ pub fn run(a: &Path, b: &Path, out: &Path, options: &[String]) -> Result<()> {
         playback_db,
     };
     fs::create_dir(out)?;
+    let gains = playback_db.map(rifflumen::dsp::db);
     let matched = |side: usize, i: usize| {
-        let gain = rifflumen::dsp::db(playback_db[side]);
+        let gain = gains[side];
         let fade = (i.min(frames - 1 - i) as f32 / (rate as f32 * 0.005)).min(1.);
         [a, b][side][i].map(|v| v * gain * fade)
     };
@@ -118,7 +141,7 @@ pub fn run(a: &Path, b: &Path, out: &Path, options: &[String]) -> Result<()> {
     )?;
     report::save(out, &result, report::comparison(&result))?;
     println!(
-        "Offset {offset_frames} frames, automatic correlation {auto_correlation:+.3}. Open {}",
+        "Offset {offset_frames} frames, aligned correlation {correlation:+.3}. Open {}",
         out.join("index.html").display()
     );
     Ok(())
@@ -144,6 +167,10 @@ mod tests {
         run(&a, &b, &out, &[]).unwrap();
         let (_, x) = read(&out.join("a.wav")).unwrap();
         let (_, y) = read(&out.join("b.wav")).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_slice(&fs::read(out.join("report.json")).unwrap()).unwrap();
+        assert_eq!(json["offset_frames"], 97);
+        assert!(json["correlation"].as_f64().unwrap() > 0.999);
         assert_eq!(x.len(), input.len());
         assert!(x.iter().zip(y).all(|(a, b)| (a[0] - b[0]).abs() < 0.0001));
         assert!(run(&a, &b, &out, &[]).is_err());

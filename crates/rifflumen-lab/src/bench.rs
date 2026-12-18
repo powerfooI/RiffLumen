@@ -1,3 +1,4 @@
+use crate::report::escape;
 use crate::{
     analysis::{measure, Metrics},
     report,
@@ -154,11 +155,6 @@ fn check(result: &Report, base: &Report) -> Result<Vec<String>> {
     Ok(changed)
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
 fn page(r: &Report) -> String {
     let mut html = format!(
         r#"<h1>DSP benchmark</h1><p>{} · {} presets · {} Hz · {} frames · {:.1} µs per block</p>
