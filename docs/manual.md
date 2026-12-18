@@ -76,6 +76,10 @@ If only one preset sounds quiet, calibrate that preset individually.
 
 The meter estimates integrated loudness using the same two-second synthetic pluck for both sides. Loading a dry take substitutes up to its first six seconds at the original speed and pitch. Analysis runs in the background and keeps the previous trim until the new result is ready. An estimate can differ from your own playing. Matching changes only the monitored instrument, after the recording tap and before the backing, click, MASTER and limiter. Bypass suspends it. Preset files, calibration, recordings and offline renders keep their original levels.
 
+## Delay and reverb trails
+
+Full preset recalls on the standalone monitor let the outgoing delay and reverb ring for up to eight seconds. The old chain stops receiving your playing over one block. A further recall fades the oldest tail so only one previous rig stays active. Active A/B pairs keep isolated crossfades for comparison. Bypass, mute, MASTER and peak protection still apply to the mix. An overlapping tail is part of the wet recording. The plug-ins and offline renderer keep their original behavior.
+
 ## Performance
 
 Press **H** on the board or **F9** to see the latest DSP block time, maximum since monitoring started, percentage of the block budget, output queue occupancy in frames, XRUN and peak meters. The queue is sampled after writing. The budget is block size divided by sample rate. DSP time covers the live effects processor including crossfades. It excludes device latency, playback, capture and output mixing. Dashes indicate unavailable measurements.

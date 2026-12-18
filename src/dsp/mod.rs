@@ -128,6 +128,19 @@ impl Unit {
             ir_tail,
         })
     }
+    fn has_trail(&self) -> bool {
+        self.on
+            && matches!(
+                self.kind,
+                Kind::Echo
+                    | Kind::Delay
+                    | Kind::Tape
+                    | Kind::DualDelay
+                    | Kind::StereoDelay
+                    | Kind::Reverb
+                    | Kind::Concert
+            )
+    }
     fn tail(&self, rate: usize) -> usize {
         if !self.on {
             return 0;
@@ -384,6 +397,64 @@ impl Rack {
         });
         (a.max(b) + post).min(self.format.rate as usize * 60)
     }
+    pub(crate) fn trail_frames(&self) -> usize {
+        if self.paths.iter().flatten().any(Unit::has_trail) {
+            self.tail().min(self.format.rate as usize * 8)
+        } else {
+            0
+        }
+    }
+
+    // Fade the outgoing instrument at the send, leaving existing repeats at
+    // unity. Later blocks start at that send and skip all upstream processors.
+    pub(crate) fn trail(&mut self, data: &mut [Frame], first: bool) {
+        let rate = self.format.rate as f32;
+        let valid = if first { data.len() } else { 0 };
+        let [a, b, post] = &mut self.paths;
+        let lanes = a.iter().chain(b.iter()).any(Unit::has_trail);
+        let mut path = |units: &mut [Unit], buf: &mut [Frame], fade: bool| {
+            let send = if fade {
+                units
+                    .iter()
+                    .position(Unit::has_trail)
+                    .unwrap_or(units.len())
+            } else {
+                0
+            };
+            let (pre, rest) = units.split_at_mut(send);
+            if first {
+                for fx in pre {
+                    fx.run(buf, &mut self.tmp, valid, rate);
+                }
+                if fade {
+                    ramp(buf, 1., 0.);
+                }
+            } else if fade {
+                buf.fill([0.; 2]);
+            }
+            for fx in rest {
+                fx.run(buf, &mut self.tmp, valid, rate);
+            }
+        };
+        if first {
+            ramp(data, self.input, self.input);
+        }
+        if first || lanes {
+            if !b.is_empty() {
+                self.parallel.copy_from_slice(data);
+            }
+            path(a, data, lanes);
+            if !b.is_empty() {
+                path(b, &mut self.parallel, lanes);
+            }
+            if !b.is_empty() {
+                crossfade(&self.parallel, data, self.blend, self.blend);
+            }
+        }
+        path(post, data, !lanes);
+        ramp(data, self.level, self.level);
+    }
+
     /// Clear histories without reallocating delay lines, models or FFT plans.
     pub fn reset(&mut self) {
         for fx in self.paths.iter_mut().flatten() {

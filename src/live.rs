@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 struct Edit {
     rack: Option<Rack>,
+    spill: bool,
     parameters: Parameters,
     listen_gain: f32,
 }
@@ -32,6 +33,9 @@ pub struct Live {
     retired: Producer<Box<Edit>>,
     dry: Vec<Frame>,
     previous: Vec<Frame>,
+    trail: Option<Box<Edit>>,
+    trail_data: Vec<Frame>,
+    remaining: usize,
     gain: f32,
     pub(crate) listen_gain: f32,
     mix: f32,
@@ -50,7 +54,7 @@ pub(crate) fn prepare_with_trim(
 ) -> Result<(Controller, Live)> {
     let active = Rack::prepare(preset, format)?;
     let next = Arc::new(AtomicCell::new(None));
-    let (tx, rx) = RingBuffer::new(2);
+    let (tx, rx) = RingBuffer::new(4);
     Ok((
         Controller {
             preset: preset.clone(),
@@ -65,6 +69,9 @@ pub(crate) fn prepare_with_trim(
             retired: tx,
             dry: vec![[0.; 2]; format.size],
             previous: vec![[0.; 2]; format.size],
+            trail: None,
+            trail_data: vec![[0.; 2]; format.size],
+            remaining: 0,
             gain: initial_gain,
             listen_gain,
             mix: 1.,
@@ -85,15 +92,25 @@ impl Controller {
         self.submit_with_trim(preset, self.listen_gain)
     }
 
+    /// Recall a complete tone with one outgoing delay/reverb tail. Normal
+    /// parameter edits and isolated comparisons continue to use submit.
+    pub fn recall(&mut self, preset: &Preset) -> Result<()> {
+        self.publish(preset, self.listen_gain, true)
+    }
+
     // A matched switch must deliver the graph and its monitor gain in one edit.
     pub(crate) fn submit_with_trim(&mut self, preset: &Preset, listen_gain: f32) -> Result<()> {
+        self.publish(preset, listen_gain, false)
+    }
+    fn publish(&mut self, preset: &Preset, listen_gain: f32, spill: bool) -> Result<()> {
         self.collect();
         if *preset == self.preset {
             self.set_listen_gain(listen_gain);
             return Ok(());
         }
         preset.validate()?;
-        let rebuild = !preset.same_topology(&self.preset)
+        let rebuild = spill
+            || !preset.same_topology(&self.preset)
             || preset.name != self.preset.name
             || listen_gain != self.listen_gain;
         let prepared = if rebuild {
@@ -102,23 +119,29 @@ impl Controller {
             None
         };
         self.preset.clone_from(preset);
-        self.queue(prepared, listen_gain);
+        self.queue(prepared, listen_gain, spill);
         Ok(())
     }
 
     pub(crate) fn set_listen_gain(&mut self, gain: f32) {
         if self.listen_gain != gain {
             self.collect();
-            self.queue(None, gain);
+            self.queue(None, gain, false);
         }
     }
 
-    fn queue(&mut self, prepared: Option<Rack>, listen_gain: f32) {
+    fn queue(&mut self, prepared: Option<Rack>, listen_gain: f32, spill: bool) {
         let pending = self.next.take();
+        let spill = if prepared.is_some() {
+            spill
+        } else {
+            pending.as_ref().is_some_and(|e| e.spill)
+        };
         let rack = prepared.or_else(|| pending.and_then(|e| e.rack));
         self.listen_gain = listen_gain;
         self.next.store(Some(Box::new(Edit {
             rack,
+            spill,
             parameters: Parameters::new(&self.preset),
             listen_gain,
         })));
@@ -132,26 +155,72 @@ impl Live {
     /// backing track and click, by calling `protect` on its final output.
     pub fn process(&mut self, data: &mut [Frame], gain: f32, bypass: bool) {
         self.dry.copy_from_slice(data);
-        let mut replaced = false;
-        if self.retired.slots() > 0 {
-            if let Some(mut edit) = self.next.take() {
-                if let Some(new) = &mut edit.rack {
-                    self.previous.copy_from_slice(data);
+        // Reserve room for both a finishing tail and today's edit. If the
+        // control thread stalls, the last silent rack waits here for collection.
+        let slots = self.retired.slots();
+        let pending = if slots > usize::from(self.trail.is_some()) {
+            self.next.take()
+        } else {
+            None
+        };
+        let replaced = pending.as_ref().is_some_and(|e| e.rack.is_some());
+        let mixing = self.remaining > 0;
+        if mixing {
+            let rack = self.trail.as_mut().unwrap().rack.as_mut().unwrap();
+            rack.trail(&mut self.trail_data, false);
+            let fade = (rack.format().rate / 50) as f32;
+            let start = (self.remaining as f32 / fade).min(1.);
+            self.remaining = if replaced {
+                0
+            } else {
+                self.remaining.saturating_sub(data.len())
+            };
+            ramp(
+                &mut self.trail_data,
+                start,
+                (self.remaining as f32 / fade).min(1.),
+            );
+        }
+        if self.remaining == 0 && slots > 0 {
+            if let Some(old) = self.trail.take() {
+                self.retire(old);
+            }
+        }
+        let mut spill = false;
+        if let Some(mut edit) = pending {
+            if let Some(new) = &mut edit.rack {
+                self.previous.copy_from_slice(data);
+                let frames = if edit.spill && !bypass {
+                    self.active.trail_frames()
+                } else {
+                    0
+                };
+                if frames > 0 {
+                    self.active.trail(&mut self.previous, true);
+                    self.remaining = frames;
+                    spill = true;
+                } else {
                     self.active.process(&mut self.previous);
-                    std::mem::swap(&mut self.active, new);
-                    replaced = true;
                 }
-                self.active.apply(&edit.parameters);
-                self.listen_gain = edit.listen_gain;
-                // Only this producer can consume the slot reserved above.
-                if self.retired.push(edit).is_err() {
-                    unreachable!("retirement slot lost");
-                }
+                std::mem::swap(&mut self.active, new);
+            }
+            self.active.apply(&edit.parameters);
+            self.listen_gain = edit.listen_gain;
+            if spill {
+                self.trail = Some(edit);
+            } else {
+                self.retire(edit);
             }
         }
         self.active.process(data);
-        if replaced {
+        if spill {
+            ramp(data, 0., 1.);
+            add(data, &self.previous);
+        } else if replaced {
             crossfade(&self.previous, data, 0., 1.);
+        }
+        if mixing {
+            add(data, &self.trail_data);
         }
         let wet = if bypass { 0. } else { 1. };
         if wet != 1. || self.mix != 1. {
@@ -161,7 +230,19 @@ impl Live {
         ramp(data, self.gain, gain);
         self.gain = gain;
     }
+    fn retire(&mut self, edit: Box<Edit>) {
+        if self.retired.push(edit).is_err() {
+            unreachable!("retirement slot lost")
+        }
+    }
     pub fn protect(&mut self, data: &mut [Frame]) {
         self.limiter.limit(data, 0.891_250_9, 90.);
+    }
+}
+
+fn add(data: &mut [Frame], other: &[Frame]) {
+    for (dst, src) in data.iter_mut().zip(other) {
+        dst[0] += src[0];
+        dst[1] += src[1];
     }
 }
