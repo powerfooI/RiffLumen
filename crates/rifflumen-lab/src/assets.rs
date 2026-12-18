@@ -18,7 +18,11 @@ pub fn blend(a: &Path, b: &Path, out: &Path, mix: u8, offset: i32, invert: bool)
     }
     let da = offset.min(0).unsigned_abs() as usize;
     let db = offset.max(0) as usize;
-    let mut data = vec![[0_f32; 2]; (da + a.len()).max(db + b.len())];
+    let length = (da + a.len()).max(db + b.len());
+    if length > 2 * rate as usize {
+        return Err("Blended IR would exceed the 2 s cabinet limit".into());
+    }
+    let mut data = vec![[0_f32; 2]; length];
     let amount = f32::from(mix) / 100.;
     for (shift, signal, gain) in [
         (da, a, 1. - amount),
@@ -55,7 +59,7 @@ pub fn blend(a: &Path, b: &Path, out: &Path, mix: u8, offset: i32, invert: bool)
     Ok(())
 }
 
-fn audition(path: &Path, kind: Kind, dry: &[Frame], out: &Path) -> Result<Value> {
+fn audition(path: &Path, kind: Kind, out: &Path) -> Result<Value> {
     if fs::metadata(path)?.len() > 64 * 1024 * 1024 {
         return Err("Asset exceeds 64 MiB".into());
     }
@@ -67,30 +71,35 @@ fn audition(path: &Path, kind: Kind, dry: &[Frame], out: &Path) -> Result<Value>
         let ir = rifflumen::inspect_ir(path)?;
         json!({"rate":ir.rate,"taps":ir.taps,"period":ir.period})
     };
+    let rate = if kind == Kind::Nam {
+        info["rate"].as_f64().unwrap_or(48000.) as u32
+    } else {
+        48000
+    };
     let mut p = Preset::empty("Preview");
     p.lanes[0].push(Pedal::asset(kind, path.into()));
-    let mut rack = Rack::prepare(
-        &p,
-        Format {
-            rate: 48000,
-            size: 128,
-        },
-    )?;
-    let mut wet = dry.to_vec();
+    let mut rack = Rack::prepare(&p, Format { rate, size: 128 })?;
+    let mut wet: Vec<Frame> = loudness::reference(rate)
+        .into_iter()
+        .map(|v| [v; 2])
+        .collect();
+    wet.resize(wet.len().next_multiple_of(128), [0.; 2]);
     let now = Instant::now();
-    for block in wet.chunks_exact_mut(128) {
+    for block in wet.as_chunks_mut::<128>().0 {
         rack.process(block)
     }
     let us = now.elapsed().as_secs_f64() * 1e6 / (wet.len() / 128) as f64;
     if !wet.as_flattened().iter().all(|s| s.is_finite()) {
         return Err("Non-finite output".into());
     }
-    let m = analysis::measure(&wet, 48000, None);
+    let m = analysis::measure(&wet, rate, None);
     let gain = (-21. - m.lufs.unwrap_or(m.rms_dbfs))
         .min(-1. - m.peak_dbfs)
         .min(18.);
-    write_wave(out, wet.into_iter().map(|x| x.map(|v| v * db(gain))), 48000)?;
-    Ok(json!({"metadata":info,"mean_us":us,"preview_db":gain,"peak_dbfs":m.peak_dbfs}))
+    write_wave(out, wet.into_iter().map(|x| x.map(|v| v * db(gain))), rate)?;
+    Ok(
+        json!({"metadata":info,"render_rate":rate,"mean_us":us,"preview_db":gain,"peak_dbfs":m.peak_dbfs}),
+    )
 }
 
 pub fn catalog(root: &Path, out: &Path) -> Result<()> {
@@ -102,21 +111,16 @@ pub fn catalog(root: &Path, out: &Path) -> Result<()> {
         files.extend(library::scan(root, tab)?.into_iter().map(|p| (kind, p)));
     }
     fs::create_dir(out)?;
-    let mut dry: Vec<_> = loudness::reference(48000)
-        .into_iter()
-        .map(|v| [v; 2])
-        .collect();
-    dry.resize(dry.len().next_multiple_of(128), [0.; 2]);
     let mut rows = vec![];
     let mut html = String::from(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RiffLumen · Auditions</title>
-<style>body{background:#10151d;color:#f4f4ed;font:16px/1.6 system-ui;margin:5% auto;padding:0 4%;max-width:1050px}b{letter-spacing:.14em;color:#70dfb8}input{box-sizing:border-box;width:100%;background:#1d2531;border:1px solid #576676;color:white;padding:12px;font:inherit}article{padding:20px 0;border-bottom:1px solid #425064;overflow-wrap:anywhere}audio{width:min(100%,380px);display:block;margin-top:8px}small{color:#afbdce}em{color:#ffb06b}</style><b>RIFFLUMEN &nbsp; / &nbsp; LAB</b><h1>Asset auditions</h1><p>48 kHz · 128 frames · Same dry plucks · Preview-only gain compensation</p><input type="search" aria-label="Filter assets" placeholder="Search by name, gear, tone or architecture">"#,
+<style>body{background:#10151d;color:#f4f4ed;font:16px/1.6 system-ui;margin:5% auto;padding:0 4%;max-width:1050px}b{letter-spacing:.14em;color:#70dfb8}input{box-sizing:border-box;width:100%;background:#1d2531;border:1px solid #576676;color:white;padding:12px;font:inherit}article{padding:20px 0;border-bottom:1px solid #425064;overflow-wrap:anywhere}audio{width:min(100%,380px);display:block;margin-top:8px}small{color:#afbdce}em{color:#ffb06b}</style><b>RIFFLUMEN &nbsp; / &nbsp; LAB</b><h1>Asset auditions</h1><p>128 frames · Same dry plucks · Preview-only gain compensation</p><input type="search" aria-label="Filter assets" placeholder="Search by name, gear, tone or architecture">"#,
     );
     for (i, (kind, path)) in files.iter().enumerate() {
         let name = path.strip_prefix(root)?.to_string_lossy();
         let file = format!("{i:04}.wav");
         write!(html, "<article><strong>{}</strong><br>", escape(&name))?;
-        let mut item = match audition(path, *kind, &dry, &out.join(&file)) {
+        let mut item = match audition(path, *kind, &out.join(&file)) {
             Ok(mut v) => {
                 let meta = v["metadata"]
                     .as_object()
@@ -126,7 +130,7 @@ pub fn catalog(root: &Path, out: &Path) -> Result<()> {
                     .map(|(k, v)| format!("{k} {v}"))
                     .collect::<Vec<_>>()
                     .join(" · ");
-                write!(html,"<small>{} · {:.1} µs/block · {:+.1} dB</small><audio preload=none controls src='{file}'></audio>",escape(&meta),v["mean_us"].as_f64().unwrap(),v["preview_db"].as_f64().unwrap())?;
+                write!(html,"<small>{} · Rendered at {} Hz · {:.1} µs/block · {:+.1} dB</small><audio preload=none controls src='{file}'></audio>",escape(&meta),v["render_rate"],v["mean_us"].as_f64().unwrap(),v["preview_db"].as_f64().unwrap())?;
                 v["preview"] = json!(file);
                 v
             }
@@ -162,5 +166,10 @@ mod tests {
         assert_eq!(y[0], [-0.125, 0.125]);
         assert_eq!(y[2], [0.375, -0.375]);
         assert!(blend(&src, &src, &dst, 25, 1, false).is_err());
+        let long = dir.path().join("long.wav");
+        write_wave(&long, std::iter::repeat_n([0.1; 2], 96000), 48000).unwrap();
+        let other = dir.path().join("too-long.wav");
+        assert!(blend(&src, &long, &other, 50, 1, false).is_err());
+        assert!(!other.exists());
     }
 }
