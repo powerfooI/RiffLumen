@@ -177,6 +177,14 @@ impl Panel {
                             .seek(progress * t.duration);
                         Some(KeyCode::Null.into())
                     }
+                    // B on the keyboard marks a region in Practice. The header
+                    // badge still controls global bypass.
+                    (Hit::Key(KeyCode::Char('b')), MouseEventKind::Down(MouseButton::Left))
+                        if t.page == Page::Jam =>
+                    {
+                        self.session.bypass = false;
+                        Some(KeyCode::Null.into())
+                    }
                     (Hit::Key(code), MouseEventKind::Down(MouseButton::Left)) => Some(code.into()),
                     (Hit::Lane(i), MouseEventKind::Down(MouseButton::Left)) => {
                         t.select(i, 0);
@@ -193,9 +201,7 @@ impl Panel {
                         Some(KeyCode::Char('*').into())
                     }
                     (Hit::Category(i), MouseEventKind::Down(MouseButton::Left)) => {
-                        t.query = None;
-                        t.shelf.filter = 0;
-                        t.category = i;
+                        t.change_category(i);
                         Some(KeyCode::Char('u').into())
                     }
                     (Hit::Parameter(i), kind) => {
@@ -317,18 +323,20 @@ impl Panel {
         if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
             return Ok(true);
         }
-        if k.modifiers.contains(KeyModifiers::CONTROL)
-            && (self.tools.page == Page::Save
-                || (self.tools.page == Page::Library && self.tools.query.is_some()))
-        {
-            return Ok(false);
-        }
-        if self.tools.page == Page::Library && self.tools.filter_key(k.code) {
-            return Ok(false);
-        }
-        if self.tools.page == Page::Save {
-            self.save_key(k.code, settings)?;
-            return Ok(false);
+        if !self.deck.help && self.tools.typing() && k.code != KeyCode::F(1) {
+            if k.modifiers.contains(KeyModifiers::CONTROL) {
+                return Ok(false);
+            }
+            if self.tools.page == Page::Save {
+                // Holding Enter must not confirm an overwrite on key repeat.
+                if k.code != KeyCode::Enter || k.kind == KeyEventKind::Press {
+                    self.save_key(k.code, settings)?;
+                }
+                return Ok(false);
+            }
+            if self.tools.filter_key(k.code) {
+                return Ok(false);
+            }
         }
         match k.code {
             KeyCode::Esc if self.deck.help => self.deck.help = false,
@@ -376,7 +384,10 @@ impl Panel {
             KeyCode::Char('+' | '=') => self.session.change(3, Some(1))?,
             KeyCode::Char('-') => self.session.change(3, Some(-1))?,
             KeyCode::Char('b' | 'B') if self.tools.page != Page::Jam => {
-                self.session.bypass = !self.session.bypass
+                self.session.bypass = !self.session.bypass;
+                if self.tools.page == Page::Calibrate {
+                    self.tools.back();
+                }
             }
             KeyCode::Char('g' | 'G') => {
                 if self.session.bypass {
@@ -602,6 +613,7 @@ fn cycle(i: usize, n: usize, forward: bool) -> usize {
 
 #[cfg(test)]
 mod tests {
+    mod acceptance;
     mod playing;
     use super::*;
 

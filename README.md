@@ -87,9 +87,12 @@ RiffLumen records a mono dry track and a stereo effects track together. Replay t
 | Play | **1–9** and **0** recall factory presets. **F2–F5** recall user slots. **M** mutes the monitor. **G** starts calibration. |
 | Compare | **A** pins the current rig and selects a copy. Load another preset, then press **Tab** on the comparison page or **F7** while playing. **N** toggles [monitor loudness matching](docs/manual.md#comparing-two-tones). |
 | Scenes | **V** opens [Scenes](docs/manual.md#scenes). **D** creates Clean, Rhythm and Lead from a board with empty slots. **F10–F12** recall them. **P** on this page toggles trails. |
-| Performance | **H** on the board or **F9** shows DSP time, queue usage, XRUN and input/output peaks. |
+| Performance | **H** on the board or **F9** shows DSP time, queue usage, XRUN and input/output peaks. Run [doctor](docs/lab.md#offline-buffer-check) for an offline estimate. |
 | Edit | **Ctrl+Z** undoes edits and **Ctrl+Y** redoes them. Press **X**. Drag effects from the bank or move cards between A, B and POST. Select a parameter with **Tab** and adjust with the arrow keys or mouse wheel. |
-| Browse and save | Press **L** for the local library and **/** to search. Use `*` to star a preset and **F** to cycle All, Favorites and Recent. Press **S** to save and **Tab** to target a plug-in slot. |
+| Browse and save | Press **L** for the local library and **/** to search. Use `*` to star a preset, model or cabinet and **F** to cycle All, Favorites and Recent. Press **S** to save and **Tab** to target a plug-in slot. |
+| Looper and drums | **U** opens the [phrase looper](docs/manual.md#phrase-looper-and-drums). Press **Enter** to record, play or overdub. **D** changes the drum pattern. **P** stops the loop and **W** exports it. |
+| Routing | **W** from the board opens [parallel routing](docs/manual.md#parallel-routing). Adjust the shared prefix, crossover and two returns. |
+| Setlist | **D** from the board opens the [setlist](docs/manual.md#setlist). Add the current sound with **W** and recall with **Enter**. |
 | Practice | **T** opens the tuner. In **J**, adjust speed and pitch, press **K** for the metronome, **H** to tap the tempo and **A** and **B** to mark a loop. |
 | Record | **R** records mono dry and stereo wet WAVs together. Backing tracks, clicks and monitor gain stay out of the recording. |
 | Analyze | [RiffLumen Lab](docs/lab.md) aligns WAVs, generates loudness-matched A/B previews and benchmarks a bank against a saved audio baseline. |

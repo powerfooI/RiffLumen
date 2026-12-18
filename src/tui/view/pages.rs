@@ -6,6 +6,24 @@ use rifflumen::{
     preset::{Kind, LANES},
 };
 
+// Keep the caret and the most recent input visible on narrow terminals.
+fn input_text(value: &str, cells: u16) -> String {
+    let text = format!("{value}▏");
+    if width(&text) <= cells {
+        return text;
+    }
+    let mut start = text.len();
+    let mut used = 1; // Leading ellipsis.
+    for (index, ch) in text.char_indices().rev() {
+        used += unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
+        if used > usize::from(cells) {
+            break;
+        }
+        start = index;
+    }
+    format!("…{}", &text[start..])
+}
+
 fn window(index: usize, count: usize, rows: usize) -> std::ops::Range<usize> {
     let start = index
         .saturating_sub(rows / 2)
@@ -328,7 +346,7 @@ impl Screen<'_> {
                     x + 2,
                     area.y + 2,
                     width - 4,
-                    &format!("{}▏", t.name),
+                    &input_text(&t.name, width - 4),
                     bold(INK),
                 );
                 self.text(
@@ -372,8 +390,14 @@ impl Screen<'_> {
             }
         };
         let (help, detail) = match t.page {
-            Page::Routing => (fit(help, self.lang.route_short()), detail),
-            Page::Setlist => (fit(help, self.lang.list_short()), detail),
+            Page::Routing => (
+                fit(help, self.lang.route_short()),
+                fit(detail, self.lang.route_tip()),
+            ),
+            Page::Setlist => (
+                fit(help, self.lang.list_short()),
+                fit(detail, self.lang.list_tip()),
+            ),
             Page::Library if t.query.is_none() => (
                 fit(help, self.lang.library_narrow()),
                 fit(detail, self.lang.library_tip()),
@@ -392,7 +416,7 @@ impl Screen<'_> {
             ),
             _ => (help, detail),
         };
-        let detail = if t.page == Page::Library && t.category <= 2 {
+        let detail = if t.page == Page::Library && t.category <= 2 && t.query.is_none() {
             self.lang.shelf_detail()
         } else {
             detail
@@ -468,9 +492,12 @@ impl Screen<'_> {
                 x,
                 y + 1,
                 w,
-                &format!(
-                    "{destination}  ·  {}     / {q}▏",
-                    self.lang.results(t.catalog.len())
+                &input_text(
+                    &format!(
+                        "{destination}  ·  {}     / {q}",
+                        self.lang.results(t.catalog.len())
+                    ),
+                    w,
                 ),
                 JADE,
             );

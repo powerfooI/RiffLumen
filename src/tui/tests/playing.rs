@@ -2,9 +2,9 @@ use super::*;
 use library::Entry;
 use std::fs;
 
-struct Fixture(Settings);
+pub(super) struct Fixture(pub(super) Settings);
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let home = std::env::temp_dir().join(format!("rl-play-{}-{name}", std::process::id()));
         fs::create_dir(&home).unwrap();
         library::initialize(&home).unwrap();
@@ -19,7 +19,7 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.0.home);
     }
 }
-fn keys(p: &mut Panel, s: &Settings, chars: &str) {
+pub(super) fn keys(p: &mut Panel, s: &Settings, chars: &str) {
     for c in chars.chars() {
         assert!(!p.dispatch(KeyCode::Char(c).into(), s).unwrap());
     }

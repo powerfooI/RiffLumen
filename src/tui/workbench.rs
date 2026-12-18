@@ -73,6 +73,20 @@ pub(super) struct Tools {
     previous: Page,
 }
 impl Tools {
+    pub fn typing(&self) -> bool {
+        self.page == Save || (self.page == Library && self.query.is_some())
+    }
+
+    pub fn change_category(&mut self, category: usize) {
+        // A replacement slot belongs to the previously selected effect type.
+        if self.category != category && matches!(self.asset_target, AssetTarget::Replace(_)) {
+            self.asset_target = AssetTarget::Auto;
+        }
+        self.category = category;
+        self.query = None;
+        self.shelf.filter = 0;
+    }
+
     pub fn reset_cursor(&mut self) {
         self.chain = Default::default();
         self.asset_target = AssetTarget::Auto;
@@ -215,7 +229,7 @@ impl Panel {
             self.tools.back();
         } else {
             if self.tools.page == Compare {
-                self.tools.category = 0;
+                self.tools.change_category(0);
             }
             self.tools.library_return = if self.tools.page == Compare {
                 Compare
@@ -500,13 +514,15 @@ impl Panel {
                 next.lanes[lane][idx].enabled = !path[idx].enabled;
                 self.apply(next)?;
             }
-            KeyCode::Left | KeyCode::Right | KeyCode::Char('[' | ']') => {
-                let dir = if matches!(k.code, KeyCode::Right | KeyCode::Char(']')) {
+            KeyCode::Left | KeyCode::Right | KeyCode::Char('[' | ']' | '{' | '}') => {
+                let dir = if matches!(k.code, KeyCode::Right | KeyCode::Char(']' | '}')) {
                     1_i16
                 } else {
                     -1
                 };
-                let step = if k.modifiers.contains(KeyModifiers::SHIFT) {
+                let step = if k.modifiers.contains(KeyModifiers::SHIFT)
+                    || matches!(k.code, KeyCode::Char('{' | '}'))
+                {
                     dir * 5
                 } else {
                     dir
@@ -574,12 +590,11 @@ impl Panel {
         let t = &mut self.tools;
         match k {
             KeyCode::Right | KeyCode::Left | KeyCode::Tab | KeyCode::BackTab => {
-                t.shelf.filter = 0;
-                t.category = cycle(
+                t.change_category(cycle(
                     t.category,
                     Category::ALL.len(),
                     matches!(k, KeyCode::Right | KeyCode::Tab),
-                );
+                ));
                 t.refresh(s)?;
             }
             KeyCode::Char('v' | 'V') => {
@@ -637,7 +652,7 @@ impl Panel {
                             t.lane,
                             target,
                             kind,
-                            path.clone(),
+                            path.canonicalize()?,
                             s.rate,
                         )?;
                         self.apply(next)?;
@@ -722,7 +737,9 @@ impl Panel {
         let t = &mut self.tools;
         let mix = &mut t.mix;
         match k {
-            KeyCode::Up | KeyCode::Down | KeyCode::Tab => t.jam = cycle(t.jam, 6, k != KeyCode::Up),
+            KeyCode::Up | KeyCode::Down | KeyCode::Tab | KeyCode::BackTab => {
+                t.jam = cycle(t.jam, 6, matches!(k, KeyCode::Down | KeyCode::Tab))
+            }
             KeyCode::Right | KeyCode::Left => {
                 let d = if k == KeyCode::Right { 1_i16 } else { -1 };
                 match t.jam {

@@ -140,3 +140,54 @@ fn wet_loop_quantizes_across_blocks_without_printing_the_drums() {
     p.after(&mut b);
     assert_eq!(b, [[0.1, 0.2]; 128]);
 }
+
+#[test]
+fn practice_speed_and_pitch_are_independent_across_sample_rates() {
+    let file = std::env::temp_dir().join(format!("rl-{}-backing.wav", std::process::id()));
+    let mut wav = hound::WavWriter::create(
+        &file,
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 44100,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        },
+    )
+    .unwrap();
+    for i in 0..44100 * 3 {
+        wav.write_sample(0.1 * (i as f32 * std::f32::consts::TAU * 220. / 44100.).sin())
+            .unwrap();
+    }
+    wav.finalize().unwrap();
+    let track = Track::load(&file, false).unwrap();
+    std::fs::remove_file(file).unwrap();
+    for (speed, key, hz) in [(25, 0, 220), (100, 12, 440), (200, -12, 110)] {
+        let (mut ctl, mut player) = pair(48000, 128);
+        ctl.load(track.clone());
+        ctl.update(Mix {
+            speed,
+            track: 100,
+            ..Default::default()
+        });
+        ctl.transpose(key);
+        ctl.play(true);
+        let mut crossings = 0;
+        let mut prev = 0.;
+        for _ in 0..375 {
+            let mut block = [[0.; 2]; 128];
+            player.before(&mut block);
+            assert_eq!(block, [[0.; 2]; 128]);
+            player.after(&mut block);
+            for [left, right] in block {
+                assert!(left.is_finite() && left == right);
+                crossings += i32::from(prev <= 0. && left > 0.);
+                prev = left;
+            }
+        }
+        assert!((ctl.position() - speed as f32 / 100.).abs() < 0.0001);
+        assert!(
+            (crossings - hz).abs() <= 2,
+            "{speed}% / {key:+} st: {crossings} Hz"
+        );
+    }
+}

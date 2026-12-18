@@ -65,7 +65,7 @@ impl Panel {
             let t = &mut self.tools;
             t.select(at.lane, at.index);
             t.asset_target = AssetTarget::Insert(at.index);
-            t.category = if kind == Kind::Nam { 1 } else { 2 };
+            t.change_category(if kind == Kind::Nam { 1 } else { 2 });
             t.library_return = Page::Chain;
             t.page = Page::Library;
             return t.refresh(s);

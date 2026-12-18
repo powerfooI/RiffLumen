@@ -104,7 +104,38 @@ impl Screen<'_> {
         } else {
             ("■ STOP", DIM)
         };
+        let rec = p
+            .session
+            .monitor
+            .as_ref()
+            .is_some_and(|m| m.practice.recorder.running());
         let mut right = w - pad;
+        if p.tools.typing() {
+            // Only advertise controls that won't add characters to the field.
+            for (key, text) in [
+                (KeyCode::Esc, self.lang.back_button()),
+                (KeyCode::F(1), "F1"),
+            ] {
+                right -= width(text);
+                let area = Rect::new(right, y, width(text), 1);
+                self.center(area, text, bold(DIM));
+                self.hits.push((area, Hit::Key(key)));
+                right -= 2;
+            }
+            let mut next = pad + 26;
+            for (show, label, tint) in [
+                (rec, "● REC", RED),
+                (p.session.muted, "MUTE", RED),
+                (p.session.bypass, "BYPASS", AMBER),
+                (!rec, state, color),
+            ] {
+                if show && next + width(label) <= right {
+                    self.text(next, y, width(label), label, bold(tint));
+                    next += width(label) + 2;
+                }
+            }
+            return;
+        }
         for (key, text) in [
             ('q', self.lang.quit_button()),
             ('?', self.lang.help_button()),
@@ -142,11 +173,6 @@ impl Screen<'_> {
             self.text(right, y, width(&info), &info, DIM);
         }
         self.button(Rect::new(right - 9, y, 8, 1), state, BAR, color, ' ');
-        let rec = p
-            .session
-            .monitor
-            .as_ref()
-            .is_some_and(|m| m.practice.recorder.running());
         let tail = (right - 10).saturating_sub(if rec && p.session.muted && w >= 90 {
             15
         } else if rec || p.session.muted || p.session.bypass {
@@ -841,7 +867,7 @@ impl Screen<'_> {
             if w >= 54 {
                 self.lang.help_title()
             } else {
-                "RIFFLUMEN"
+                "RIFFLUMEN   Esc"
             },
             bold(BG),
         );

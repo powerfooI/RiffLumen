@@ -37,11 +37,13 @@ labels! {
     list_empty:"Press W to add the current rig.","按 W 添加当前音色";
     list_keys:"↑↓ Select   Enter Recall   W Add   ← → Move   Del Remove   Esc Back","↑↓ 选择   Enter 调用   W 添加   ← → 移动   Del 删除   Esc 返回";
     list_hint:"PgUp / PgDn or MIDI CC 93 / 94 to recall the previous / next rig","PgUp / PgDn 或 MIDI CC 93 / 94 切换上一个 / 下一个音色";
+    list_tip:"PgUp / PgDn   Previous / Next","PgUp / PgDn   上一个 / 下一个";
     list_short:"W Add   Enter Load   ← → Move   Del","W 添加   Enter 调用   ← → 移动   Del";
     route_keys:"↑↓ Select    ← → Adjust    { } ×10    Del Reset    S Save    Esc Back","↑↓ 选择    ← → 调节    { } 十倍    Del 重置    S 保存    Esc 返回";
     route_short:"↑↓ Select   ← → Adjust   Del Reset","↑↓ 选择   ← → 调节   Del 重置";
     route_hint:"Shared A slots → A + B → POST     Crossover sends lows to A and highs to B.","共用 A 链前段 → A + B → POST    开启分频后，低频走 A，高频走 B";
-    route_empty:"Add an effect to B in X to activate routing.","按 X 给 B 链添加效果器后路由生效";
+    route_tip:"Crossover   A lows  ·  B highs","分频后，低频走 A，高频走 B";
+    route_empty:"Press X and add an effect to B.","按 X 给 B 链添加效果器后路由生效";
     route_prefix:"Shared A slots","共用 A 前段";
     route_split:"Crossover","分频点";
     route_mix:"Blend","混合比例";
