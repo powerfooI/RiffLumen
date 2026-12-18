@@ -1,8 +1,26 @@
-# RiffLumen
+<h1 align="center">RiffLumen</h1>
 
-RiffLumen is an open-source guitar and bass multi-effects processor written in Rust. Plug into an audio interface, try the ten built-in presets, or load your own NAM models and cabinet impulse responses (IRs). The keyboard-first terminal interface, offline WAV renderer and CLAP, VST3 and AUv2 plug-ins share the same DSP library.
+<p align="center">
+  <strong>An open-source guitar and bass pedalboard for your terminal</strong>
+</p>
 
-[User manual](docs/manual.md) · [Ampero II Stomp](docs/ampero.md) · [DAW plug-ins](docs/plugins.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
+<p align="center">
+  <a href="#quick-start">Quick&nbsp;start</a> ·
+  <a href="docs/manual.md">Manual</a> ·
+  <a href="docs/ampero.md">Ampero</a> ·
+  <a href="docs/plugins.md">Plug-ins</a>
+</p>
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/screenshots/strike-compact.png">
+  <img src="docs/screenshots/strike.png" width="100%" alt="STRIKE preset on the RiffLumen board with drive at 50%, tone at 80%, ambience at 13% and master at 0 dB">
+</picture>
+
+<p align="center">
+  <kbd>5</kbd>&nbsp;STRIKE &nbsp; · &nbsp; <kbd>Tab</kbd>&nbsp;Next&nbsp;knob &nbsp; · &nbsp; <kbd>B</kbd>&nbsp;Bypass
+</p>
+
+Plug into an audio interface and play through ten built-in presets, or load your own NAM models and cabinet impulse responses (IRs). The terminal app, offline WAV renderer and CLAP, VST3 and AUv2 plug-ins share the same Rust audio engine.
 
 ## Quick start
 
@@ -33,13 +51,35 @@ Set `RIFFLUMEN_LANG=zh` or `RIFFLUMEN_LANG=en` in your shell profile to choose a
 
 ## Signal flow
 
-```text
-                 ┌─ A  Gate → Drive → Amp → Cab ──┐
-IN → Input gain ─┤                                 ├─ Mix → POST → Level
-                 └─ B  Comp → EQ → Pan ───────────┘         Delay → Room
-```
+Press <kbd>0</kbd> to load **DUAL**, then <kbd>X</kbd> to open the [chain editor](docs/manual.md#editing-the-signal-chain). Classic Amp and British 800 run in parallel, panned left and right. Both feed the same 320 ms delay and room reverb.
 
-Arrange lanes A and B independently. With B empty, only A feeds POST. Otherwise POST processes the mix of both lanes. The monitor path adds the backing track and metronome after the recording tap, then applies master gain and a stereo-linked limiter.
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/screenshots/dual-compact.png">
+  <img src="docs/screenshots/dual.png" width="100%" alt="DUAL signal chain with one amp in each of lanes A and B, Delay selected in POST, and the effect bank below">
+</picture>
+
+<p align="center">
+  <kbd>V</kbd>&nbsp;Next&nbsp;lane &nbsp; · &nbsp; <kbd>A</kbd>&nbsp;Add&nbsp;effect &nbsp; · &nbsp; <kbd>S</kbd>&nbsp;Save
+</p>
+
+Drag effects from the bank into **A**, **B** or **POST**. Leave B empty to hear A alone, or blend both lanes before the shared POST effects. The monitor path adds the backing track and metronome after the recording tap, then applies master gain and a stereo-linked limiter.
+
+## Practice and recording
+
+Press <kbd>J</kbd> to open [Practice](docs/manual.md#practice-and-recording). Slow down a difficult passage without changing its key. The example below shows a backing track at **75% speed** with the metronome set to **100 BPM**.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/screenshots/practice-compact.png">
+  <img src="docs/screenshots/practice.png" width="100%" alt="Practice view with the Midnight Shuffle waveform, playback speed set to 75% and pitch unchanged">
+</picture>
+
+<p align="center">
+  <kbd>A</kbd>&nbsp;<kbd>B</kbd>&nbsp;Loop &nbsp; · &nbsp; <kbd>R</kbd>&nbsp;Record &nbsp; · &nbsp; <kbd>Y</kbd>&nbsp;Reamp
+</p>
+
+RiffLumen records a mono dry track and a stereo effects track together. Replay the dry take through different presets to compare tones on the same performance.
+
+## Keyboard shortcuts
 
 | Task | Controls |
 | --- | --- |
@@ -73,3 +113,5 @@ The 0.2 series focuses on local playing and recording. Use your own models, IRs 
 All factory sounds are independent implementations. [STRIKE](docs/ampero.md#strike-preset) recreates the eight-block layout of factory preset A00-1, including separate overdrive, amp head, cabinet, stereo dual delay and concert hall reverb. Its sound has yet to be calibrated against Ampero hardware recordings.
 
 RiffLumen is released under the [MIT license](LICENSE). Third-party libraries retain their own licenses. Users supply their own models, IRs and audio. See [dependencies and distribution](docs/dependencies.md).
+
+[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
