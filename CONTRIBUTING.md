@@ -33,6 +33,7 @@ python3 tools/bundle.py
 
 ## Audio changes
 
+- Run `cargo test --locked --lib session::offline` for the session-to-audio path. The [offline driver](src/audio/offline.rs) feeds mono input into the device callbacks and drains stereo output. Use [session commands](src/session/offline.rs) to make changes so a missing publication fails the test. Hardware scheduling and latency still require a real interface.
 - Keep callback code bounded. Prepare files, FFT plans and memory outside processing. Reclaim expensive objects on the control thread.
 - Keep the processing path independent of terminal state. Add parameter bounds, units and defaults to the shared catalog. Preserve saved presets and host parameter IDs.
 - Add a focused regression test for an actual invariant or bug. Prefer deterministic input signals, impulse responses and known routing or timing properties. Avoid device-dependent tests, large golden files and full-terminal snapshots.

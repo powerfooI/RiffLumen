@@ -1,5 +1,7 @@
 pub mod calibration;
 mod metrics;
+#[cfg(test)]
+pub(crate) mod offline;
 use crate::{
     live::{self, Controller, Live},
     practice::{self, Player, Practice},
@@ -414,8 +416,29 @@ impl<T> Callback<T> {
     }
 }
 
+impl Callback<Input> {
+    fn feed(&mut self, data: &[f32], channels: usize, ctl: &Controls) {
+        let start = Instant::now();
+        if self.run(|source, route| source.feed(data, channels, route, ctl)) {
+            ctl.input_times.record(start.elapsed());
+        }
+    }
+}
+
+impl Callback<Output> {
+    fn play(&mut self, data: &mut [f32], channels: usize, ctl: &Controls) {
+        let start = Instant::now();
+        if self.run(|sink, route| sink.play(data, channels, route, ctl)) {
+            ctl.output_times.record(start.elapsed());
+        } else {
+            data.fill(0.);
+        }
+    }
+}
+
 struct LiveStream {
-    _stream: Stream,
+    // The offline test driver invokes the callbacks without a device.
+    _stream: Option<Stream>,
     status: Arc<Status>,
 }
 
@@ -443,18 +466,13 @@ impl Setup {
         let ctl = self.controls.clone();
         let stream = device.device.build_input_stream(
             self.config(channels),
-            move |data: &[f32], _| {
-                let start = Instant::now();
-                if cb.run(|source, route| source.feed(data, channels, route, &ctl)) {
-                    ctl.input_times.record(start.elapsed());
-                }
-            },
+            move |data: &[f32], _| cb.feed(data, channels, &ctl),
             status.errors(&self.controls),
             None,
         )?;
         stream.play()?;
         Ok(LiveStream {
-            _stream: stream,
+            _stream: Some(stream),
             status,
         })
     }
@@ -466,20 +484,13 @@ impl Setup {
         let ctl = self.controls.clone();
         let stream = device.device.build_output_stream(
             self.config(channels),
-            move |data: &mut [f32], _| {
-                let start = Instant::now();
-                if cb.run(|sink, route| sink.play(data, channels, route, &ctl)) {
-                    ctl.output_times.record(start.elapsed());
-                } else {
-                    data.fill(0.);
-                }
-            },
+            move |data: &mut [f32], _| cb.play(data, channels, &ctl),
             status.errors(&self.controls),
             None,
         )?;
         stream.play()?;
         Ok(LiveStream {
-            _stream: stream,
+            _stream: Some(stream),
             status,
         })
     }
@@ -540,6 +551,23 @@ pub fn start(
     if channel >= input.channels || first >= output.channels {
         return Err("Channel unavailable".into());
     }
+    let (setup, controller, practice) = prepare(format, preset, controls)?;
+    let output = setup.open_output(output, first)?;
+    let input = setup.open_input(input, channel)?;
+    Ok(Monitor {
+        input,
+        output,
+        setup,
+        controller,
+        practice,
+    })
+}
+
+fn prepare(
+    format: Format,
+    preset: &Preset,
+    controls: Controls,
+) -> Result<(Setup, Controller, Practice)> {
     let Format { size, rate } = format;
     let listen = controls.initial_listen.unwrap_or(1.);
     let (controller, engine) = live::prepare_with_trim(preset, format, 1., listen)?;
@@ -564,15 +592,7 @@ pub fn start(
             running: false,
         })))),
     };
-    let output = setup.open_output(output, first)?;
-    let input = setup.open_input(input, channel)?;
-    Ok(Monitor {
-        input,
-        output,
-        setup,
-        controller,
-        practice,
-    })
+    Ok((setup, controller, practice))
 }
 
 #[cfg(test)]
