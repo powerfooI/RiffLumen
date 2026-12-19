@@ -31,16 +31,14 @@ use ratatui_core::layout::Rect;
 use ratatui_crossterm::CrosstermBackend;
 use rifflumen::Result;
 use rifflumen::{
-    audio::Monitor,
     editor::Slot,
     library::{self, Category},
     practice::Note,
     preset::{factory, Kind, Preset, FACTORY},
-    session::{default_channel, is_stomp, Session},
+    session::{is_stomp, Levels, Session},
 };
 use std::{
     io::{self, IsTerminal},
-    sync::atomic::Ordering::Relaxed,
     time::{Duration, Instant},
 };
 use workbench::{Page, Tools};
@@ -121,7 +119,7 @@ impl Deck {
         }
     }
 
-    fn tick(&mut self, monitor: Option<&Monitor>) -> bool {
+    fn tick(&mut self, peaks: Option<Levels>) -> bool {
         let levels = |meters: &[Meter; 3]| {
             meters.each_ref().map(|m| {
                 (
@@ -134,15 +132,13 @@ impl Deck {
         let now = Instant::now();
         let decay = (-3.5 * (now - self.last).as_secs_f32()).exp();
         self.last = now;
-        if let Some(m) = monitor {
-            let c = m.controls();
-            for (meter, value) in self.meters.iter_mut().zip([&c.input, &c.output]) {
-                meter.tick(f32::from_bits(value.swap(0, Relaxed)), now, decay);
+        if let Some(peaks) = peaks {
+            let values = [peaks.input, peaks.output, peaks.protected];
+            for (meter, value) in self.meters.iter_mut().zip(values) {
+                meter.tick(value, now, decay);
             }
-            let (peak, db, limiting) = c.take_limiter(m.rate());
-            self.meters[2].tick(peak, now, decay);
-            self.reduction_db = db;
-            self.limiting = limiting;
+            self.reduction_db = peaks.reduction_db;
+            self.limiting = peaks.limiting;
         } else {
             self.limiting = false;
             self.reduction_db = 0.;
@@ -162,7 +158,7 @@ struct Panel {
 
 impl Panel {
     fn toggle(&mut self) -> Result<()> {
-        if self.session.monitor.is_some() {
+        if self.session.is_monitoring() {
             if self.tools.page == Page::Calibrate {
                 self.tools.back();
             }
@@ -249,13 +245,13 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
     let mut dirty = true;
     'refresh: loop {
         dirty |= p.session.comparison().pending()
-            || p.session.input.pending()
-            || p.session.output.pending();
-        let decoding = p.session.transport.decoding();
+            || p.session.input().pending()
+            || p.session.output().pending();
+        let decoding = p.session.transport().decoding();
         if let Err(e) = p.session.poll_track() {
             p.message = p.lang.describe(e.as_ref());
         }
-        dirty |= decoding != p.session.transport.decoding();
+        dirty |= decoding != p.session.transport().decoding();
         if let Some(input) = &mut midi {
             if let Some(first) = input.poll() {
                 dirty = true;
@@ -274,11 +270,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             }
             p.message = p.lang.describe(e.as_ref());
         }
-        if let Some(m) = &mut p.session.monitor {
-            if p.session.transport.mix.tuner {
-                p.tools.note = m.practice.tuner.read();
-            }
-        }
+        p.tools.note = p.session.tuner_note();
         if let Err(e) = p.poll_match() {
             dirty = true;
             p.message = p.lang.describe(e.as_ref());
@@ -289,15 +281,15 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
                 dirty = true;
             }
         }
-        let levels_changed = p.deck.tick(p.session.monitor.as_ref());
+        let levels_changed = p.deck.tick(p.session.take_levels());
         display.refresh(&mut backend, &mut p, &settings, dirty, levels_changed)?;
         dirty = false;
         let deadline = Instant::now() + Duration::from_millis(if midi.is_some() { 16 } else { 50 });
         let action = loop {
-            if (p.session.monitor.is_some()
+            if (p.session.is_monitoring()
                 || midi.is_some()
                 || backup.as_ref().is_some_and(recovery::Recovery::pending)
-                || p.session.transport.decoding()
+                || p.session.transport().decoding()
                 || p.session.comparison().pending())
                 && (Instant::now() >= deadline
                     || !event::poll(deadline.saturating_duration_since(Instant::now()))?)
@@ -320,7 +312,6 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             Ok(false) => {}
             Err(e) => p.message = p.lang.describe(e.as_ref()),
         }
-        p.session.sync();
     }
     let stopped = p.session.stop();
     if let Some(mut copy) = backup {

@@ -64,16 +64,8 @@ impl Route {
             channel,
         })
     }
-    fn restore(&self, devices: &[Endpoint], selection: &mut Selection, stride: usize) -> bool {
-        let Some(i) = devices.iter().position(|d| d.id() == self.id) else {
-            return false;
-        };
-        if self.channel >= devices[i].channels.div_ceil(stride) {
-            return false;
-        }
-        selection.select(i, self.channel, false);
-        selection.channel = self.channel;
-        true
+    fn index(&self, devices: &[Endpoint]) -> Option<usize> {
+        devices.iter().position(|d| d.id() == self.id)
     }
 }
 
@@ -111,9 +103,9 @@ impl Panel {
                 Language::Chinese => "zh",
             }
             .into(),
-            gain_db: ses.db,
-            input: Route::remember(&ses.inputs, &ses.input),
-            output: Route::remember(&ses.outputs, &ses.output),
+            gain_db: ses.master_db(),
+            input: Route::remember(ses.inputs(), ses.input()),
+            output: Route::remember(ses.outputs(), ses.output()),
             board: absolute_assets(ses.board().clone())?,
             saved: ses
                 .dirty()
@@ -121,7 +113,7 @@ impl Panel {
                 .transpose()?,
             shelf: self.tools.shelf.clone(),
             matching: self.session.comparison().enabled,
-            trails_off: !ses.trails,
+            trails_off: !ses.trails(),
             compact: self.deck.compact,
         };
         state
@@ -134,7 +126,7 @@ impl Panel {
         let result = self.read_session(s, FILE);
         self.tools.protect_session = result.is_err();
         if result.is_err() && !s.explicit.gain {
-            self.session.db = self.session.db.min(0);
+            self.session.set_master_db(self.session.master_db().min(0));
         }
         result
     }
@@ -176,22 +168,24 @@ impl Panel {
         self.lang = language;
         self.deck.compact = state.compact;
         self.session.set_matching(state.matching);
-        self.session.trails = !state.trails_off;
+        self.session.set_trails(!state.trails_off);
         state.shelf.files(|p| s.home.join(p));
         self.tools.shelf = state.shelf;
         let ses = &mut self.session;
-        let input = state.input.map_or(ses.inputs.is_empty(), |r| {
-            r.restore(&ses.inputs, &mut ses.input, 1)
+        let input = state.input.map_or(ses.inputs().is_empty(), |r| {
+            r.index(ses.inputs())
+                .is_some_and(|i| ses.select_input(i, Some(r.channel)).is_ok())
         });
-        let output = state.output.map_or(ses.outputs.is_empty(), |r| {
-            r.restore(&ses.outputs, &mut ses.output, 2)
+        let output = state.output.map_or(ses.outputs().is_empty(), |r| {
+            r.index(ses.outputs())
+                .is_some_and(|i| ses.select_output(i, Some(r.channel)).is_ok())
         });
         if !s.explicit.gain {
-            ses.db = if input && output {
+            ses.set_master_db(if input && output {
                 state.gain_db
             } else {
                 state.gain_db.min(0)
-            };
+            });
         }
         if !input || !output {
             self.message = self.lang.route_missing().into();

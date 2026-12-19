@@ -4,6 +4,7 @@ use crate::{
     audio::offline::{open, Driver},
     preset::{Kind, Pedal},
 };
+use std::time::{Duration, Instant};
 
 fn start(board: Preset, format: Format) -> (Session, Driver) {
     let mut session = Session::new(board, format, 0, vec![], vec![]);
@@ -83,7 +84,7 @@ fn rejected_edit_keeps_the_recorded_signal_and_history() -> Result<()> {
     let expected = 0.25 * db(-6.);
     assert_eq!(driver.block(&[0.25; 128])[127], [expected; 2]);
     session.stop()?; // also finalizes the take
-    let dry = session.transport.last_take.unwrap();
+    let dry = session.transport().last_take().unwrap().to_owned();
     let wet = dry.with_file_name(
         dry.file_name()
             .unwrap()
@@ -148,7 +149,7 @@ fn tap_tempo_and_click_reach_the_engine_without_a_ui_tick() {
     let now = Instant::now();
     s.tap_tempo(now);
     s.tap_tempo(now + Duration::from_millis(500));
-    assert_eq!(s.transport.mix.bpm, 120);
+    assert_eq!(s.transport().mix().bpm, 120);
     s.toggle_metronome();
     assert!(driver.block(&[0.; 128]).iter().any(|v| v[0] != 0.));
     s.toggle_metronome();
@@ -188,7 +189,7 @@ fn reamp_region_repeats_in_the_callback_and_invalid_edits_are_atomic() -> Result
         assert_eq!(driver.block(&[0.; 128])[64], [0.2; 2]);
     }
     s.playback(Playback::ClearRegion)?;
-    assert!(!s.transport.mix.repeat);
+    assert!(!s.transport().mix().repeat);
     s.seek(3. * step)?;
     assert_eq!(driver.block(&[0.; 128])[64], [0.4; 2]);
     Ok(())
@@ -225,5 +226,82 @@ fn matched_side_switch_keeps_the_output_level_through_the_crossfade() -> Result<
     }
     s.set_matching(false);
     assert!((driver.block(&[0.1; 128])[127][0] - 0.1 * db(6.)).abs() < 1e-6);
+    Ok(())
+}
+
+#[test]
+fn monitor_commands_reach_the_next_block_without_polling() -> Result<()> {
+    let mut board = Preset::empty("Control");
+    board.level_db = -6;
+    let (mut s, mut driver) = start(
+        board.clone(),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    let mut check = |expected: f32| {
+        let out = driver.block(&[0.25; 128]);
+        for sample in out[127] {
+            assert!((sample - expected).abs() < 1e-6, "{sample} vs {expected}");
+        }
+    };
+    s.set_master_db(-6);
+    check(0.25 * db(-12.));
+    s.set_bypassed(true);
+    check(0.25 * db(-6.));
+    assert!(s.begin_calibration().is_err());
+    s.set_muted(true);
+    check(0.);
+    s.set_master_db(i32::MAX);
+    assert_eq!(s.master_db(), MASTER_LIMIT_DB);
+    s.set_master_db(i32::MIN);
+    assert_eq!(s.master_db(), -MASTER_LIMIT_DB);
+    check(0.);
+    s.set_master_db(0);
+    s.change(3, None)?;
+    check(0.25);
+    let mut invalid = board.clone();
+    invalid.name.clear();
+    assert!(s.recall(invalid).is_err());
+    check(0.25);
+    s.recall(board)?;
+    check(0.25 * db(-6.));
+    s.change(3, Some(-3))?;
+    check(0.25 * db(-9.));
+    let levels = s.take_levels().unwrap();
+    assert_eq!(levels.input, 0.25);
+    assert_eq!(levels.output, 0.25);
+    assert_eq!(levels.protected, 0.25);
+    assert_eq!(s.take_levels().unwrap().output, 0.);
+    assert_eq!(s.monitor_status().unwrap().xruns, 0);
+    assert_eq!(s.performance().unwrap().xruns, 0);
+    s.stop()?;
+    assert!(s.monitor_status().is_none() && s.take_levels().is_none());
+    Ok(())
+}
+
+#[test]
+fn stopped_session_republishes_monitor_and_practice_settings_on_attach() -> Result<()> {
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let mut s = Session::new(Preset::empty("Restart"), format, 0, vec![], vec![]);
+    assert!(s.select_input(0, Some(0)).is_err());
+    assert!(s.select_output(usize::MAX, Some(usize::MAX)).is_err());
+    s.set_muted(true);
+    s.toggle_metronome();
+    s.toggle_loop_control(LoopControl::Quantize)?;
+    for _ in 0..2 {
+        let (monitor, mut driver) = open(format, s.board(), s.initial_controls())?;
+        s.attach(monitor)?;
+        assert_eq!(driver.block(&[0.25; 128]), &[[0.; 2]; 128]);
+        assert_eq!(s.monitor_status().unwrap().beat, 1);
+        s.loop_action(crate::practice::looper::Action::Record)?;
+        driver.block(&[0.; 128]);
+        assert!(s.loop_status().mode == crate::practice::looper::Mode::Armed);
+        s.stop()?;
+    }
     Ok(())
 }

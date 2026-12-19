@@ -2,7 +2,6 @@
 //! only in the meter strip, so keep the last frame and update that strip.
 use super::{view, Page, Panel, Settings};
 use ratatui_core::{backend::Backend, buffer::Buffer, layout::Rect};
-use std::sync::atomic::Ordering::Relaxed;
 
 #[derive(PartialEq)]
 struct Live {
@@ -19,31 +18,26 @@ struct Live {
 
 impl Live {
     fn read(p: &Panel, width: u16) -> Option<Self> {
-        let m = p.session.monitor.as_ref()?;
-        let practice = &m.practice;
+        let m = p.session.monitor_status()?;
         let page = p.tools.page;
-        let pos = if page == Page::Jam {
-            practice.position()
-        } else {
-            0.
-        };
+        let pos = if page == Page::Jam { m.position } else { 0. };
         let width = width.saturating_sub(2 * view::padding(width));
         Some(Self {
-            xruns: m.controls().xruns.load(Relaxed),
-            recording: practice.recorder.running(),
-            playing: matches!(page, Page::Compare | Page::Jam) && practice.playing(),
+            xruns: m.xruns,
+            recording: m.recording,
+            playing: matches!(page, Page::Compare | Page::Jam) && m.playing,
             beat: if matches!(page, Page::Jam | Page::Looper) {
-                practice.beat()
+                m.beat
             } else {
                 0
             },
             time: (pos * 10.).round() as u32,
-            column: if p.session.transport.duration() > 0. {
-                (pos / p.session.transport.duration() * width as f32) as u16
+            column: if p.session.transport().duration() > 0. {
+                (pos / p.session.transport().duration() * width as f32) as u16
             } else {
                 0
             },
-            tape: (page == Page::Looper).then(|| practice.looper.status()),
+            tape: (page == Page::Looper).then_some(m.tape),
         })
     }
 }
@@ -74,7 +68,7 @@ impl Display {
         let animated = status.is_some()
             && !panel.deck.help
             && (matches!(panel.tools.page, Page::Calibrate | Page::Performance)
-                || (panel.tools.page == Page::Jam && panel.session.transport.mix.tuner));
+                || (panel.tools.page == Page::Jam && panel.session.transport().mix().tuner));
         if dirty || status != self.status || animated {
             self.status = status;
             let area = Rect::from(backend.size()?);

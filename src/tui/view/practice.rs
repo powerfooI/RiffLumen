@@ -4,24 +4,26 @@ use rifflumen::session::Transport;
 
 impl Screen<'_> {
     pub(super) fn practice(&mut self, p: &Panel, area: Rect) {
-        let t = &p.session.transport;
+        let t = p.session.transport();
+        let mix = t.mix();
+        let (start, end) = t.region();
         let Rect {
             x,
             y,
             width: w,
             height: h,
         } = area;
-        let player = p.session.monitor.as_ref().map(|m| &m.practice);
-        let note = if t.mix.tuner && player.is_some() {
+        let player = p.session.monitor_status();
+        let note = if mix.tuner && player.is_some() {
             p.tools.note
         } else {
             None
         };
         let line = if let Some(n) = note {
             format!("{}   {:.1} Hz   {:+.1} cents", n.name(), n.hz, n.cents)
-        } else if t.mix.tuner && player.is_some() {
+        } else if mix.tuner && player.is_some() {
             self.lang.tune_note().into()
-        } else if t.mix.tuner {
+        } else if mix.tuner {
             self.lang.tuner_stopped().into()
         } else {
             self.lang.tuner_off().into()
@@ -48,18 +50,18 @@ impl Screen<'_> {
         }
         let controls = if spaced && w >= 64 {
             let side = Rect::new(x + 27, y + 3, w - 27, 6);
-            self.beats(t, side, player.map_or(0, |p| p.beat()));
+            self.beats(t, side, player.map_or(0, |p| p.beat));
             24
         } else {
             w
         };
         let rows = [
-            format!("TEMPO      {} BPM", t.mix.bpm),
-            format!("METER      {} / 4", t.mix.beats),
-            format!("CLICK      {} %", t.mix.click),
-            format!("TRACK      {} %", t.mix.track),
-            format!("SPEED      {} %", t.mix.speed),
-            format!("KEY        {:+} st", t.semitones),
+            format!("TEMPO      {} BPM", mix.bpm),
+            format!("METER      {} / 4", mix.beats),
+            format!("CLICK      {} %", mix.click),
+            format!("TRACK      {} %", mix.track),
+            format!("SPEED      {} %", mix.speed),
+            format!("KEY        {:+} st", t.semitones()),
         ];
         let top = y + if spaced { 3 } else { 1 };
         let height = if spaced { 6 } else { (h - 3) as usize };
@@ -72,17 +74,17 @@ impl Screen<'_> {
                 &rows[i],
             );
         }
-        let pos = player.map_or(0., |v| v.position());
+        let pos = player.map_or(0., |v| v.position);
         if h >= 16 {
             let timeline = Rect::new(x, y + 10, w, (h - 13).min(12));
             self.waveform(t, timeline, pos);
         }
-        let state = if player.is_some_and(|p| p.playing()) {
+        let state = if player.is_some_and(|p| p.playing) {
             "▶"
         } else {
             "■"
         };
-        let repeat = if t.mix.repeat { "  ↻" } else { "" };
+        let repeat = if mix.repeat { "  ↻" } else { "" };
         let mode = if t.reamp() { "REAMP" } else { "TRACK" };
         self.text(
             x,
@@ -92,8 +94,8 @@ impl Screen<'_> {
                 "{state} {mode}   {:.1} / {:.1} s{repeat}   A {:.1}   B {:.1}",
                 pos,
                 t.duration(),
-                t.region_start,
-                t.region_end
+                start,
+                end
             ),
             bold(BLUE),
         );
@@ -115,8 +117,9 @@ impl Screen<'_> {
 
     fn beats(&mut self, t: &Transport, area: Rect, beat: u8) {
         let Rect { x, y, width: w, .. } = area;
-        let beats = u16::from(t.mix.beats.clamp(1, 16));
-        let on = t.mix.click > 0;
+        let mix = t.mix();
+        let beats = u16::from(mix.beats.clamp(1, 16));
+        let on = mix.click > 0;
         self.text(
             x,
             y,
@@ -173,19 +176,20 @@ impl Screen<'_> {
         let scale = peaks.iter().copied().fold(1e-9_f32, f32::max);
         let w = area.width as usize;
         let column = |sec: f32| ((sec / track.duration() * w as f32) as usize).min(w - 1);
-        let (cursor, a, b) = (column(pos), column(t.region_start), column(t.region_end));
+        let (start, end) = t.region();
+        let (cursor, a, b) = (column(pos), column(start), column(end));
         let bars = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
         let h = area.height - 1;
         self.paint(area, BAR);
         for i in 0..w {
             let x = area.x + i as u16;
-            let start = i * peaks.len() / w;
-            let end = ((i + 1) * peaks.len() / w).max(start + 1);
-            let peak = peaks[start..end].iter().copied().fold(0_f32, f32::max);
+            let lo = i * peaks.len() / w;
+            let hi = ((i + 1) * peaks.len() / w).max(lo + 1);
+            let peak = peaks[lo..hi].iter().copied().fold(0_f32, f32::max);
             let units = ((peak / scale) * f32::from(h) * 8.).round() as u16;
             let color = if i < cursor {
                 JADE
-            } else if t.region_end > t.region_start && (a..=b).contains(&i) {
+            } else if end > start && (a..=b).contains(&i) {
                 LILAC
             } else {
                 BLUE
@@ -205,10 +209,10 @@ impl Screen<'_> {
             }
         }
         self.text(area.x + cursor as u16, area.y, 1, "▼", AMBER);
-        if t.region_start > 0. || t.region_end > 0. {
+        if start > 0. || end > 0. {
             self.text(area.x + a as u16, area.y, 1, "A", bold(LILAC));
         }
-        if t.region_end > t.region_start {
+        if end > start {
             self.text(area.x + b as u16, area.y, 1, "B", bold(LILAC));
         }
     }

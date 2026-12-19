@@ -103,8 +103,8 @@ fn english_pages_and_live_language_switch() {
         home: "test-library".into(),
         ..Settings::default()
     };
-    p.session.db = -11;
-    p.session.muted = true;
+    p.session.set_master_db(-11);
+    p.session.set_muted(true);
     let render = |p: &mut Panel| {
         let mut buf = Buffer::empty(Rect::new(0, 0, 110, 34));
         view::draw(&mut buf, p, &settings);
@@ -176,8 +176,8 @@ fn english_pages_and_live_language_switch() {
         assert_eq!(p.deck.help, help);
     }
     assert_eq!(p.tools.page, Page::Library);
-    assert_eq!(p.session.db, -11);
-    assert!(p.session.muted);
+    assert_eq!(p.session.master_db(), -11);
+    assert!(p.session.muted());
 }
 
 #[test]
@@ -436,10 +436,10 @@ fn dragging_from_the_bank_previews_then_commits_once_and_can_be_cancelled() {
 #[test]
 fn monitoring_starts_at_unity_with_stream_closed() {
     let mut p = panel();
-    assert!(p.session.monitor.is_none());
-    assert_eq!(p.session.db, 0);
+    assert!(!p.session.is_monitoring());
+    assert_eq!(p.session.master_db(), 0);
     p.recall(factory(4)).unwrap();
-    assert_eq!(p.session.db, 0);
+    assert_eq!(p.session.master_db(), 0);
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn master_keys_stop_at_symmetric_limits() {
         for _ in 0..count {
             p.dispatch(KeyCode::Char(key).into(), &s).unwrap();
         }
-        assert_eq!(p.session.db, target);
+        assert_eq!(p.session.master_db(), target);
     }
     assert!(!p.session.dirty());
 }
@@ -458,16 +458,16 @@ fn master_keys_stop_at_symmetric_limits() {
 #[test]
 fn presets_and_individual_switches_preserve_master_and_mute() {
     let mut p = panel();
-    p.session.muted = true;
-    p.session.db = -24;
+    p.session.set_muted(true);
+    p.session.set_master_db(-24);
     p.session.change(0, None).unwrap();
     p.session.change(1, None).unwrap();
     p.session.change(2, None).unwrap();
     assert!(p.session.dials().drive_off && p.session.dials().tone_off && p.session.dials().echo);
     p.recall(factory(2)).unwrap();
     assert_eq!(*p.session.board(), factory(2));
-    assert!(p.session.muted);
-    assert_eq!(p.session.db, -24);
+    assert!(p.session.muted());
+    assert_eq!(p.session.master_db(), -24);
     p.deck.knob = 2;
     for _ in 0..100 {
         p.session.change(2, Some(-1)).unwrap();

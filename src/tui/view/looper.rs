@@ -9,9 +9,10 @@ impl Screen<'_> {
             width: w,
             height: h,
         } = area;
-        let t = &p.session.transport;
-        let m = p.session.monitor.as_ref();
-        let state = m.map(|m| m.practice.looper.status()).unwrap_or_default();
+        let t = p.session.transport();
+        let mix = t.mix();
+        let m = p.session.monitor_status();
+        let state = m.map(|m| m.tape).unwrap_or_default();
         let (title, tint) = match state.mode {
             Mode::Empty => (
                 if m.is_some() {
@@ -32,7 +33,7 @@ impl Screen<'_> {
         let pad = u16::from(wide) * 2;
         let top = y + pad;
         self.paint(Rect::new(x, y, w, if wide { 7 } else { 2 }), BAR);
-        let bpm = format!("{} BPM", t.mix.bpm);
+        let bpm = format!("{} BPM", mix.bpm);
         self.text(x + pad, top, w - pad - 10, title, bold(tint));
         self.hits.push((
             Rect::new(x, top, w - 10, 1),
@@ -43,7 +44,7 @@ impl Screen<'_> {
             }),
         ));
         self.text(x + w - pad - 7, top, 7, &bpm, bold(AMBER));
-        let length = state.frames as f32 / p.session.format.rate as f32;
+        let length = state.frames as f32 / p.session.format().rate as f32;
         if wide {
             self.text(
                 x + w / 2 - 7,
@@ -64,9 +65,9 @@ impl Screen<'_> {
             Rect::new(rail.x, rail.y, (fraction * rail.width as f32) as u16, 1),
             tint,
         );
-        let beat = m.map_or(0, |m| m.practice.beat());
-        for i in 0..t.mix.beats {
-            let start = rail.x + rail.width * i as u16 / t.mix.beats as u16;
+        let beat = m.map_or(0, |m| m.beat);
+        for i in 0..mix.beats {
+            let start = rail.x + rail.width * i as u16 / mix.beats as u16;
             self.text(
                 start,
                 rail.y,
@@ -75,8 +76,8 @@ impl Screen<'_> {
                 if beat == i + 1 { AMBER } else { RAIL },
             );
         }
-        let o = t.loop_options;
-        let drum = [self.lang.loop_drums(), "Rock", "Dance", "Funk"][t.drums as usize];
+        let o = t.loop_options();
+        let drum = [self.lang.loop_drums(), "Rock", "Dance", "Funk"][t.drums() as usize];
         let controls = [
             (
                 'F',

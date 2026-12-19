@@ -60,7 +60,7 @@ impl Panel {
                 }
                 self.apply(next)?;
             }
-            KeyCode::Char('p' | 'P') => self.session.trails = !self.session.trails,
+            KeyCode::Char('p' | 'P') => self.session.set_trails(!self.session.trails()),
             KeyCode::Char('d' | 'D' | 'w' | 'W') | KeyCode::Delete | KeyCode::Backspace => {
                 let mut next = self.session.board().clone();
                 match key {

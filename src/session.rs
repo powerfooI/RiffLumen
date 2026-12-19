@@ -1,18 +1,23 @@
 //! Shared desktop session. A frontend drives this from its control loop,
 //! polls device handoffs, and renders its own view of the committed preset.
 mod comparison;
+mod looper;
+mod monitoring;
 #[cfg(test)]
 mod offline;
-pub use comparison::Comparison;
-mod looper;
 mod playback;
-pub use looper::LoopControl;
-pub use playback::{Playback, PracticeControl};
 mod programs;
+mod routes;
 mod setlist;
-pub use setlist::{absolute_assets, Song, MAX_SONGS};
 mod transport;
+
+pub use comparison::Comparison;
+pub use looper::LoopControl;
+pub use monitoring::{Levels, MonitorStatus};
+pub use playback::{Playback, PracticeControl};
 pub use programs::{Program, SaveOutcome, SaveTarget};
+pub use routes::{default_channel, is_stomp, Selection};
+pub use setlist::{absolute_assets, Song, MAX_SONGS};
 pub use transport::Transport;
 
 use crate::{
@@ -20,13 +25,9 @@ use crate::{
     dsp::db,
     editor::{Dials, Macro},
     preset::Preset,
-    Diagnostic, Format, Rack, Result,
+    Format, Rack, Result,
 };
-use std::{
-    collections::VecDeque,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::VecDeque, sync::Arc};
 
 /// Symmetric master gain range, with unity at the center of the dial.
 pub const MASTER_LIMIT_DB: i32 = 60;
@@ -36,80 +37,6 @@ fn monitor_gain(trim_db: f32) -> f32 {
         db(trim_db.clamp(-60., 0.))
     } else {
         1.
-    }
-}
-
-// Ampero II Stomp USB inputs 7/8 carry the dry L/R jacks (manual pp. 61–63).
-pub fn is_stomp(name: &str, channels: usize) -> bool {
-    channels >= 8 && name.to_ascii_lowercase().contains("ampero ii stomp")
-}
-
-pub fn default_channel(input: Option<&Endpoint>) -> usize {
-    if input.is_some_and(|d| is_stomp(&d.name, d.channels)) {
-        6
-    } else {
-        0
-    }
-}
-
-// During rapid key presses, show each selection but open only the last device.
-// Keep the working selection around until the new stream is ready.
-pub struct Selection {
-    pub index: usize,
-    pub channel: usize,
-    pending: Option<(usize, usize, Instant)>,
-}
-
-impl Selection {
-    fn new(index: usize, channel: usize) -> Self {
-        Self {
-            index,
-            channel,
-            pending: None,
-        }
-    }
-
-    pub fn select(&mut self, index: usize, channel: usize, live: bool) {
-        if self.index == index {
-            return;
-        }
-        if live {
-            let (old, original, _) =
-                self.pending
-                    .unwrap_or((self.index, self.channel, Instant::now()));
-            if index == old {
-                *self = Self::new(old, original);
-                return;
-            }
-            self.pending = Some((old, original, Instant::now() + Duration::from_millis(180)));
-        }
-        self.index = index;
-        self.channel = channel;
-    }
-
-    pub fn pending(&self) -> bool {
-        self.pending.is_some()
-    }
-    /// Only persist routes whose handoff completed successfully.
-    pub fn committed(&self) -> (usize, usize) {
-        self.pending
-            .map_or((self.index, self.channel), |(i, ch, _)| (i, ch))
-    }
-    fn active_channel(&self) -> usize {
-        self.pending.map_or(self.channel, |(_, channel, _)| channel)
-    }
-
-    fn apply(&mut self, switch: impl FnOnce(usize, usize) -> Result<()>) -> Result<()> {
-        if let Some((old, channel, deadline)) = self.pending {
-            if Instant::now() >= deadline {
-                self.pending = None;
-                if let Err(e) = switch(self.index, self.channel) {
-                    *self = Self::new(old, channel);
-                    return Err(e);
-                }
-            }
-        }
-        Ok(())
     }
 }
 
@@ -161,22 +88,24 @@ impl Timeline {
     }
 }
 
+/// Mutable control-thread state. Modify the session through its commands.
+/// A successful command also publishes its changes to any active monitor.
 pub struct Session {
-    pub inputs: Vec<Endpoint>,
-    pub outputs: Vec<Endpoint>,
-    pub input: Selection,
-    pub output: Selection,
-    pub db: i32,
-    pub bypass: bool,
-    pub muted: bool,
-    pub trails: bool,
+    inputs: Vec<Endpoint>,
+    outputs: Vec<Endpoint>,
+    input: Selection,
+    output: Selection,
+    db: i32,
+    bypass: bool,
+    muted: bool,
+    trails: bool,
     edits: Timeline,
     alternate: Option<Timeline>,
     side_b: bool,
     comparison: Comparison,
-    pub transport: Transport,
-    pub monitor: Option<Monitor>,
-    pub format: Format,
+    transport: Transport,
+    monitor: Option<Monitor>,
+    format: Format,
 }
 
 impl Session {
@@ -224,6 +153,15 @@ impl Session {
             format,
         }
     }
+    pub fn format(&self) -> Format {
+        self.format
+    }
+    pub fn trails(&self) -> bool {
+        self.trails
+    }
+    pub fn set_trails(&mut self, enabled: bool) {
+        self.trails = enabled;
+    }
     pub fn board(&self) -> &Preset {
         &self.edits.now.board
     }
@@ -233,7 +171,7 @@ impl Session {
     pub fn dirty(&self) -> bool {
         self.board() != self.saved()
     }
-    pub fn mark_saved(&mut self, name: String) {
+    fn mark_saved(&mut self, name: String) {
         self.edits
             .mark_saved(name, self.monitor.as_mut().map(|m| &mut m.controller));
     }
@@ -306,94 +244,6 @@ impl Session {
                 .set_listen_gain(monitor_gain(self.comparison.trim));
         }
     }
-    /// Reclaim retired graphs and complete delayed route changes. Only the
-    /// control thread can wait for device handoff or finalize a recording.
-    pub fn poll(&mut self) -> Result<()> {
-        if self.monitor.as_ref().is_some_and(Monitor::failed) {
-            self.stop()?;
-            return Err(Diagnostic::MonitorStopped.into());
-        }
-        if let Some(m) = &mut self.monitor {
-            m.controller.collect();
-            m.practice.collect();
-            if m.practice.take_read_error() {
-                return Err(Diagnostic::TrackRead.into());
-            }
-            if m.practice.recorder.failed() {
-                m.practice.recorder.stop()?;
-            }
-            self.input
-                .apply(|i, ch| {
-                    m.switch_input(self.inputs.get(i).ok_or(Diagnostic::InvalidInput)?, ch)
-                })
-                .map_err(Diagnostic::SwitchInput)?;
-            self.output
-                .apply(|i, pair| {
-                    m.switch_output(
-                        self.outputs.get(i).ok_or(Diagnostic::InvalidOutput)?,
-                        pair * 2,
-                    )
-                })
-                .map_err(Diagnostic::SwitchOutput)?;
-        }
-        Ok(())
-    }
-    fn update(&self, controls: &audio::Controls) {
-        let gain = if self.muted { 0. } else { db(self.db as f32) };
-        controls.update(gain, self.bypass);
-    }
-
-    pub fn stop(&mut self) -> Result<()> {
-        for route in [&mut self.input, &mut self.output] {
-            let (index, channel) = route.committed();
-            *route = Selection::new(index, channel);
-        }
-        if let Some(mut monitor) = self.monitor.take() {
-            if monitor.practice.recorder.running() {
-                monitor.practice.recorder.stop()?;
-            }
-        }
-        Ok(())
-    }
-
-    pub fn start(&mut self) -> Result<()> {
-        if self.monitor.is_some() {
-            return Ok(());
-        }
-        let input = self
-            .inputs
-            .get(self.input.index)
-            .ok_or(Diagnostic::NoInput)?;
-        let output = self
-            .outputs
-            .get(self.output.index)
-            .ok_or(Diagnostic::NoOutput)?;
-
-        let monitor = audio::start(
-            input,
-            output,
-            (self.input.channel, self.output.channel * 2),
-            self.format,
-            self.board(),
-            self.initial_controls(),
-        )?;
-        self.attach(monitor)
-    }
-    fn initial_controls(&self) -> audio::Controls {
-        let controls = audio::Controls::with_listen_gain(monitor_gain(self.comparison.trim));
-        self.update(&controls);
-        controls
-    }
-    fn attach(&mut self, mut monitor: Monitor) -> Result<()> {
-        if let Some(track) = self.transport.audio() {
-            monitor.practice.load(track.clone())?;
-            monitor
-                .practice
-                .region(self.transport.region_start, self.transport.region_end);
-        }
-        self.monitor = Some(monitor);
-        Ok(())
-    }
     pub fn dials(&self) -> Dials {
         Dials::read(self.board())
     }
@@ -459,7 +309,7 @@ impl Session {
                 board: next,
             });
         }
-        self.bypass = false;
+        self.set_bypassed(false);
         Ok(())
     }
     /// Performance controls 0–2 drive the graph macros, 3 controls monitoring.
@@ -469,12 +319,9 @@ impl Session {
         }
         if knob == 3 {
             if let Some(n) = step {
-                self.db = self
-                    .db
-                    .saturating_add(i32::from(n))
-                    .clamp(-MASTER_LIMIT_DB, MASTER_LIMIT_DB);
+                self.set_master_db(self.db.saturating_add(i32::from(n)));
             } else {
-                self.muted = !self.muted;
+                self.set_muted(!self.muted);
             }
             return Ok(());
         }
@@ -488,64 +335,8 @@ impl Session {
             self.apply(next)?;
         }
         if step.is_none() {
-            self.bypass = false;
+            self.set_bypassed(false);
         }
         Ok(())
-    }
-    pub fn sync(&self) {
-        if let Some(m) = &self.monitor {
-            self.update(m.controls());
-            self.transport.sync(&m.practice);
-            m.set_channels(
-                self.input.active_channel(),
-                self.output.active_channel() * 2,
-            );
-        }
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn rapid_device_changes_skip_intermediate_devices_and_keep_live_channel() {
-        let mut input = Selection::new(0, 7);
-        input.select(1, 0, true);
-        input.select(2, 6, true);
-        input.channel = 3;
-        assert_eq!(input.active_channel(), 7);
-        input.pending.as_mut().unwrap().2 = Instant::now();
-        let mut switched = None;
-        input
-            .apply(|i, ch| {
-                switched = Some((i, ch));
-                Ok(())
-            })
-            .unwrap();
-        assert_eq!(switched, Some((2, 3)));
-        assert_eq!(input.active_channel(), 3);
-        input.select(1, 0, true);
-        input.select(2, 6, true);
-        assert!(input.pending.is_none());
-        assert_eq!(input.channel, 3);
-    }
-
-    #[test]
-    fn pending_route_is_not_restored_as_a_successful_selection() {
-        let mut route = Selection::new(2, 3);
-        route.select(5, 0, true);
-        assert_eq!(route.committed(), (2, 3));
-        route.pending.as_mut().unwrap().2 = Instant::now();
-        route.apply(|_, _| Ok(())).unwrap();
-        assert_eq!(route.committed(), (5, 0));
-    }
-
-    #[test]
-    fn failed_device_switch_restores_selection_and_channel() {
-        let mut output = Selection::new(1, 2);
-        output.select(0, 0, true);
-        output.pending.as_mut().unwrap().2 = Instant::now();
-        assert!(output.apply(|_, _| Err("offline".into())).is_err());
-        assert!(output.pending.is_none());
-        assert_eq!((output.index, output.channel), (1, 2));
     }
 }

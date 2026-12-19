@@ -17,7 +17,7 @@ impl Panel {
         Ok(())
     }
     pub(super) fn load_track(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
-        self.session.transport.load(path, reamp)?;
+        self.session.load_track(path, reamp)?;
         if self.tools.page != Compare {
             self.tools.page = Jam;
         }

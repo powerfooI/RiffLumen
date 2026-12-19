@@ -60,7 +60,7 @@ impl Screen<'_> {
                     "{}    ·    {} FX    ·    MASTER {:+} dB",
                     p.session.board().name,
                     p.session.board().pedals().count(),
-                    p.session.db
+                    p.session.master_db()
                 ),
                 DIM,
             );
@@ -244,7 +244,7 @@ impl Screen<'_> {
                     self.lang.perf_keys(),
                     if p.deck.limiting {
                         self.lang.limit_warn()
-                    } else if p.session.monitor.is_none() {
+                    } else if !p.session.is_monitoring() {
                         self.lang.perf_idle()
                     } else if width < super::width(self.lang.perf_detail()) {
                         self.lang.perf_short()
@@ -281,11 +281,7 @@ impl Screen<'_> {
                 }
             }
             Page::Calibrate => {
-                let report = p
-                    .session
-                    .monitor
-                    .as_ref()
-                    .and_then(|m| m.controls().calibration.report());
+                let report = p.session.calibration_report();
                 if let Some(r) = report {
                     let fmt = |v: Option<i16>| v.map_or("—".to_owned(), |v| format!("{v:+} dB"));
                     self.text(
