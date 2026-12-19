@@ -91,7 +91,9 @@ struct Deck {
     mono: bool,
     help: bool,
     hits: Vec<(Rect, Hit)>,
-    meters: [Meter; 2],
+    meters: [Meter; 3],
+    reduction_db: f32,
+    limiting: bool,
     last: Instant,
 }
 
@@ -104,12 +106,14 @@ impl Deck {
             help: false,
             hits: vec![],
             meters: Default::default(),
+            reduction_db: 0.,
+            limiting: false,
             last: Instant::now(),
         }
     }
 
     fn tick(&mut self, monitor: Option<&Monitor>) -> bool {
-        let levels = |meters: &[Meter; 2]| {
+        let levels = |meters: &[Meter; 3]| {
             meters.each_ref().map(|m| {
                 (
                     if m.level < 0.00001 { 0. } else { m.level },
@@ -117,7 +121,7 @@ impl Deck {
                 )
             })
         };
-        let before = levels(&self.meters);
+        let before = (levels(&self.meters), self.limiting);
         let now = Instant::now();
         let decay = (-3.5 * (now - self.last).as_secs_f32()).exp();
         self.last = now;
@@ -126,10 +130,16 @@ impl Deck {
             for (meter, value) in self.meters.iter_mut().zip([&c.input, &c.output]) {
                 meter.tick(f32::from_bits(value.swap(0, Relaxed)), now, decay);
             }
+            let (peak, db, limiting) = c.take_limiter(m.rate());
+            self.meters[2].tick(peak, now, decay);
+            self.reduction_db = db;
+            self.limiting = limiting;
         } else {
+            self.limiting = false;
+            self.reduction_db = 0.;
             self.meters = Default::default();
         }
-        before != levels(&self.meters)
+        before != (levels(&self.meters), self.limiting)
     }
 }
 
@@ -709,6 +719,31 @@ mod tests {
                     .refresh(&mut backend, &mut p, &s, false, true)
                     .unwrap();
                 assert_eq!(display.frame(), &frozen);
+            }
+        }
+    }
+
+    #[test]
+    fn diagnostics_and_limiter_warning_fit_both_languages_and_layouts() {
+        use ratatui_core::buffer::Buffer;
+        let mut p = panel();
+        let settings = Settings::default();
+        p.deck.limiting = true;
+        for lang in [Language::English, Language::Chinese] {
+            p.lang = lang;
+            for (w, h) in [(40, 13), (110, 34)] {
+                let mut buf = Buffer::empty(Rect::new(0, 0, w, h));
+                p.tools.page = Page::Performance;
+                view::draw(&mut buf, &mut p, &settings);
+                let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+                for label in ["P99", "POST", "XRUN", lang.red_label()] {
+                    assert!(text.replace(' ', "").contains(label), "{label} missing");
+                }
+                p.tools.page = Page::Board;
+                buf.reset();
+                view::draw(&mut buf, &mut p, &settings);
+                let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+                assert!(text.contains("LIMIT"));
             }
         }
     }

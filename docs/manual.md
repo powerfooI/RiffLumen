@@ -98,7 +98,12 @@ Press **P** on the Scenes page to toggle trails for the standalone session. Full
 
 ## Performance
 
-Press **H** on the board or **F9** to see the latest DSP block time, maximum since monitoring started, percentage of the block budget, output queue occupancy in frames, XRUN and peak meters. The queue is sampled after writing. The budget is block size divided by sample rate. DSP time covers the live effects processor including crossfades. It excludes device latency, playback, capture and output mixing. Dashes indicate unavailable measurements.
+Press **H** on the board or **F9** to open diagnostics. Dashes indicate unavailable measurements.
+
+- **DSP** shows the last effects block and the maximum since monitoring started. The nominal block budget is the configured frame count divided by sample rate. Queue fill is sampled after a write attempt.
+- **Callbacks** measures the active input and output callbacks separately. Input includes DSP, playback, capture, mixing, protection and queue writes. Output includes queue reads and channel mapping. P99 is the nearest-rank 99th percentile over up to 256 recent calls per stream. These are execution times, not CPU percentages or round-trip latency. Hardware callback sizes may differ from the configured DSP block.
+- **XRUN** counts queue overflow (a dropped block), output starvation after playback starts and device-reported xruns. The total counts reports, which can share a cause.
+- **Levels** shows sample peaks for IN, OUT before protection and POST after the linked limiter, before queueing and channel mapping. Reduction is the largest attenuation since the last meter refresh, including release. **LIMIT** appears when every block reaches at least 1 dB of reduction for half a second. Lower MASTER to restore headroom.
 
 ## Editing the signal chain
 

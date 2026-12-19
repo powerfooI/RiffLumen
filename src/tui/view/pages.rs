@@ -247,10 +247,14 @@ impl Screen<'_> {
                 self.performance(p, area);
                 (
                     self.lang.perf_keys(),
-                    if p.session.monitor.is_some() {
-                        self.lang.perf_detail()
-                    } else {
+                    if p.deck.limiting {
+                        self.lang.limit_warn()
+                    } else if p.session.monitor.is_none() {
                         self.lang.perf_idle()
+                    } else if width < super::width(self.lang.perf_detail()) {
+                        self.lang.perf_short()
+                    } else {
+                        self.lang.perf_detail()
                     },
                 )
             }
@@ -427,7 +431,9 @@ impl Screen<'_> {
                 h - 3,
                 width,
                 detail,
-                if t.confirm && t.page == Page::Save {
+                if (t.confirm && t.page == Page::Save)
+                    || (t.page == Page::Performance && p.deck.limiting)
+                {
                     RED
                 } else {
                     DIM

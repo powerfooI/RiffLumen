@@ -2,6 +2,7 @@ mod audition;
 mod chain;
 mod looper;
 mod pages;
+mod performance;
 mod scenes;
 use super::{dial, is_stomp, Hit, KeyCode, Language, Meter, Page, Panel, Settings, FACTORY};
 use ratatui_core::{
@@ -25,6 +26,18 @@ const JADE: Color = Color::Rgb(99, 224, 174);
 const BLUE: Color = Color::Rgb(120, 190, 253);
 const LILAC: Color = Color::Rgb(190, 161, 255);
 const RED: Color = Color::Rgb(255, 104, 105);
+
+fn meter_label(m: &Meter, limiting: bool) -> (String, Color) {
+    if limiting {
+        ("LIMIT".into(), AMBER)
+    } else if m.clip_until.is_some() {
+        ("CLIP".into(), RED)
+    } else if m.level < 0.00001 {
+        ("— dBFS".into(), JADE)
+    } else {
+        (format!("{:.1} dBFS", 20. * m.level.log10()), JADE)
+    }
+}
 
 fn bold(fg: Color) -> Style {
     Style::new().fg(fg).add_modifier(Modifier::BOLD)
@@ -390,14 +403,7 @@ impl Screen<'_> {
             let m = &p.deck.meters[i];
             let row = y + i as u16 * (h - 2);
             let (tag, chan, device, key) = route(p, i);
-            let clip = m.clip_until.is_some();
-            let val = if clip {
-                "CLIP".to_owned()
-            } else if m.level < 0.00001 {
-                "— dBFS".to_owned()
-            } else {
-                format!("{:.1} dBFS", 20. * m.level.log10())
-            };
+            let (val, color) = meter_label(m, i == 1 && p.deck.limiting);
             self.text(x, row, 3, tag, bold(INK));
             let len = width(&chan);
             self.button(Rect::new(x + 4, row, len, 1), &chan, KEY, INK, key);
@@ -415,13 +421,7 @@ impl Screen<'_> {
                 };
                 self.text(label_x, row, max, label, DIM);
             }
-            self.text(
-                x + w - width(&val),
-                row,
-                width(&val),
-                &val,
-                bold(if clip { RED } else { JADE }),
-            );
+            self.text(x + w - width(&val), row, width(&val), &val, bold(color));
             self.level(m, x, row + 1, w);
         }
         if h >= 7 {
@@ -807,20 +807,8 @@ impl Screen<'_> {
             self.text(pad + 16, row, content - 16, device, DIM);
             let m = &p.deck.meters[i];
             self.level(m, pad, row + 1, content - 12);
-            let val = if m.clip_until.is_some() {
-                "CLIP".into()
-            } else if m.level < 0.00001 {
-                "— dBFS".into()
-            } else {
-                format!("{:.1} dBFS", 20. * m.level.log10())
-            };
-            self.text(
-                w - pad - width(&val),
-                row + 1,
-                12,
-                &val,
-                if val == "CLIP" { RED } else { JADE },
-            );
+            let (val, color) = meter_label(m, i == 1 && p.deck.limiting);
+            self.text(w - pad - width(&val), row + 1, 12, &val, color);
         }
     }
 

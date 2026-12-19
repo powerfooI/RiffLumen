@@ -242,7 +242,12 @@ impl Live {
         }
     }
     pub fn protect(&mut self, data: &mut [Frame]) {
-        self.limiter.limit(data, 0.891_250_9, 90.);
+        self.protect_with_gain(data);
+    }
+
+    /// Minimum linked gain actually applied, including limiter release.
+    pub(crate) fn protect_with_gain(&mut self, data: &mut [Frame]) -> f32 {
+        self.limiter.limit(data, 0.891_250_9, 90.)
     }
 }
 
