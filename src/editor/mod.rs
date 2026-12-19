@@ -72,6 +72,8 @@ pub enum Edit {
 /// Optional information for the frontend after a successful edit.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Feedback {
+    /// A session batch made no change and has no feedback to display.
+    Unchanged,
     None,
     Bound(u8),
     Expression([i16; 2]),

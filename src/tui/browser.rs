@@ -5,7 +5,7 @@ use super::{
     Panel, Settings, Tools,
 };
 use rifflumen::{
-    editor::{load_asset_with_info, AssetTarget},
+    editor::{AssetTarget, Edit},
     preset::Kind,
     session::{SaveOutcome, SaveTarget},
     Result,
@@ -203,29 +203,21 @@ impl Panel {
                         self.tools.page = self.tools.library_return;
                     }
                     Category::Cabinet | Category::Model => {
-                        let mut next = self.session.board().clone();
                         let kind = if kind == Category::Model {
                             Kind::Nam
                         } else {
                             Kind::Ir
                         };
                         let target = t.asset_target;
-                        let (trim, info) = load_asset_with_info(
-                            &mut next,
-                            t.lane,
+                        let lane = t.lane;
+                        self.edit(Edit::LoadAsset {
+                            lane,
                             target,
                             kind,
-                            path.canonicalize()?,
-                            s.rate,
-                        )?;
-                        self.apply(next)?;
+                            path: path.clone(),
+                        })?;
                         self.tools.param = 0;
                         self.tools.visit(library::Entry::File(path));
-                        self.message = self.lang.loaded(kind.name(), trim);
-                        if let Some(ir) = info.filter(|ir| ir.period < ir.taps) {
-                            self.message
-                                .push_str(&self.lang.repeated_ir(ir.taps / ir.period, ir.period));
-                        }
                         match target {
                             AssetTarget::Auto => self.tools.row = 0,
                             AssetTarget::Insert(i) | AssetTarget::Replace(i) => {

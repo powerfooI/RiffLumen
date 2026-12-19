@@ -1,5 +1,6 @@
 //! Selected pedal parameters, with a compact strip for small terminals.
 use super::*;
+use rifflumen::editor::Global;
 
 impl Screen<'_> {
     pub(super) fn inspector(&mut self, board: &Preset, t: &Tools, area: Rect) {
@@ -14,24 +15,21 @@ impl Screen<'_> {
                 let spec = fx.kind.parameters()[i];
                 (spec.name, spec.unit, fx.values[i], spec.min, spec.max)
             } else {
-                [
-                    ("Input", "dB", board.input_db, -24, 24),
-                    ("Level", "dB", board.level_db, -48, 24),
-                    (
-                        if board.lanes[1].is_empty() && area.width >= 100 && area.height >= 7 {
-                            lang.mix_idle()
-                        } else {
-                            "B mix"
-                        },
-                        "%",
-                        board.blend as i16,
-                        0,
-                        100,
-                    ),
-                ][i]
+                let control = Global::ALL[i];
+                let spec = control.spec();
+                let name = if control == Global::Blend
+                    && board.lanes[1].is_empty()
+                    && area.width >= 100
+                    && area.height >= 7
+                {
+                    lang.mix_idle()
+                } else {
+                    spec.name
+                };
+                (name, spec.unit, control.value(board), spec.min, spec.max)
             }
         };
-        let num = fx.map_or(3, |f| f.kind.parameters().len());
+        let num = fx.map_or(Global::ALL.len(), |f| f.kind.parameters().len());
         let readout = |i, value, unit: &str, gap: &str| {
             if let Some(label) = fx.and_then(|p| p.kind.choices(i).get(value as usize)) {
                 label.to_string()

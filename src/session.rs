@@ -270,7 +270,7 @@ impl Session {
     pub fn edit_many(&mut self, edits: impl IntoIterator<Item = Edit>) -> Result<Feedback> {
         let mut edits = edits.into_iter().peekable();
         if edits.peek().is_none() {
-            return Ok(Feedback::None);
+            return Ok(Feedback::Unchanged);
         }
         let mut next = self.board().clone();
         let mut feedback = Feedback::None;
@@ -280,21 +280,29 @@ impl Session {
                 feedback = result;
             }
         }
-        self.apply(next)?;
+        if !self.commit_edit(next)? && feedback == Feedback::None {
+            return Ok(Feedback::Unchanged);
+        }
         Ok(feedback)
     }
 
     /// Submit a complete candidate, retaining the current save point.
     pub fn apply(&mut self, next: Preset) -> Result<()> {
-        if &next != self.board() {
-            self.publish(&next)?;
-            self.edits.commit(Revision {
-                board: next,
-                saved: self.edits.now.saved.clone(),
-            });
-        }
-        Ok(())
+        self.commit_edit(next).map(|_| ())
     }
+
+    fn commit_edit(&mut self, next: Preset) -> Result<bool> {
+        if &next == self.board() {
+            return Ok(false);
+        }
+        self.publish(&next)?;
+        self.edits.commit(Revision {
+            board: next,
+            saved: self.edits.now.saved.clone(),
+        });
+        Ok(true)
+    }
+
     fn switch_tone(&mut self, next: &Preset) -> Result<()> {
         if self.trails && self.alternate.is_none() {
             if let Some(m) = &mut self.monitor {

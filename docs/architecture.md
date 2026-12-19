@@ -12,7 +12,10 @@ cargo doc --locked --no-deps --open
 
 | Boundary | Responsibility |
 | --- | --- |
-| preset, editor | Schema v1, parameter metadata, factory presets, macro targets and asset substitution |
+| preset | Schema v1, parameter metadata, factory presets, scene snapshots and validation |
+| editor/chain, editor/assets | Pedal positions, the shared split and external model or cabinet placement |
+| editor/parameter, editor/routing, editor/macros | Parameter ranges, steps, defaults and performance controls |
+| editor/bindings, editor/scenes | Controller assignments, expression endpoints and scene edits without a MIDI driver |
 | library | Catalog, local storage, relative asset references, version validation and safe replacement |
 | dsp, cabinet, crunch, strike | Fixed-size stereo processing, filters, oversampled nonlinear stages, delay lines and FFT convolution |
 | live | Control-to-audio handoff and reclamation of prepared graphs |
@@ -62,7 +65,7 @@ fn setup() -> Result<Session> {
 ```
 
 1. Inspect the endpoints and current board. Start monitoring only on explicit user action. Use Session::start and Session::stop.
-2. Use Session::change for performance dials, or clone the committed board and edit the clone. Use Session::apply to submit an edit and Session::recall for a complete preset change. Only show the new state after success.
+2. Use `Session::change` for performance dials, `Session::edit` for a single change and `Session::edit_many` for a batch. Use `Session::recall` for complete preset changes and `Session::recall_scene` for scene changes with tail handling. Only show the new state after success.
 3. Use `set_master_db`, `set_muted`, `set_bypassed` and `set_trails` on the session. Commands publish changes directly. Use `select_input` and `select_output` with a zero-based device index and an optional channel or stereo pair. A pending selection keeps the previous live channel until handoff. Persist only `Selection::committed()`. Call `Session::poll` periodically, even when the UI is idle, to complete handoffs, report errors and collect retired data.
 4. Read `Session::monitor_status` for playback and recording indicators. Call `Session::take_levels` once per meter refresh to drain the input, pre-limiter and protected peaks and read gain reduction. Request `Session::performance` only when displaying diagnostics. The reader calculates callback percentiles from fixed 256-sample windows.
 5. Use `Session::save_as` for named presets and plugin slots. On `NeedsConfirmation`, ask the user before retrying with replacement enabled. A named save synchronizes the controller name and related undo revisions without publishing an audio edit. A slot export leaves the current save point alone.
@@ -76,7 +79,24 @@ Enable `sharing` for portable preset folders via `library::sharing::pack` and `i
 
 ## Editing a signal path
 
-An editor uses zero-based `editor::Slot` positions. Drag targets identify gaps on the original board, including the gap after the final pedal. `Slot::destination` resolves the final position of a moved pedal. `Slot::move_to` moves the entire pedal, including external references and MIDI mappings. Use `Slot::insert` for a new pedal or `editor::load_asset` with `AssetTarget::Insert` after a file selection. The TUI keeps pointer state and scroll offsets local. It submits one candidate board through `Session::apply` when the edit is committed. A cancelled gesture leaves the active DSP graph untouched.
+The frontend keeps key codes, pointer positions, scroll offsets and translated messages local. Send an [`Edit`](../src/editor/mod.rs) on the control thread when a gesture completes. Cancelling a drag leaves the active graph and undo history untouched.
+
+```rust
+use rifflumen::{editor::{Edit, Slot}, session::Session, Result};
+
+fn move_to_post(session: &mut Session) -> Result<()> {
+    let from = Slot { lane: 0, index: 0 };
+    let to = Slot { lane: 2, index: session.board().lanes[2].len() };
+    session.edit(Edit::Move { from, to })?;
+    Ok(())
+}
+```
+
+Slots are zero-based. A move targets a gap on the original board. Use `Slot::destination` for the preview. The entire pedal moves, including file references, scene snapshots and MIDI mappings. Shortening A caps the shared count at the remaining length. Reordering within A preserves the split position.
+
+`Session::edit_many` applies commands in order to one working copy. It validates the result and prepares any required graph before committing one undo step. An error leaves the current sound and both history stacks intact. The terminal batches continuous MIDI values and flushes them before recalling a scene. A batch with no net change skips publication and preserves redo.
+
+Use `Edit::apply_to` for offline work on a private copy. The caller owns final validation and graph preparation. `Session::apply` remains available for a complete candidate that should keep the current save point.
 
 ## Real-time boundary
 

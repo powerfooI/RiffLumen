@@ -2,13 +2,13 @@
 use super::{
     cycle,
     workbench::{Page, Tools},
-    Hit, KeyCode, MouseButton, MouseEventKind, Panel, Settings,
+    Hit, MouseButton, MouseEventKind, Panel, Settings,
 };
 use crossterm::event::MouseEvent;
 use ratatui_core::layout::Rect;
 use rifflumen::{
-    editor::{AssetTarget, Slot},
-    preset::{Kind, Pedal, Preset, MAX_PEDALS},
+    editor::{AssetTarget, Edit, Slot},
+    preset::{Kind, Preset},
     Result,
 };
 
@@ -58,10 +58,8 @@ impl Tools {
 
 impl Panel {
     pub(super) fn insert_fx(&mut self, at: Slot, kind: Kind, s: &Settings) -> Result<()> {
-        if self.session.board().pedals().count() >= MAX_PEDALS {
-            return Err(self.lang.pedal_limit().into());
-        }
         if kind.needs_file() {
+            at.check_insert(self.session.board())?;
             let t = &mut self.tools;
             t.select(at.lane, at.index);
             t.asset_target = AssetTarget::Insert(at.index);
@@ -70,20 +68,15 @@ impl Panel {
             t.page = Page::Library;
             return t.refresh(s);
         }
-        let mut next = self.session.board().clone();
-        at.insert(&mut next, Pedal::new(kind))?;
-        self.apply(next)?;
+        self.edit(Edit::Insert { at, kind })?;
         self.tools.page = Page::Chain;
         self.tools.select(at.lane, at.index + 1);
         Ok(())
     }
 
     pub(super) fn move_fx(&mut self, from: Slot, gap: Slot) -> Result<()> {
-        let mut next = self.session.board().clone();
-        let to = from.move_to(&mut next, gap)?;
-        if to != from {
-            self.apply(next)?;
-        }
+        let to = from.destination(gap);
+        self.edit(Edit::Move { from, to: gap })?;
         if self.tools.lane == from.lane && self.tools.row == from.index + 1 {
             self.tools.lane = to.lane;
             self.tools.row = to.index + 1;
@@ -132,7 +125,7 @@ impl Panel {
             Source::Existing(slot) => {
                 let t = &mut self.tools;
                 if t.lane == slot.lane && t.row == slot.index + 1 {
-                    self.chain_key(KeyCode::Enter.into(), s)?;
+                    self.edit(Edit::Toggle(slot))?;
                 } else {
                     t.select(slot.lane, slot.index + 1);
                 }

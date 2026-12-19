@@ -68,7 +68,7 @@ fn history_is_bounded_transactional_and_tracks_the_save_point() {
     for i in 0..72 {
         let mut next = p.session.board().clone();
         next.input_db = (i % 2) + 1;
-        p.apply(next).unwrap();
+        p.session.apply(next).unwrap();
     }
     assert_eq!(p.session.history(), (64, 0));
     let dir = tempfile::tempdir().unwrap();
@@ -85,13 +85,13 @@ fn history_is_bounded_transactional_and_tracks_the_save_point() {
     let old = p.session.board().clone();
     let mut broken = old.clone();
     broken.level_db = 2000;
-    assert!(p.apply(broken).is_err());
+    assert!(p.session.apply(broken).is_err());
     assert_eq!(p.session.history(), (63, 1));
     assert_eq!(p.session.board(), &old);
     p.session.redo().unwrap();
     assert!(!p.session.dirty());
     p.session.undo().unwrap();
-    p.apply(factory(5)).unwrap();
+    p.session.apply(factory(5)).unwrap();
     assert_eq!(p.session.history(), (64, 0));
 }
 #[test]
@@ -219,7 +219,7 @@ fn matching_only_attenuates_and_follows_the_selected_side() {
     keys(&mut p, &s, "an");
     let mut louder = original.clone();
     louder.level_db = 9;
-    p.apply(louder.clone()).unwrap();
+    p.session.apply(louder.clone()).unwrap();
     measure(&mut p);
     assert!((p.session.comparison().trim + 9.).abs() < 0.01);
     assert_eq!(p.session.board(), &louder);
@@ -425,6 +425,63 @@ fn learned_scene_cc_only_fires_on_press_and_respects_other_bindings() {
     assert_eq!(p.session.board().scene_cc[0], Some(80));
     p.dispatch(KeyCode::Delete.into(), &s).unwrap();
     assert_eq!(p.session.board().scene_cc[0], None);
+}
+
+#[test]
+fn midi_batches_preserve_history_calibration_and_the_scene_boundary() -> Result<()> {
+    use rifflumen::midi::Message::Control;
+    let s = Settings {
+        midi: Some(0),
+        ..Settings::default()
+    };
+    let mut p = panel();
+    keys(&mut p, &s, "2x");
+    p.tools.select(0, 1);
+    let before = p.session.board().clone();
+    let history = p.session.history().0;
+    keys(&mut p, &s, "z");
+    let drive = |value| Control { number: 11, value };
+    p.midi_events([drive(0), drive(64), drive(127)], &s)?;
+    assert_eq!(p.session.board().lanes[0][0].values[0], 18);
+    assert_eq!(p.session.history(), (history + 1, 0));
+    p.session.undo()?;
+    assert_eq!(p.session.board(), &before);
+    p.session.redo()?;
+
+    p.tools.page = Page::Calibrate;
+    p.midi_events(
+        [
+            drive(127),
+            Control {
+                number: 12,
+                value: 1,
+            },
+        ],
+        &s,
+    )?;
+    assert!(p.tools.page == Page::Calibrate);
+    assert_eq!(p.session.history(), (history + 1, 0));
+    p.midi_events([drive(0)], &s)?;
+    assert!(p.tools.page == Page::Board);
+
+    keys(&mut p, &s, "vw]");
+    let scene = p.session.board().scene_cc[0].unwrap();
+    let history = p.session.history().0;
+    p.midi_events(
+        [
+            drive(127),
+            Control {
+                number: scene,
+                value: 127,
+            },
+        ],
+        &s,
+    )?;
+    assert!(p.session.board().scene_matches(0));
+    assert_eq!(p.session.history(), (history + 2, 0));
+    p.session.undo()?;
+    assert_eq!(p.session.board().lanes[0][0].values[0], 18);
+    Ok(())
 }
 
 #[test]

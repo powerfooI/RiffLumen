@@ -1,5 +1,6 @@
 //! Keyboard and pointer dispatch. Modal input takes precedence over shortcuts.
 use super::*;
+use rifflumen::editor::{Change, Global};
 
 impl Panel {
     pub(super) fn input(&mut self, e: Event, s: &Settings) -> Option<Result<bool>> {
@@ -222,12 +223,10 @@ impl Panel {
             KeyCode::Char('g' | 'G') => {
                 if self.tools.page == Page::Calibrate {
                     if let Some(report) = self.session.calibration_report() {
-                        let mut next = self.session.board().clone();
-                        next.level_db = report
-                            .level_db(next.level_db)
+                        let level = report
+                            .level_db(self.session.board().level_db)
                             .ok_or(self.lang.weak_signal())?;
-                        self.apply(next)?;
-                        self.tools.back();
+                        self.edit(Edit::Global(Global::Level, Change::Set(level)))?;
                     }
                 } else {
                     self.session.begin_calibration()?;
@@ -239,10 +238,8 @@ impl Panel {
                     .session
                     .calibration_report()
                     .ok_or(self.lang.measuring())?;
-                let mut next = self.session.board().clone();
-                next.input_db = report.input_db().ok_or(self.lang.input_problem())?;
-                self.apply(next)?;
-                self.tools.back();
+                let input = report.input_db().ok_or(self.lang.input_problem())?;
+                self.edit(Edit::Global(Global::Input, Change::Set(input)))?;
             }
             KeyCode::Char('w' | 'W') if matches!(self.tools.page, Page::Board | Page::Routing) => {
                 self.tools.open(Page::Routing)

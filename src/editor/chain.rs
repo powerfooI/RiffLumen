@@ -24,12 +24,17 @@ impl Slot {
             .ok_or_else(|| "Invalid effect slot".into())
     }
 
-    /// Insert before the indicated pedal, or append at the end of the path.
-    pub fn insert(self, board: &mut Preset, pedal: Pedal) -> Result<()> {
+    /// Check the target before a frontend opens a picker for a new pedal.
+    pub fn check_insert(self, board: &Preset) -> Result<()> {
         if board.pedals().count() >= MAX_PEDALS {
             return Err(crate::Diagnostic::PedalLimit.into());
         }
-        self.check_gap(board)?;
+        self.check_gap(board)
+    }
+
+    /// Insert before the indicated pedal, or append at the end of the path.
+    pub fn insert(self, board: &mut Preset, pedal: Pedal) -> Result<()> {
+        self.check_insert(board)?;
         if self.lane == 0 {
             // Do not silently grow an oversized legacy prefix on insertion.
             board.routing.prefix = board.shared_slots() as u8;

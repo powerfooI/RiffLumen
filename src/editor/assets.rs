@@ -16,6 +16,25 @@ pub enum AssetTarget {
     Replace(usize),
 }
 
+impl AssetTarget {
+    /// Suggest a file type and replacement target when browsing from a selection.
+    /// Combined amp effects use automatic placement, as on an unselected path.
+    pub fn for_selection(board: &Preset, selected: Option<Slot>) -> (Self, Kind) {
+        if let Some(slot) = selected {
+            match slot.pedal(board).map(|fx| fx.kind) {
+                Some(Kind::Ir | Kind::V30 | Kind::Speaker) => {
+                    return (Self::Replace(slot.index), Kind::Ir)
+                }
+                Some(Kind::Nam | Kind::Brit2204 | Kind::Stack) => {
+                    return (Self::Replace(slot.index), Kind::Nam)
+                }
+                _ => {}
+            }
+        }
+        (Self::Auto, Kind::Nam)
+    }
+}
+
 /// Load a file pedal into a working copy. Returns the initial trim in dB.
 pub fn load_asset(
     p: &mut Preset,
