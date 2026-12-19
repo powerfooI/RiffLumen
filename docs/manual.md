@@ -26,6 +26,8 @@ Board, save-point, favorite, recent-item and setlist changes schedule a separate
 
 On the next interactive start press **R** to restore, **D** to discard the copy, or **Q** to leave the copy for later and quit. Restore leaves monitoring stopped and caps a saved positive MASTER at 0 dB unless you explicitly pass `--gain`. A clean quit replaces `session.json` before removing the recovery copy. Named presets remain independent.
 
+If the normal session is damaged or depends on an unavailable asset, you can still restore a valid recovery copy. Automatic saves stay off to preserve both files. Press **S** to save the recovered preset separately.
+
 Only one terminal per library writes automatic session files. If you start with an explicit preset and a pending recovery copy, the preset opens without changing either session file. Start again without a preset to resolve the copy. Use a different `--home` for independent sessions.
 
 Monitoring, recording and backing playback always start stopped. Check the restored level before pressing **Space**. If a device or channel is unavailable, the app uses its usual selection for that endpoint and drops any positive saved master boost. If session loading fails, including when a model is missing, RiffLumen keeps the startup board, drops any positive saved boost and disables autosave for that run to preserve the original file. Restore the missing asset before restarting, or move the unreadable session file aside to start fresh. You can still save individual presets with **S**. A preset or model chosen at the command line overrides the saved board. Use `--gain 0` to start at unity. Exports, imports, plug-ins and offline rendering ignore the session file.

@@ -38,7 +38,6 @@ fn crash_copy_debounces_edits_restores_safely_and_is_retired_on_clean_exit() {
     drop(backup);
     assert_eq!(fs::read(s.home.join("session.json")).unwrap(), original);
     let mut resumed = panel();
-    resumed.restore(s).unwrap();
     let mut next = Recovery::open(&mut resumed, s).unwrap().unwrap();
     assert!(resumed.deck.recovering);
     resumed.recover(s).unwrap();
@@ -88,4 +87,55 @@ fn explicit_board_defers_recovery_and_invalid_copy_never_replaces_a_session() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "{");
     super::super::recovery::discard(&f.0).unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn valid_crash_copy_remains_accessible_if_the_normal_session_cannot_load() {
+    let f = Fixture::new("recovery-protected");
+    let s = &f.0;
+    let mut edited = panel();
+    keys(&mut edited, s, "5]");
+    let copy = s.home.join(RECOVERY);
+    edited
+        .snapshot(s)
+        .unwrap()
+        .write(&copy, edited.lang)
+        .unwrap();
+    let original = fs::read(&copy).unwrap();
+    let normal = s.home.join("session.json");
+    fs::write(&normal, "{").unwrap();
+
+    let mut resumed = panel();
+    let mut backup = Recovery::open(&mut resumed, s).unwrap().unwrap();
+    assert!(resumed.deck.recovering);
+    resumed.recover(s).unwrap();
+    assert_eq!(resumed.session.board(), edited.session.board());
+    assert!(resumed.session.monitor.is_none());
+    let now = Instant::now();
+    keys(&mut resumed, s, "4");
+    backup.poll(&resumed, s, true, now).unwrap();
+    backup
+        .poll(&resumed, s, false, now + Duration::from_secs(3))
+        .unwrap();
+    backup.finish(&resumed, s).unwrap();
+    assert_eq!(fs::read_to_string(normal).unwrap(), "{");
+    assert_eq!(fs::read(copy).unwrap(), original);
+}
+
+#[test]
+fn a_new_writer_uses_the_last_owners_committed_board() {
+    let f = Fixture::new("recovery-owner");
+    let s = &f.0;
+    let mut owner = panel();
+    let mut writer = Recovery::open(&mut owner, s).unwrap().unwrap();
+    keys(&mut owner, s, "5]");
+    let mut next = panel();
+    assert!(Recovery::open(&mut next, s).unwrap().is_none());
+    assert_ne!(owner.session.board(), next.session.board());
+    writer.finish(&owner, s).unwrap();
+    drop(writer);
+    let mut second = Recovery::open(&mut next, s).unwrap().unwrap();
+    assert_eq!(next.session.board(), owner.session.board());
+    second.poll(&next, s, true, Instant::now()).unwrap();
+    assert!(!second.pending());
 }

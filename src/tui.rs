@@ -209,24 +209,10 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         tools: Tools::default(),
         message: String::new(),
     };
-    let writable = match library::initialize(&settings.home) {
-        Ok(()) => true,
-        Err(e) => {
-            p.message = lang.home_readonly(e);
-            false
-        }
-    };
-    if let Err(e) = p.restore(&settings) {
-        p.message = p.lang.resume_error(p.lang.describe(e.as_ref()));
-    }
-    let mut backup = if writable {
-        recovery::Recovery::open(&mut p, &settings).unwrap_or_else(|err| {
-            p.message = p.lang.home_readonly(err);
-            None
-        })
-    } else {
+    let mut backup = recovery::Recovery::open(&mut p, &settings).unwrap_or_else(|err| {
+        p.message = p.lang.home_readonly(err);
         None
-    };
+    });
     // Resolve a crash copy before accepting transport, MIDI or editor actions.
     while p.deck.recovering {
         display.refresh(&mut backend, &mut p, &settings, true, false)?;

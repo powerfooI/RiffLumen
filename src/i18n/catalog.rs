@@ -150,6 +150,7 @@ labels! {
     recovered: "Edits restored. Monitoring is off.", "已恢复编辑，监听保持关闭";
     session_busy: "Another instance owns this session. Automatic saves are off.", "该会话已由其他实例打开，本次不会自动保存";
     recovery_pending: "Recovery pending. Start without a preset to review it. Session writes are off.", "存在恢复副本，请不带预设启动以查看。本次不会写入会话";
+    recovery_read_only: "Recovered · read only · S to save", "已恢复，会话只读，按 S 另存预设";
     recovery_failed: "Recovery copy failed. Save your preset with S.", "恢复副本写入失败，请按 S 保存预设";
 
     // Audition, library collections and performance
