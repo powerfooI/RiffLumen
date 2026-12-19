@@ -41,6 +41,11 @@ impl Language {
             Some(DecoderBusy) => return self.busy_loading().into(),
             Some(DecoderStopped) => return self.decoder_error().into(),
             Some(AnalysisFailed) => return self.match_failed().into(),
+            Some(EmptySlot(n)) if self == Self::English => {
+                return format!("User {n} is empty. Press S, then Tab to select a slot.")
+            }
+            Some(CalibrationBypassed) => return self.turn_off_bypass().into(),
+            Some(CalibrationMonitorRequired) => return self.monitor_calibrate().into(),
             Some(PlaybackMonitorRequired) => return self.monitor_first().into(),
             Some(TrackRequired) => return self.choose_track().into(),
             Some(TakeRequired) => return self.record_first().into(),

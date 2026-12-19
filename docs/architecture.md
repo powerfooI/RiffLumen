@@ -17,7 +17,8 @@ cargo doc --locked --no-deps --open
 | dsp, cabinet, crunch, strike | Fixed-size stereo processing, filters, oversampled nonlinear stages, delay lines and FFT convolution |
 | live | Control-to-audio handoff and reclamation of prepared graphs |
 | audio, midi | Device callbacks, channel routing, bounded telemetry, calibration, stream handoff and MIDI input |
-| session | Active preset, history, comparisons, monitoring lifecycle and committed routes |
+| session | Active preset, editing history and publication to the live controller |
+| session/monitoring, session/routes | Stream lifecycle, master controls, meters, calibration and validated route changes |
 | session/programs | MIDI program order, save destinations and save-point updates |
 | session/comparison | A/B measurement worker, cache and monitor correction |
 | session/setlist | Rig snapshots, setlist limits and transactional recall |
@@ -53,16 +54,19 @@ use rifflumen::{Format, Result, preset::factory, session::Session};
 
 fn setup() -> Result<Session> {
     let format = Format { rate: 48_000, size: 128 };
-    Session::discover(factory(1), format, 0)
+    let mut session = Session::discover(factory(1), format, 0)?;
+    session.set_master_db(-6);
+    session.set_muted(true);
+    Ok(session)
 }
 ```
 
 1. Inspect the endpoints and current board. Start monitoring only on explicit user action. Use Session::start and Session::stop.
 2. Use Session::change for performance dials, or clone the committed board and edit the clone. Use Session::apply to submit an edit and Session::recall for a complete preset change. Only show the new state after success.
-3. Call Session::sync after changing monitoring controls or channels. Handle Session::poll periodically on the control thread, including when the UI is idle. It completes device handoffs, reports errors and collects retired data.
-4. Read input and pre-limiter peaks from `Monitor::controls` by atomically swapping each peak with zero. Read the protected peak, attenuation and sustained warning with `Controls::take_limiter` once per meter refresh. Request `Controls::performance` only when displaying diagnostics. The reader calculates callback percentiles from fixed 256-sample windows.
+3. Use `set_master_db`, `set_muted`, `set_bypassed` and `set_trails` on the session. Commands publish changes directly. Use `select_input` and `select_output` with a zero-based device index and an optional channel or stereo pair. A pending selection keeps the previous live channel until handoff. Persist only `Selection::committed()`. Call `Session::poll` periodically, even when the UI is idle, to complete handoffs, report errors and collect retired data.
+4. Read `Session::monitor_status` for playback and recording indicators. Call `Session::take_levels` once per meter refresh to drain the input, pre-limiter and protected peaks and read gain reduction. Request `Session::performance` only when displaying diagnostics. The reader calculates callback percentiles from fixed 256-sample windows.
 5. Use `Session::save_as` for named presets and plugin slots. On `NeedsConfirmation`, ask the user before retrying with replacement enabled. A named save synchronizes the controller name and related undo revisions without publishing an audio edit. A slot export leaves the current save point alone.
-6. Start a decode with `session.transport.load`, then call `Session::poll_track` until the request completes. A successful load invalidates source-dependent loudness estimates. Use the playback and loop commands to apply practice controls. Use `Session::toggle_recording` to start or finish a take.
+6. Read the transport through `Session::transport()`. Start a decode with `Session::load_track`, then call `Session::poll_track` until the request completes. A successful load invalidates source-dependent loudness estimates. Use the playback and loop commands to apply practice controls. Use `Session::toggle_recording` to start or finish a take.
 7. Use `Session::swap_sides` and `Session::set_matching` for A/B comparison. Call `Session::poll_comparison` with the visibility of the comparison view. A single worker measures when matching is enabled or levels are requested.
 8. Keyboard and MIDI handlers map gestures to `Session::loop_action` and `Session::recall_song`. Keep key codes, page context, press detection and cursors in the frontend.
 

@@ -21,7 +21,7 @@ fn crash_copy_debounces_edits_restores_safely_and_is_retired_on_clean_exit() {
     keys(&mut p, s, "5]");
     backup.poll(&p, s, true, now).unwrap();
     p.tools.shelf.setlist.push(p.session.board().clone());
-    p.session.db = 24;
+    p.session.set_master_db(24);
     backup
         .poll(&p, s, true, now + Duration::from_secs(1))
         .unwrap();
@@ -44,8 +44,8 @@ fn crash_copy_debounces_edits_restores_safely_and_is_retired_on_clean_exit() {
     assert_eq!(resumed.session.board(), p.session.board());
     assert_eq!(resumed.session.saved(), &factory(4));
     assert_eq!(resumed.tools.shelf.setlist, p.tools.shelf.setlist);
-    assert!(resumed.session.monitor.is_none());
-    assert_eq!(resumed.session.db, 0);
+    assert!(!resumed.session.is_monitoring());
+    assert_eq!(resumed.session.master_db(), 0);
     next.finish(&resumed, s).unwrap();
     assert!(!path.exists());
     assert_ne!(fs::read(s.home.join("session.json")).unwrap(), original);
@@ -110,7 +110,7 @@ fn valid_crash_copy_remains_accessible_if_the_normal_session_cannot_load() {
     assert!(resumed.deck.recovering);
     resumed.recover(s).unwrap();
     assert_eq!(resumed.session.board(), edited.session.board());
-    assert!(resumed.session.monitor.is_none());
+    assert!(!resumed.session.is_monitoring());
     let now = Instant::now();
     keys(&mut resumed, s, "4");
     backup.poll(&resumed, s, true, now).unwrap();

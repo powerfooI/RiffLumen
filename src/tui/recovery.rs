@@ -158,7 +158,7 @@ impl Panel {
     pub(super) fn recover(&mut self, s: &Settings) -> Result<()> {
         self.read_session(s, RECOVERY)?;
         if !s.explicit.gain {
-            self.session.db = self.session.db.min(0);
+            self.session.set_master_db(self.session.master_db().min(0));
         }
         if self.tools.protect_session {
             self.message = self.lang.recovery_read_only().into();

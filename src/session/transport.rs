@@ -19,13 +19,13 @@ struct Source {
 
 #[derive(Default)]
 pub struct Transport {
-    pub mix: Mix,
-    pub loop_options: looper::Options,
-    pub drums: u8,
-    pub semitones: i8,
-    pub region_start: f32,
-    pub region_end: f32,
-    pub last_take: Option<PathBuf>,
+    pub(super) mix: Mix,
+    pub(super) loop_options: looper::Options,
+    pub(super) drums: u8,
+    pub(super) semitones: i8,
+    pub(super) region_start: f32,
+    pub(super) region_end: f32,
+    pub(super) last_take: Option<PathBuf>,
     source: Option<Source>,
     decoder: Option<JoinHandle<Result<Source>>>,
     pub(super) last_click: u8,
@@ -33,6 +33,25 @@ pub struct Transport {
 }
 
 impl Transport {
+    pub fn mix(&self) -> Mix {
+        self.mix
+    }
+    pub fn loop_options(&self) -> looper::Options {
+        self.loop_options
+    }
+    pub fn drums(&self) -> u8 {
+        self.drums
+    }
+    pub fn semitones(&self) -> i8 {
+        self.semitones
+    }
+    pub fn region(&self) -> (f32, f32) {
+        (self.region_start, self.region_end)
+    }
+    pub fn last_take(&self) -> Option<&Path> {
+        self.last_take.as_deref()
+    }
+
     pub fn audio(&self) -> Option<&Track> {
         self.source.as_ref().map(|s| &s.audio)
     }
@@ -48,7 +67,7 @@ impl Transport {
     pub fn decoding(&self) -> bool {
         self.decoder.is_some()
     }
-    pub fn load(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
+    pub(super) fn load(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
         if self.decoding() {
             return Err(Diagnostic::DecoderBusy.into());
         }
@@ -79,6 +98,13 @@ impl Transport {
 }
 
 impl Session {
+    pub fn transport(&self) -> &Transport {
+        &self.transport
+    }
+    pub fn load_track(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
+        self.transport.load(path, reamp)
+    }
+
     /// Returns true exactly when a decoded source becomes current.
     pub fn poll_track(&mut self) -> Result<bool> {
         let t = &mut self.transport;
@@ -152,7 +178,7 @@ mod tests {
         );
         let wait = |s: &mut Session| -> Result<bool> {
             let start = Instant::now();
-            while s.transport.decoding() {
+            while s.transport().decoding() {
                 if s.poll_track()? {
                     return Ok(true);
                 }
@@ -161,17 +187,16 @@ mod tests {
             }
             Ok(false)
         };
-        s.transport.load(path.clone(), true).unwrap();
-        assert!(s.transport.load(path.clone(), false).is_err());
+        s.load_track(path.clone(), true).unwrap();
+        assert!(s.load_track(path.clone(), false).is_err());
         assert!(wait(&mut s).unwrap());
-        s.transport.region_end = 0.005;
-        s.transport
-            .load(temp.path().join("missing.wav"), false)
+        s.set_region(0., 0.005).unwrap();
+        s.load_track(temp.path().join("missing.wav"), false)
             .unwrap();
         assert!(wait(&mut s).is_err());
-        assert_eq!(s.transport.path(), Some(path.as_path()));
-        assert!(s.transport.reamp());
-        assert_eq!(s.transport.region_end, 0.005);
-        assert!(!s.transport.decoding());
+        assert_eq!(s.transport().path(), Some(path.as_path()));
+        assert!(s.transport().reamp());
+        assert_eq!(s.transport().region(), (0., 0.005));
+        assert!(!s.transport().decoding());
     }
 }

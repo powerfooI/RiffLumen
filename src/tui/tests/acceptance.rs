@@ -209,22 +209,15 @@ fn practice_header_bypass_does_not_set_a_loop_marker() {
     let s = Settings::default();
     let mut p = panel();
     keys(&mut p, &s, "bj");
-    assert!(p.session.bypass);
-    p.session.transport.region_start = 1.;
-    p.session.transport.region_end = 2.;
+    assert!(p.session.bypassed());
+    p.session.set_region(1., 2.).unwrap();
     click(&mut p, &s, |h| matches!(h, Hit::Key(KeyCode::Char('b'))));
-    assert!(!p.session.bypass);
-    assert_eq!(
-        (
-            p.session.transport.region_start,
-            p.session.transport.region_end
-        ),
-        (1., 2.)
-    );
+    assert!(!p.session.bypassed());
+    assert_eq!(p.session.transport().region(), (1., 2.));
     key(&mut p, &s, KeyCode::BackTab);
     assert_eq!(p.tools.jam, 5);
     key(&mut p, &s, KeyCode::Right);
-    assert_eq!(p.session.transport.semitones, 1);
+    assert_eq!(p.session.transport().semitones(), 1);
 }
 
 #[test]
@@ -256,10 +249,10 @@ fn stopped_transport_rejects_live_actions_and_bypass_cancels_calibration() {
     assert!(library::scan(&s.home, Category::Recording)
         .unwrap()
         .is_empty());
-    assert!(p.session.monitor.is_none());
+    assert!(!p.session.is_monitoring());
     p.tools.page = Page::Calibrate;
     keys(&mut p, s, "b");
     assert_eq!(p.tools.page, Page::Board);
-    assert!(p.session.bypass);
+    assert!(p.session.bypassed());
     assert_eq!(p.session.board(), &factory(1));
 }

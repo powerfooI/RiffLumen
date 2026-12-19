@@ -11,17 +11,13 @@ fn number(n: Option<f32>) -> String {
 
 impl Screen<'_> {
     pub(super) fn performance(&mut self, p: &Panel, area: Rect) {
-        let stats = p
-            .session
-            .monitor
-            .as_ref()
-            .map(|m| m.controls().performance());
+        let stats = p.session.performance();
         self.metrics(p, area, stats);
     }
 
     fn metrics(&mut self, p: &Panel, area: Rect, stats: Option<Performance>) {
         let lang = self.lang;
-        let format = p.session.format;
+        let format = p.session.format();
         let budget = format.size as f32 * 1e6 / format.rate as f32;
         let input = stats.and_then(|s| s.input_callback);
         let output = stats.and_then(|s| s.output_callback);

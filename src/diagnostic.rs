@@ -12,6 +12,8 @@ pub enum Diagnostic {
     DecoderStopped,
     MonitorRequired,
     AnalysisFailed,
+    CalibrationBypassed,
+    CalibrationMonitorRequired,
     PlaybackMonitorRequired,
     TrackRequired,
     TakeRequired,
@@ -35,12 +37,14 @@ impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptySlot(n) => {
-                write!(f, "User {n} is empty. Press S, then Tab to select a slot.")
+                write!(f, "User {n} is empty.")
             }
             Self::DecoderBusy => f.write_str("Wait for the current track to load."),
             Self::DecoderStopped => f.write_str("Track decoder stopped unexpectedly."),
-            Self::MonitorRequired => f.write_str("Press Space to monitor before recording."),
+            Self::MonitorRequired => f.write_str("Start monitoring before recording."),
             Self::AnalysisFailed => f.write_str("Loudness analysis failed."),
+            Self::CalibrationBypassed => f.write_str("Turn off bypass before calibration."),
+            Self::CalibrationMonitorRequired => f.write_str("Start monitoring before calibration."),
             Self::PlaybackMonitorRequired => f.write_str("Start monitoring before playback."),
             Self::TrackRequired => f.write_str("Choose a track or take."),
             Self::TakeRequired => f.write_str("Record a take before reamping."),

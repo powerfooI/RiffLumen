@@ -33,11 +33,9 @@ fn ctrl(p: &mut Panel, s: &Settings, c: char) {
 fn sides_keep_different_dirty_boards_and_history_without_touching_the_transport() {
     let mut p = panel();
     let s = Settings::default();
-    p.session.muted = true;
-    p.session.db = -13;
-    p.session.transport.mix.repeat = true;
-    p.session.transport.region_start = 2.5;
-    p.session.transport.region_end = 4.5;
+    p.session.set_muted(true);
+    p.session.set_master_db(-13);
+    p.session.set_region(2.5, 4.5).unwrap();
     keys(&mut p, &s, "5]");
     let a = p.session.board().clone();
     assert!(p.session.dirty());
@@ -60,15 +58,9 @@ fn sides_keep_different_dirty_boards_and_history_without_touching_the_transport(
     keys(&mut p, &s, "c");
     assert!(p.session.alternate().is_none());
     assert_eq!(p.tools.page, Page::Board);
-    assert_eq!(p.session.db, -13);
-    assert!(p.session.muted && p.session.transport.mix.repeat);
-    assert_eq!(
-        (
-            p.session.transport.region_start,
-            p.session.transport.region_end
-        ),
-        (2.5, 4.5)
-    );
+    assert_eq!(p.session.master_db(), -13);
+    assert!(p.session.muted() && p.session.transport().mix().repeat);
+    assert_eq!(p.session.transport().region(), (2.5, 4.5));
 }
 #[test]
 fn history_is_bounded_transactional_and_tracks_the_save_point() {
@@ -79,7 +71,15 @@ fn history_is_bounded_transactional_and_tracks_the_save_point() {
         p.apply(next).unwrap();
     }
     assert_eq!(p.session.history(), (64, 0));
-    p.session.mark_saved("edited".into());
+    let dir = tempfile::tempdir().unwrap();
+    p.session
+        .save_as(
+            dir.path(),
+            "edited",
+            rifflumen::session::SaveTarget::Preset,
+            false,
+        )
+        .unwrap();
     p.session.undo().unwrap();
     assert!(p.session.dirty());
     let old = p.session.board().clone();
@@ -137,8 +137,8 @@ fn resume_restores_unsaved_board_and_explicit_overrides_win() {
     assert!(
         resumed.session.dirty() && resumed.session.comparison().enabled && resumed.deck.compact
     );
-    assert_eq!(resumed.session.db, -1);
-    assert!(resumed.session.monitor.is_none());
+    assert_eq!(resumed.session.master_db(), -1);
+    assert!(!resumed.session.is_monitoring());
     let mut cli = panel();
     f.0.explicit = crate::Overrides {
         board: true,
@@ -147,18 +147,18 @@ fn resume_restores_unsaved_board_and_explicit_overrides_win() {
     };
     cli.restore(&f.0).unwrap();
     assert_eq!(cli.session.board(), &factory(1));
-    assert_eq!(cli.session.db, 0);
+    assert_eq!(cli.session.master_db(), 0);
     assert_eq!(cli.lang, Language::English);
     fs::write(f.0.home.join("session.json"), "{").unwrap();
     assert!(cli.restore(&f.0).is_err());
-    assert!(cli.session.monitor.is_none());
+    assert!(!cli.session.is_monitoring());
 }
 
 #[test]
 fn unavailable_devices_and_models_do_not_start_or_boost_a_fallback_monitor() {
     let f = Fixture::new("unavailable");
     let mut p = panel();
-    p.session.db = 23;
+    p.session.set_master_db(23);
     p.remember(&f.0).unwrap();
     let path = f.0.home.join("session.json");
     let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -166,8 +166,8 @@ fn unavailable_devices_and_models_do_not_start_or_boost_a_fallback_monitor() {
     fs::write(&path, state.to_string()).unwrap();
     let mut fallback = panel();
     fallback.restore(&f.0).unwrap();
-    assert_eq!(fallback.session.db, 0);
-    assert!(fallback.session.monitor.is_none());
+    assert_eq!(fallback.session.master_db(), 0);
+    assert!(!fallback.session.is_monitoring());
 
     state["output"] = serde_json::Value::Null;
     let missing = Preset::external(None, Some(&f.0.home.join("missing.wav")), false);
@@ -175,9 +175,9 @@ fn unavailable_devices_and_models_do_not_start_or_boost_a_fallback_monitor() {
     fs::write(&path, state.to_string()).unwrap();
     let mut p = panel();
     assert!(p.restore(&f.0).is_err());
-    assert_eq!(p.session.db, 0);
+    assert_eq!(p.session.master_db(), 0);
     assert_eq!(p.session.board(), &factory(1));
-    assert!(p.session.monitor.is_none());
+    assert!(!p.session.is_monitoring());
     p.remember(&f.0).unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), state.to_string());
 }
@@ -223,9 +223,9 @@ fn matching_only_attenuates_and_follows_the_selected_side() {
     measure(&mut p);
     assert!((p.session.comparison().trim + 9.).abs() < 0.01);
     assert_eq!(p.session.board(), &louder);
-    p.session.bypass = true;
+    p.session.set_bypassed(true);
     p.swap().unwrap();
-    assert!(p.session.bypass);
+    assert!(p.session.bypassed());
     assert_eq!(p.session.comparison().trim, 0.);
     measure(&mut p);
     assert_eq!(p.session.comparison().trim, 0.);
@@ -235,7 +235,7 @@ fn matching_only_attenuates_and_follows_the_selected_side() {
     keys(&mut p, &s, "n");
     measure(&mut p);
     assert_eq!(p.session.comparison().trim, 0.);
-    assert_eq!(p.session.db, 0);
+    assert_eq!(p.session.master_db(), 0);
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn changed_reference_rejects_stale_results_and_keeps_silent_takes_unmatched() {
     assert!(p.session.comparison().pending());
     p.load_track(file, true).unwrap();
     let start = Instant::now();
-    while p.session.transport.decoding() {
+    while p.session.transport().decoding() {
         p.session.poll_track().unwrap();
         assert!(start.elapsed() < Duration::from_secs(10));
         std::thread::sleep(Duration::from_millis(3));
@@ -343,8 +343,8 @@ fn navigating_history_or_swapping_to_a_missing_asset_is_transactional() {
 fn scenes_store_recall_undo_and_reload_without_changing_monitor_state() {
     let f = Fixture::new("scene");
     let mut p = panel();
-    p.session.db = -11;
-    p.session.muted = true;
+    p.session.set_master_db(-11);
+    p.session.set_muted(true);
     keys(&mut p, &f.0, "5vd");
     assert_eq!(p.tools.page, Page::Scenes);
     assert!(p.session.board().scene_matches(1));
@@ -358,16 +358,16 @@ fn scenes_store_recall_undo_and_reload_without_changing_monitor_state() {
     assert_eq!(p.session.board(), &rhythm);
     keys(&mut p, &f.0, "3p");
     assert!(p.session.board().scene_matches(2));
-    assert!(!p.session.trails);
-    assert!(p.session.muted);
-    assert_eq!(p.session.db, -11);
+    assert!(!p.session.trails());
+    assert!(p.session.muted());
+    assert_eq!(p.session.master_db(), -11);
     p.dispatch(KeyCode::Delete.into(), &f.0).unwrap();
     assert!(p.session.board().scenes[2].is_none());
     keys(&mut p, &f.0, "w");
     p.remember(&f.0).unwrap();
     let mut other = panel();
     other.restore(&f.0).unwrap();
-    assert!(!other.session.trails);
+    assert!(!other.session.trails());
     other.dispatch(KeyCode::F(10).into(), &f.0).unwrap();
     assert_eq!(other.session.board(), &clean);
 }
@@ -525,20 +525,20 @@ fn practice_and_looper_restore_the_same_click_volume_and_tempo() {
     let s = Settings::default();
     let mut p = panel();
     keys(&mut p, &s, "jk");
-    assert_eq!(p.session.transport.mix.click, 25);
+    assert_eq!(p.session.transport().mix().click, 25);
     for key in [KeyCode::Down, KeyCode::Down, KeyCode::Right, KeyCode::Right] {
         p.dispatch(key.into(), &s).unwrap();
     }
     keys(&mut p, &s, "ku");
     assert_eq!(p.tools.page, Page::Looper);
-    assert_eq!(p.session.transport.mix.click, 0);
+    assert_eq!(p.session.transport().mix().click, 0);
     keys(&mut p, &s, "k");
-    assert_eq!(p.session.transport.mix.click, 35);
+    assert_eq!(p.session.transport().mix().click, 35);
     p.dispatch(KeyCode::Right.into(), &s).unwrap();
     keys(&mut p, &s, "kjk");
     assert_eq!(p.tools.page, Page::Jam);
-    assert_eq!(p.session.transport.mix.bpm, 101);
-    assert_eq!(p.session.transport.mix.click, 35);
+    assert_eq!(p.session.transport().mix().bpm, 101);
+    assert_eq!(p.session.transport().mix().click, 35);
 }
 
 #[test]

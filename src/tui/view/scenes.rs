@@ -103,7 +103,7 @@ impl Screen<'_> {
         };
         let trails = if p.session.alternate().is_some() {
             self.lang.scene_isolated()
-        } else if p.session.trails {
+        } else if p.session.trails() {
             self.lang.scene_on()
         } else {
             self.lang.scene_off()
@@ -114,7 +114,7 @@ impl Screen<'_> {
             Rect::new(x + half + 1, top, half, 1),
             trails,
             KEY,
-            if p.session.trails { JADE } else { DIM },
+            if p.session.trails() { JADE } else { DIM },
             'p',
         );
         if h >= 9 {

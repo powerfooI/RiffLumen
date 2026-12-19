@@ -13,7 +13,7 @@ use ratatui_core::{
     style::{Color, Modifier, Style},
 };
 use rifflumen::session::MASTER_LIMIT_DB;
-use std::{path::Path, sync::atomic::Ordering::Relaxed};
+use std::path::Path;
 use unicode_width::UnicodeWidthStr;
 
 const BG: Color = Color::Rgb(15, 18, 23);
@@ -114,17 +114,14 @@ impl Screen<'_> {
         self.paint(switch, KEY);
         self.center(switch, self.lang.language_button(), bold(BLUE));
         self.hits.push((switch, Hit::Key(KeyCode::F(6))));
-        let live = p.session.monitor.is_some();
+        let live = p.session.is_monitoring();
         let (state, color) = if live {
             ("● LIVE", JADE)
         } else {
             ("■ STOP", DIM)
         };
-        let rec = p
-            .session
-            .monitor
-            .as_ref()
-            .is_some_and(|m| m.practice.recorder.running());
+        let status = p.session.monitor_status();
+        let rec = status.is_some_and(|m| m.recording);
         let mut right = w - pad;
         if p.tools.typing() {
             // Only advertise controls that won't add characters to the field.
@@ -141,8 +138,8 @@ impl Screen<'_> {
             let mut next = pad + 26;
             for (show, label, tint) in [
                 (rec, "● REC", RED),
-                (p.session.muted, "MUTE", RED),
-                (p.session.bypass, "BYPASS", AMBER),
+                (p.session.muted(), "MUTE", RED),
+                (p.session.bypassed(), "BYPASS", AMBER),
                 (!rec, state, color),
             ] {
                 if show && next + width(label) <= right {
@@ -163,11 +160,7 @@ impl Screen<'_> {
                 right -= 1;
             }
         }
-        let xruns = p
-            .session
-            .monitor
-            .as_ref()
-            .map_or(0, |m| m.controls().xruns.load(Relaxed));
+        let xruns = status.map_or(0, |m| m.xruns);
         if w >= 56 {
             let text = if xruns > 999 {
                 "XRUN 999+".into()
@@ -189,9 +182,9 @@ impl Screen<'_> {
             self.text(right, y, width(&info), &info, DIM);
         }
         self.button(Rect::new(right - 9, y, 8, 1), state, BAR, color, ' ');
-        let tail = (right - 10).saturating_sub(if rec && p.session.muted && w >= 90 {
+        let tail = (right - 10).saturating_sub(if rec && p.session.muted() && w >= 90 {
             15
-        } else if rec || p.session.muted || p.session.bypass {
+        } else if rec || p.session.muted() || p.session.bypassed() {
             9
         } else {
             0
@@ -231,12 +224,12 @@ impl Screen<'_> {
             );
             self.button(Rect::new(next, y, 10, 1), &title, KEY, LILAC, 'v');
         }
-        if rec || p.session.muted || p.session.bypass {
-            let text = if rec && p.session.muted && w >= 90 {
+        if rec || p.session.muted() || p.session.bypassed() {
+            let text = if rec && p.session.muted() && w >= 90 {
                 " ● REC · MUTE "
             } else if rec {
                 " ● REC "
-            } else if p.session.muted {
+            } else if p.session.muted() {
                 " MUTE "
             } else {
                 " BYPASS "
@@ -245,11 +238,11 @@ impl Screen<'_> {
                 self.button(
                     Rect::new(right - 11 - width(text), y, width(text), 1),
                     text,
-                    if p.session.muted || rec { RED } else { AMBER },
+                    if p.session.muted() || rec { RED } else { AMBER },
                     BG,
                     if rec {
                         'r'
-                    } else if p.session.muted {
+                    } else if p.session.muted() {
                         'm'
                     } else {
                         'b'
@@ -326,7 +319,7 @@ impl Screen<'_> {
                 bold(AMBER),
             );
         }
-        let color = if p.session.bypass { DIM } else { INK };
+        let color = if p.session.bypassed() { DIM } else { INK };
         if h >= 5 && selected.is_some() && name.len() * 6 <= w as usize + 1 {
             self.title(x, y + if big { 2 } else { 0 }, name, color);
         } else {
@@ -452,13 +445,13 @@ fn route(p: &Panel, i: usize) -> (&'static str, String, &str, char) {
     let (tag, chan, d, key) = if i == 0 {
         (
             "IN",
-            format!(" CH {:02} ", p.session.input.channel + 1),
-            p.session.inputs.get(p.session.input.index),
+            format!(" CH {:02} ", p.session.input().channel + 1),
+            p.session.inputs().get(p.session.input().index),
             'c',
         )
     } else {
-        let first = p.session.output.channel * 2 + 1;
-        let d = p.session.outputs.get(p.session.output.index);
+        let first = p.session.output().channel * 2 + 1;
+        let d = p.session.outputs().get(p.session.output().index);
         let ch = if d.is_some_and(|d| d.channels > first) {
             format!(" CH {first:02}–{:02} ", first + 1)
         } else {
@@ -527,9 +520,13 @@ fn knobs(p: &Panel, _s: &Settings) -> [Knob; 4] {
         Knob {
             title: "MASTER",
             label: p.lang.master(),
-            value: format!("{:+} dB", p.session.db),
-            amount: (p.session.db + MASTER_LIMIT_DB) as f32 / (2 * MASTER_LIMIT_DB) as f32,
-            color: if p.session.db >= 20 { AMBER } else { BLUE },
+            value: format!("{:+} dB", p.session.master_db()),
+            amount: (p.session.master_db() + MASTER_LIMIT_DB) as f32 / (2 * MASTER_LIMIT_DB) as f32,
+            color: if p.session.master_db() >= 20 {
+                AMBER
+            } else {
+                BLUE
+            },
         },
     ]
 }
@@ -550,10 +547,10 @@ impl Screen<'_> {
             let (x, y, w) = (a.x, a.y, a.width);
             let focus = i == p.deck.knob;
             let active = match i {
-                0 => !p.session.bypass && !p.session.dials().drive_off,
-                1 => !p.session.bypass && !p.session.dials().tone_off,
-                2 => !p.session.bypass && p.session.dials().echo,
-                _ => !p.session.muted,
+                0 => !p.session.bypassed() && !p.session.dials().drive_off,
+                1 => !p.session.bypassed() && !p.session.dials().tone_off,
+                2 => !p.session.bypassed() && p.session.dials().echo,
+                _ => !p.session.muted(),
             };
             let accent = if active { k.color } else { DIM };
             let bg = if focus { KEY } else { TILE };
@@ -622,11 +619,11 @@ impl Screen<'_> {
             (
                 self.lang.space(),
                 self.lang.monitor(),
-                p.session.monitor.is_some(),
+                p.session.is_monitoring(),
                 JADE,
                 ' ',
             ),
-            ("B", self.lang.bypass(), p.session.bypass, AMBER, 'b'),
+            ("B", self.lang.bypass(), p.session.bypassed(), AMBER, 'b'),
             (
                 "E",
                 if p.session.dials().linked_space {
@@ -634,11 +631,11 @@ impl Screen<'_> {
                 } else {
                     self.lang.echo()
                 },
-                p.session.dials().echo && !p.session.bypass,
+                p.session.dials().echo && !p.session.bypassed(),
                 LILAC,
                 'e',
             ),
-            ("M", self.lang.mute(), p.session.muted, RED, 'm'),
+            ("M", self.lang.mute(), p.session.muted(), RED, 'm'),
         ];
         for (i, (code, name, on, color, key)) in switches.into_iter().enumerate() {
             let a = column(area, if area.width >= 90 { 3 } else { 1 }, i as u16);
@@ -661,27 +658,27 @@ impl Screen<'_> {
     }
 
     fn status(&mut self, p: &Panel, y: u16, pad: u16) {
-        let (msg, color) = if p.session.input.pending() || p.session.output.pending() {
+        let (msg, color) = if p.session.input().pending() || p.session.output().pending() {
             (self.lang.switching(), AMBER)
         } else if !p.message.is_empty() {
             (p.message.as_str(), RED)
-        } else if p.session.muted {
+        } else if p.session.muted() {
             (self.lang.muted(), RED)
-        } else if p.session.bypass {
+        } else if p.session.bypassed() {
             (self.lang.bypassed(), AMBER)
-        } else if p.session.output.channel != 0
+        } else if p.session.output().channel != 0
             && p.session
-                .outputs
-                .get(p.session.output.index)
+                .outputs()
+                .get(p.session.output().index)
                 .is_some_and(|d| is_stomp(&d.name, d.channels))
         {
             (self.lang.ampero_out(), AMBER)
-        } else if p.session.monitor.is_none() {
+        } else if !p.session.is_monitoring() {
             (self.lang.start_hint(), AMBER)
         } else if p
             .session
-            .inputs
-            .get(p.session.input.index)
+            .inputs()
+            .get(p.session.input().index)
             .is_some_and(|d| is_stomp(&d.name, d.channels))
         {
             (self.lang.ampero_in(), DIM)
@@ -951,9 +948,9 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) -> Rect {
     screen.paint(a, BG);
     let pad = padding(w);
     if w < 40 || h < 13 {
-        let state = if p.session.monitor.is_none() {
+        let state = if !p.session.is_monitoring() {
             "STOP"
-        } else if p.session.muted {
+        } else if p.session.muted() {
             "MUTE"
         } else {
             "LIVE"

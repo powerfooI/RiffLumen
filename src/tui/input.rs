@@ -42,7 +42,7 @@ impl Panel {
                     (Hit::Timeline, MouseEventKind::Down(MouseButton::Left)) => {
                         let progress = f32::from(m.column - area.x) / f32::from(area.width);
                         self.session
-                            .seek(progress * self.session.transport.duration())
+                            .seek(progress * self.session.transport().duration())
                             .ok()?;
                         Some(KeyCode::Null.into())
                     }
@@ -51,7 +51,7 @@ impl Panel {
                     (Hit::Key(KeyCode::Char('b')), MouseEventKind::Down(MouseButton::Left))
                         if t.page == Page::Jam =>
                     {
-                        self.session.bypass = false;
+                        self.session.set_bypassed(false);
                         Some(KeyCode::Null.into())
                     }
                     (Hit::Key(code), MouseEventKind::Down(MouseButton::Left)) => Some(code.into()),
@@ -149,7 +149,6 @@ impl Panel {
             return Ok(false);
         }
         self.tools.midi.learn = None;
-        let live = self.session.monitor.is_some();
         self.message.clear();
         if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
             return Ok(true);
@@ -215,24 +214,14 @@ impl Panel {
             KeyCode::Char('+' | '=') => self.session.change(3, Some(1))?,
             KeyCode::Char('-') => self.session.change(3, Some(-1))?,
             KeyCode::Char('b' | 'B') if self.tools.page != Page::Jam => {
-                self.session.bypass = !self.session.bypass;
+                self.session.set_bypassed(!self.session.bypassed());
                 if self.tools.page == Page::Calibrate {
                     self.tools.back();
                 }
             }
             KeyCode::Char('g' | 'G') => {
-                if self.session.bypass {
-                    return Err(self.lang.turn_off_bypass().into());
-                }
-                let c = &self
-                    .session
-                    .monitor
-                    .as_ref()
-                    .ok_or(self.lang.monitor_calibrate())?
-                    .controls()
-                    .calibration;
                 if self.tools.page == Page::Calibrate {
-                    if let Some(report) = c.report() {
+                    if let Some(report) = self.session.calibration_report() {
                         let mut next = self.session.board().clone();
                         next.level_db = report
                             .level_db(next.level_db)
@@ -241,16 +230,14 @@ impl Panel {
                         self.tools.back();
                     }
                 } else {
-                    c.begin();
+                    self.session.begin_calibration()?;
                     self.tools.page = Page::Calibrate;
                 }
             }
             KeyCode::Char('i' | 'I') if self.tools.page == Page::Calibrate => {
                 let report = self
                     .session
-                    .monitor
-                    .as_ref()
-                    .and_then(|m| m.controls().calibration.report())
+                    .calibration_report()
                     .ok_or(self.lang.measuring())?;
                 let mut next = self.session.board().clone();
                 next.input_db = report.input_db().ok_or(self.lang.input_problem())?;
@@ -292,43 +279,45 @@ impl Panel {
             KeyCode::Char(']' | '}') => self.session.change(self.deck.knob, Some(1))?,
             KeyCode::Char('e' | 'E') => self.session.change(2, None)?,
             KeyCode::Enter => self.session.change(self.deck.knob, None)?,
-            KeyCode::Up | KeyCode::Down if !self.session.inputs.is_empty() => {
+            KeyCode::Up | KeyCode::Down if !self.session.inputs().is_empty() => {
                 self.message.clear();
                 let i = cycle(
-                    self.session.input.index,
-                    self.session.inputs.len(),
+                    self.session.input().index,
+                    self.session.inputs().len(),
                     k.code == KeyCode::Down,
                 );
-                self.session
-                    .input
-                    .select(i, default_channel(self.session.inputs.get(i)), live);
+                self.session.select_input(i, None)?;
             }
-            KeyCode::Left | KeyCode::Right if !self.session.outputs.is_empty() => {
+            KeyCode::Left | KeyCode::Right if !self.session.outputs().is_empty() => {
                 self.message.clear();
                 let i = cycle(
-                    self.session.output.index,
-                    self.session.outputs.len(),
+                    self.session.output().index,
+                    self.session.outputs().len(),
                     k.code == KeyCode::Right,
                 );
-                self.session.output.select(i, 0, live);
+                self.session.select_output(i, None)?;
             }
-            KeyCode::Char('p' | 'P') if !self.session.outputs.is_empty() => {
+            KeyCode::Char('p' | 'P') if !self.session.outputs().is_empty() => {
                 self.message.clear();
-                self.session.output.channel = cycle(
-                    self.session.output.channel,
-                    self.session.outputs[self.session.output.index]
+                let channel = cycle(
+                    self.session.output().channel,
+                    self.session.outputs()[self.session.output().index]
                         .channels
                         .div_ceil(2),
                     true,
-                )
+                );
+                self.session
+                    .select_output(self.session.output().index, Some(channel))?;
             }
-            KeyCode::Char('c' | 'C') if !self.session.inputs.is_empty() => {
+            KeyCode::Char('c' | 'C') if !self.session.inputs().is_empty() => {
                 self.message.clear();
-                self.session.input.channel = cycle(
-                    self.session.input.channel,
-                    self.session.inputs[self.session.input.index].channels,
+                let channel = cycle(
+                    self.session.input().channel,
+                    self.session.inputs()[self.session.input().index].channels,
                     true,
-                )
+                );
+                self.session
+                    .select_input(self.session.input().index, Some(channel))?;
             }
 
             _ => {}

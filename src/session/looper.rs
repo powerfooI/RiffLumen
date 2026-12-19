@@ -57,7 +57,6 @@ impl Session {
         {
             return Err(Diagnostic::LoopDirection.into());
         }
-        looper.configure(options);
         looper.request(action)
     }
 

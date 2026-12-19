@@ -46,7 +46,6 @@ impl Panel {
                         self.tools.visit(entry);
                     }
                     next = None;
-                    self.session.sync();
                 }
                 Message::Control {
                     number: n @ 90..=92,
@@ -71,7 +70,6 @@ impl Panel {
                     if pressed && !self.tools.shelf.setlist.is_empty() {
                         self.recall_song(if n == 93 { Song::Previous } else { Song::Next })?;
                         next = None;
-                        self.session.sync();
                     }
                 }
                 Message::Control { number, value } => {
