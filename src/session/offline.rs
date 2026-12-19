@@ -305,3 +305,104 @@ fn stopped_session_republishes_monitor_and_practice_settings_on_attach() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn missing_assets_preserve_live_sound_and_redo() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let board = Preset::empty("Dry");
+    let (mut session, mut driver) = start(
+        board.clone(),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    let mut changed = board.clone();
+    changed.level_db = -6;
+    session.apply(changed.clone())?;
+    session.undo()?;
+    for kind in [Kind::Nam, Kind::Ir] {
+        let mut missing = board.clone();
+        missing.lanes[0].push(Pedal::asset(
+            kind,
+            dir.path().join(if kind == Kind::Nam {
+                "missing.nam"
+            } else {
+                "missing.wav"
+            }),
+        ));
+        assert!(session.apply(missing).is_err());
+        assert_eq!(session.board(), &board);
+        assert!(!session.dirty());
+        assert_eq!(session.history(), (0, 1));
+        assert_eq!(driver.block(&[0.125; 128])[127], [0.125; 2]);
+    }
+    session.redo()?;
+    assert_eq!(session.board(), &changed);
+    Ok(())
+}
+
+#[test]
+fn batch_edits_publish_once_and_fail_without_disturbing_redo_or_audio() -> Result<()> {
+    use crate::editor::{AssetTarget, Binding, Change, Edit, Feedback, Global, Slot};
+    let mut original = Preset::empty("Edit");
+    original.lanes[0].push(Pedal::new(Kind::Gain));
+    let slot = Slot { lane: 0, index: 0 };
+    let (mut s, mut driver) = start(
+        original.clone(),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    let result = s.edit_many([
+        Edit::Bind {
+            target: Binding::Parameter { slot, parameter: 0 },
+            number: 10,
+        },
+        Edit::Control {
+            number: 10,
+            value: 127,
+        },
+        Edit::Control {
+            number: 10,
+            value: 0,
+        },
+        Edit::Global(Global::Level, Change::Set(-6)),
+    ])?;
+    assert_eq!(result, Feedback::Bound(10));
+    assert_eq!(s.history(), (1, 0));
+    let edited = s.board().clone();
+    assert_eq!(edited.lanes[0][0].values[0], -36);
+    assert_eq!(edited.level_db, -6);
+    assert!((driver.block(&[0.1; 128])[127][0] - 0.1 * db(-42.)).abs() < 1e-6);
+    s.undo()?;
+    driver.block(&[0.1; 128]);
+    let dir = tempfile::tempdir()?;
+    for (kind, file) in [(Kind::Nam, "bad.nam"), (Kind::Ir, "bad.wav")] {
+        let path = dir.path().join(file);
+        std::fs::write(&path, b"not a model or IR")?;
+        assert!(s
+            .edit_many([
+                Edit::Global(Global::Level, Change::Set(-12)),
+                Edit::LoadAsset {
+                    lane: 0,
+                    target: AssetTarget::Replace(0),
+                    kind,
+                    path
+                },
+            ])
+            .is_err());
+        assert_eq!(s.board(), &original);
+        assert_eq!(s.history(), (0, 1));
+        assert_eq!(driver.block(&[0.1; 128]), &[[0.1; 2]; 128]);
+    }
+    s.edit(Edit::Move {
+        from: slot,
+        to: Slot { lane: 0, index: 1 },
+    })?;
+    assert_eq!(s.history(), (0, 1));
+    s.redo()?;
+    assert_eq!(s.board(), &edited);
+    Ok(())
+}

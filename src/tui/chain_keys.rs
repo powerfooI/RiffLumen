@@ -1,8 +1,8 @@
 //! Keyboard editing of the selected chain and effect bank.
-use super::{cycle, midi::Learn, KeyCode, KeyEvent, KeyModifiers, Page::*, Panel, Settings};
+use super::{cycle, KeyCode, KeyEvent, KeyModifiers, Page::*, Panel, Settings};
 use rifflumen::{
-    editor::{AssetTarget, Slot},
-    preset::{Kind, MAX_PEDALS},
+    editor::{AssetTarget, Binding, Change, Edit, ExpressionEnd, Global, Slot},
+    preset::Kind,
     Result,
 };
 
@@ -10,11 +10,12 @@ impl Panel {
     pub(super) fn chain_key(&mut self, k: KeyEvent, s: &Settings) -> Result<()> {
         let t = &mut self.tools;
         let lane = t.lane;
-        let count = self.session.board().lanes[lane].len();
         let board = self.session.board();
         let path = &board.lanes[lane];
+        let count = path.len();
         let row = t.row;
         let idx = row.saturating_sub(1);
+        let slot = Slot { lane, index: idx };
         let knob = t.param;
         match k.code {
             KeyCode::Char('z' | 'Z') if row > 0 => {
@@ -22,38 +23,35 @@ impl Panel {
                     return Err(self.lang.midi_disabled().into());
                 }
                 t.midi.learn = Some(if k.code == KeyCode::Char('Z') {
-                    Learn::Switch
+                    Binding::Switch(slot)
                 } else {
-                    Learn::Parameter(knob)
+                    Binding::Parameter {
+                        slot,
+                        parameter: knob,
+                    }
                 });
                 self.message = self.lang.midi_learn().into();
             }
             KeyCode::Char('y' | 'Y') if row > 0 => {
-                let mut next = board.clone();
-                let fx = &mut next.lanes[lane][idx];
-                if fx.cc(knob).is_none() {
-                    return Err(self.lang.cc_first().into());
-                }
-                let spec = fx.kind.parameters()[knob];
-                let ends = fx.expression[knob].get_or_insert([spec.min, spec.max]);
-                ends[usize::from(k.code == KeyCode::Char('Y'))] = fx.values[knob];
-                self.message = self.lang.expression(ends[0], ends[1]);
-                self.apply(next)?;
+                let end = if k.code == KeyCode::Char('Y') {
+                    ExpressionEnd::Toe
+                } else {
+                    ExpressionEnd::Heel
+                };
+                self.edit(Edit::Expression {
+                    slot,
+                    parameter: knob,
+                    end,
+                })?;
             }
-            KeyCode::Char('u' | 'U') if row > 0 => {
-                let mut next = board.clone();
-                next.lanes[lane][idx].midi = [None; 4];
-                next.lanes[lane][idx].extra_midi.fill(None);
-                next.lanes[lane][idx].expression.fill(None);
-                self.apply(next)?;
-            }
+            KeyCode::Char('u' | 'U') if row > 0 => self.edit(Edit::ClearBindings(slot))?,
             KeyCode::Char('V') if row > 0 => {
                 let dest = cycle(lane, 3, true);
                 let at = Slot {
                     lane: dest,
                     index: board.lanes[dest].len(),
                 };
-                self.move_fx(Slot { lane, index: idx }, at)?;
+                self.move_fx(slot, at)?;
             }
             KeyCode::Char('v' | 'V') => t.select(cycle(t.lane, 3, true), 0),
             KeyCode::Up | KeyCode::Down => {
@@ -62,23 +60,19 @@ impl Panel {
             }
             KeyCode::Tab | KeyCode::BackTab => {
                 let n = if row == 0 {
-                    3
+                    Global::ALL.len()
                 } else {
                     path[idx].kind.parameters().len()
                 };
                 t.param = cycle(knob, n, k.code == KeyCode::Tab);
             }
             KeyCode::Char('a' | 'A') => {
-                if self.session.board().pedals().count() >= MAX_PEDALS {
-                    return Err(self.lang.pedal_limit().into());
-                }
+                Slot { lane, index: row }.check_insert(board)?;
                 t.page = Add;
                 t.index = 0;
             }
             KeyCode::Char('d' | 'D') | KeyCode::Delete if row > 0 => {
-                let mut next = board.clone();
-                next.lanes[lane].remove(idx);
-                self.apply(next)?;
+                self.edit(Edit::Remove(slot))?;
                 self.tools.row = row.min(count - 1);
                 self.tools.param = 0;
             }
@@ -88,13 +82,9 @@ impl Panel {
                 } else {
                     (idx + 2).min(count)
                 };
-                self.move_fx(Slot { lane, index: idx }, Slot { lane, index: gap })?;
+                self.move_fx(slot, Slot { lane, index: gap })?;
             }
-            KeyCode::Enter if row > 0 => {
-                let mut next = board.clone();
-                next.lanes[lane][idx].enabled = !path[idx].enabled;
-                self.apply(next)?;
-            }
+            KeyCode::Enter if row > 0 => self.edit(Edit::Toggle(slot))?,
             KeyCode::Left | KeyCode::Right | KeyCode::Char('[' | ']' | '{' | '}') => {
                 let dir = if matches!(k.code, KeyCode::Right | KeyCode::Char(']' | '}')) {
                     1_i16
@@ -108,39 +98,22 @@ impl Panel {
                 } else {
                     dir
                 };
-                let mut next = board.clone();
-                if row == 0 {
-                    match knob {
-                        0 => next.input_db = (next.input_db + step).clamp(-24, 24),
-                        1 => next.level_db = (next.level_db + step).clamp(-48, 24),
-                        _ => next.blend = (next.blend as i16 + step).clamp(0, 100) as u8,
-                    }
+                let edit = if row == 0 {
+                    Edit::Global(Global::ALL[knob], Change::Steps(step))
                 } else {
-                    let fx = &mut next.lanes[lane][idx];
-                    let p = fx.kind.parameters()[knob];
-                    fx.set(knob, fx.values[knob] + step * p.step);
-                }
-                self.apply(next)?;
+                    Edit::AdjustParameter {
+                        slot,
+                        parameter: knob,
+                        steps: step,
+                    }
+                };
+                self.edit(edit)?;
             }
             KeyCode::Char('i' | 'I') => {
-                let selected = row
-                    .checked_sub(1)
-                    .and_then(|i| path.get(i))
-                    .map(|fx| fx.kind);
-                t.asset_target = if selected.is_some_and(|k| {
-                    k.needs_file()
-                        || matches!(k, Kind::Brit2204 | Kind::V30 | Kind::Stack | Kind::Speaker)
-                }) {
-                    AssetTarget::Replace(idx)
-                } else {
-                    AssetTarget::Auto
-                };
+                let (target, kind) = AssetTarget::for_selection(board, (row > 0).then_some(slot));
+                t.asset_target = target;
                 t.shelf.filter = 0;
-                t.category = if matches!(selected, Some(Kind::Ir | Kind::V30 | Kind::Speaker)) {
-                    2
-                } else {
-                    1
-                };
+                t.category = if kind == Kind::Ir { 2 } else { 1 };
                 t.library_return = Chain;
                 t.page = Library;
                 t.refresh(s)?;

@@ -8,7 +8,8 @@ Read [the architecture notes](docs/architecture.md) before changing device owner
 | --- | --- | --- |
 | Effect parameters and processing | [Preset catalog](src/preset.rs), [DSP](src/dsp/mod.rs) | An impulse or fixed input in [audio path tests](tests/audio_path.rs) |
 | Live transitions and device callbacks | [Live controller](src/live.rs), [audio adapter](src/audio.rs) | Offline block tests in the affected module |
-| Editing, saving and program changes | [Session](src/session.rs), [programs](src/session/programs.rs), [library](src/library.rs) | Save points, undo, rejected files and A/B isolation |
+| Preset edits, MIDI mappings and routing | [Editor](src/editor/mod.rs), [preset schema](src/preset.rs) | `cargo test --locked --lib --no-default-features editor::` and [offline session tests](src/session/offline.rs) |
+| History, saving and program changes | [Session](src/session.rs), [programs](src/session/programs.rs), [library](src/library.rs) | Save points, undo, rejected files and A/B isolation |
 | Backing tracks and recording | [Transport](src/session/transport.rs), [practice engine](src/practice/mod.rs) | Decode failure, loop boundaries and dry/wet capture |
 | Keyboard, mouse and MIDI | [Input](src/tui/input.rs), [workbench](src/tui/workbench.rs), [MIDI](src/tui/midi.rs) | [Terminal tests](src/tui/tests.rs) and focused cases under [tests](src/tui/tests) |
 | Terminal rendering | [Views](src/tui/view.rs), [translations](src/i18n/catalog.rs) | Both languages and layouts, following [visual evidence](.agents/skills/visual-evidence/SKILL.md) |

@@ -152,7 +152,7 @@ Load **6** (BASS DI) and press **W** from the board. Press **→** to share the 
 
 Choose a row with **↑ ↓**, **Tab** or a click. Adjust with **← →** or **[ ]**, use **{ }** for larger steps, **Delete** for the default and **S** to save. **Ctrl+Z** undoes an edit.
 
-- Shared A slots counts from the start of A. An empty B bypasses routing. Press **X** to add a B pedal.
+- **Shared A slots** counts pedals from the start of A. Removing a pedal or moving it to another path reduces the shared count if it exceeds the new length of A. Reordering within A keeps the split in place. An empty B bypasses routing. Press **X** to add a B pedal.
 - Full range duplicates the signal. The crossover spans 40–12,000 Hz. Its complementary bands sum to the input with neutral processing and a 50/50 mix. Moving the mix to an extreme can boost one band by up to 6 dB.
 - Each return has trim from −24 to +12 dB, stereo balance, an alignment delay of 0–2048 samples and polarity inversion. The linear blend feeds POST. Scenes can change the blend. The split and return settings are shared across scenes.
 

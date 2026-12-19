@@ -31,7 +31,7 @@ use ratatui_core::layout::Rect;
 use ratatui_crossterm::CrosstermBackend;
 use rifflumen::Result;
 use rifflumen::{
-    editor::Slot,
+    editor::{Edit, Feedback, Slot},
     library::{self, Category},
     practice::Note,
     preset::{factory, Kind, Preset, FACTORY},
@@ -166,13 +166,30 @@ impl Panel {
         }
         self.session.start()
     }
-    fn apply(&mut self, next: Preset) -> Result<()> {
-        self.session.apply(next)?;
+    fn edit(&mut self, edit: Edit) -> Result<()> {
+        let feedback = self.session.edit(edit)?;
+        self.after_edit(feedback);
+        Ok(())
+    }
+
+    fn after_edit(&mut self, feedback: Feedback) {
+        match feedback {
+            Feedback::None | Feedback::Unchanged => {}
+            Feedback::Bound(number) => self.message = self.lang.bound_cc(number),
+            Feedback::Expression([heel, toe]) => self.message = self.lang.expression(heel, toe),
+            Feedback::Loaded { kind, trim, info } => {
+                self.message = self.lang.loaded(kind.name(), trim);
+                if let Some(ir) = info.filter(|ir| ir.period < ir.taps) {
+                    self.message
+                        .push_str(&self.lang.repeated_ir(ir.taps / ir.period, ir.period));
+                }
+            }
+        }
         if self.tools.page == Page::Calibrate {
             self.tools.back();
         }
-        Ok(())
     }
+
     fn recall(&mut self, next: Preset) -> Result<()> {
         self.session.recall(next)?;
         if self.tools.page == Page::Calibrate {

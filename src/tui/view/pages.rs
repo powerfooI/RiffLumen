@@ -1,5 +1,8 @@
 use super::*;
-use rifflumen::preset::Kind;
+use rifflumen::{
+    editor::{Bus, RouteControl},
+    preset::Kind,
+};
 
 // Keep the caret and the most recent input visible on narrow terminals.
 pub(super) fn input_text(value: &str, cells: u16) -> String {
@@ -98,7 +101,7 @@ impl Screen<'_> {
                     let (shared, a) = a.split_at(if b.is_empty() {
                         0
                     } else {
-                        (r.prefix as usize).min(a.len())
+                        board.shared_slots()
                     });
                     let bands = r.hz > 0 && !b.is_empty();
                     for (offset, label, units, tint) in [
@@ -139,59 +142,55 @@ impl Screen<'_> {
                         );
                     }
                 }
-                let mut rows = vec![
-                    (
-                        l.route_prefix(),
-                        format!(
-                            "{} / {}",
-                            (r.prefix as usize).min(board.lanes[0].len()),
-                            board.lanes[0].len()
+                let rows = RouteControl::ALL;
+                for (row, i) in window(t.route_cursor, rows.len(), area.height as usize).enumerate()
+                {
+                    let control = rows[i];
+                    let (name, value) = match control {
+                        RouteControl::Shared => (
+                            l.route_prefix(),
+                            format!("{} / {}", board.shared_slots(), board.lanes[0].len()),
                         ),
-                    ),
-                    (
-                        l.route_split(),
-                        if r.hz == 0 {
-                            l.route_full().into()
-                        } else {
-                            format!("{} Hz", r.hz)
-                        },
-                    ),
-                    (
-                        l.route_mix(),
-                        format!("A {}%   B {}%", 100 - board.blend, board.blend),
-                    ),
-                ];
-                for b in r.branches {
-                    rows.extend([
-                        (l.route_level(), format!("{:+} dB", b.db)),
-                        (l.route_pan(), format!("{:+}", b.pan)),
-                        (l.route_delay(), format!("{} smp", b.delay)),
-                        (
+                        RouteControl::Crossover => (
+                            l.route_split(),
+                            if r.hz == 0 {
+                                l.route_full().into()
+                            } else {
+                                format!("{} Hz", r.hz)
+                            },
+                        ),
+                        RouteControl::Blend => (
+                            l.route_mix(),
+                            format!("A {}%   B {}%", 100 - board.blend, board.blend),
+                        ),
+                        RouteControl::Level(b) => (
+                            l.route_level(),
+                            format!("{:+} dB", r.branches[b as usize].db),
+                        ),
+                        RouteControl::Pan(b) => {
+                            (l.route_pan(), format!("{:+}", r.branches[b as usize].pan))
+                        }
+                        RouteControl::Delay(b) => (
+                            l.route_delay(),
+                            format!("{} smp", r.branches[b as usize].delay),
+                        ),
+                        RouteControl::Phase(b) => (
                             l.route_phase(),
-                            if b.invert {
+                            if r.branches[b as usize].invert {
                                 l.route_invert()
                             } else {
                                 l.route_normal()
                             }
                             .into(),
                         ),
-                    ]);
-                }
-                debug_assert_eq!(rows.len(), crate::tui::stage::ROUTE_ROWS);
-                for (row, i) in window(t.route_cursor, rows.len(), area.height as usize).enumerate()
-                {
-                    let (name, value) = &rows[i];
-                    let bus = match i {
-                        0..=2 => "IN",
-                        3..=6 => " A",
-                        _ => " B",
+                    };
+                    let (bus, group) = match control.bus() {
+                        None => ("IN", 0),
+                        Some(Bus::A) => (" A", 1),
+                        Some(Bus::B) => (" B", 2),
                     };
                     let gap = 15usize.saturating_sub(super::width(name) as usize);
-                    let extra = if area.height >= 14 {
-                        usize::from(i >= 3) + usize::from(i >= 7)
-                    } else {
-                        0
-                    };
+                    let extra = if area.height >= 14 { group } else { 0 };
                     self.item(
                         controls,
                         row + extra,

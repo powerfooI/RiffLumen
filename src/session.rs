@@ -23,7 +23,7 @@ pub use transport::Transport;
 use crate::{
     audio::{self, Endpoint, Monitor},
     dsp::db,
-    editor::{Dials, Macro},
+    editor::{Dials, Edit, Feedback, Macro},
     preset::Preset,
     Format, Rack, Result,
 };
@@ -259,16 +259,50 @@ impl Session {
         }
         Ok(())
     }
-    pub fn apply(&mut self, next: Preset) -> Result<()> {
-        if &next != self.board() {
-            self.publish(&next)?;
-            self.edits.commit(Revision {
-                board: next,
-                saved: self.edits.now.saved.clone(),
-            });
-        }
-        Ok(())
+    /// Commit one control-thread edit through the normal live publication path.
+    pub fn edit(&mut self, edit: Edit) -> Result<Feedback> {
+        self.edit_many([edit])
     }
+
+    /// Apply a burst of related changes (such as MIDI CCs) to one working copy.
+    /// Publish and record one undo step only after all operations succeed.
+    /// Return the last non-empty feedback, including a learned CC before its value.
+    pub fn edit_many(&mut self, edits: impl IntoIterator<Item = Edit>) -> Result<Feedback> {
+        let mut edits = edits.into_iter().peekable();
+        if edits.peek().is_none() {
+            return Ok(Feedback::Unchanged);
+        }
+        let mut next = self.board().clone();
+        let mut feedback = Feedback::None;
+        for edit in edits {
+            let result = edit.apply_to(&mut next, self.format.rate)?;
+            if result != Feedback::None {
+                feedback = result;
+            }
+        }
+        if !self.commit_edit(next)? && feedback == Feedback::None {
+            return Ok(Feedback::Unchanged);
+        }
+        Ok(feedback)
+    }
+
+    /// Submit a complete candidate, retaining the current save point.
+    pub fn apply(&mut self, next: Preset) -> Result<()> {
+        self.commit_edit(next).map(|_| ())
+    }
+
+    fn commit_edit(&mut self, next: Preset) -> Result<bool> {
+        if &next == self.board() {
+            return Ok(false);
+        }
+        self.publish(&next)?;
+        self.edits.commit(Revision {
+            board: next,
+            saved: self.edits.now.saved.clone(),
+        });
+        Ok(true)
+    }
+
     fn switch_tone(&mut self, next: &Preset) -> Result<()> {
         if self.trails && self.alternate.is_none() {
             if let Some(m) = &mut self.monitor {
@@ -326,13 +360,9 @@ impl Session {
             return Ok(());
         }
         let control = [Macro::Drive, Macro::Tone, Macro::Space][knob];
-        let mut next = self.board().clone();
-        if step.is_some() || !self.bypass || !control.read(&next).1 {
-            control.change(
-                &mut next,
-                step.map(|v| if knob == 0 { v } else { v.saturating_mul(2) }),
-            )?;
-            self.apply(next)?;
+        if step.is_some() || !self.bypass || !control.read(self.board()).1 {
+            let delta = step.map(|v| if knob == 0 { v } else { v.saturating_mul(2) });
+            self.edit(Edit::Macro { control, delta })?;
         }
         if step.is_none() {
             self.set_bypassed(false);

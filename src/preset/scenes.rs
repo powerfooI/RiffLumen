@@ -1,6 +1,6 @@
 //! Three non-recursive snapshots. Pedal settings travel with the pedal
 //! across moves. Assets and controller assignments are shared by all scenes.
-use super::{Kind, Preset, Result};
+use super::{Kind, Preset, Result, BLEND, INPUT_TRIM, OUTPUT_LEVEL};
 use serde::{Deserialize, Serialize};
 
 pub const SCENES: usize = 3;
@@ -76,7 +76,7 @@ impl Preset {
     /// A starting point for an empty bank. The current tone remains unchanged.
     pub fn seed_scenes(&mut self) -> Result<()> {
         if self.scenes.iter().any(Option::is_some) {
-            return Err("Scenes already stored".into());
+            return Err(crate::Diagnostic::ScenesInUse.into());
         }
         for i in 0..SCENES {
             self.store_scene(i)?;
@@ -119,9 +119,9 @@ impl Preset {
                 return Err("Invalid or conflicting scene CC".into());
             }
             if scene.is_some_and(|s| {
-                !(-24..=24).contains(&s.input_db)
-                    || !(-48..=24).contains(&s.level_db)
-                    || s.blend > 100
+                !INPUT_TRIM.contains(s.input_db)
+                    || !OUTPUT_LEVEL.contains(s.level_db)
+                    || !BLEND.contains(s.blend)
             }) {
                 return Err("Invalid scene levels".into());
             }

@@ -1,31 +1,25 @@
 //! Translate MIDI input according to the current page and learn target.
 use super::{Page::*, Panel, Settings};
 use rifflumen::{
+    editor::{Binding, Edit, Feedback},
+    midi::Message,
     practice::looper::Action,
-    preset::Preset,
     session::{Program, Song},
     Result,
 };
 
 #[derive(Default)]
 pub(super) struct Bindings {
-    pub learn: Option<Learn>,
+    pub learn: Option<Binding>,
     switches: rifflumen::midi::Footswitches,
 }
-pub(super) enum Learn {
-    Scene(usize),
-    Parameter(usize),
-    Switch,
-}
-
 impl Panel {
     pub(super) fn midi_events(
         &mut self,
-        events: impl IntoIterator<Item = rifflumen::midi::Message>,
+        events: impl IntoIterator<Item = Message>,
         s: &Settings,
     ) -> Result<()> {
-        use rifflumen::midi::{control, Message};
-        let mut next: Option<Preset> = None;
+        let mut pending = Vec::new();
         for event in events {
             let pressed = if let Message::Control { number, value } = event {
                 self.tools.midi.switches.press(number, value)
@@ -45,7 +39,7 @@ impl Panel {
                     if let Some(entry) = program.entry {
                         self.tools.visit(entry);
                     }
-                    next = None;
+                    pending.clear();
                 }
                 Message::Control {
                     number: n @ 90..=92,
@@ -69,54 +63,44 @@ impl Panel {
                 {
                     if pressed && !self.tools.shelf.setlist.is_empty() {
                         self.recall_song(if n == 93 { Song::Previous } else { Song::Next })?;
-                        next = None;
+                        pending.clear();
                     }
                 }
                 Message::Control { number, value } => {
-                    let learn = self.tools.midi.learn.take();
-                    let board = next.as_ref().unwrap_or_else(|| self.session.board());
-                    if let Some(Learn::Scene(i)) = learn {
-                        if !board.scene_cc_available(i, number) {
-                            return Err(self.lang.cc_conflict().into());
+                    if let Some(target) = self.tools.midi.learn.take() {
+                        let bind = Edit::Bind { target, number };
+                        if matches!(target, Binding::Scene(_)) {
+                            // The next message may already address this new scene switch.
+                            self.edit(bind)?;
+                            continue;
                         }
-                        let mut mapped = board.clone();
-                        mapped.scene_cc[i] = Some(number);
-                        next = Some(mapped);
-                        self.message = self.lang.bound_cc(number);
-                        continue;
-                    }
-                    if let Some(i) = board.scene_cc.iter().position(|&n| n == Some(number)) {
-                        if learn.is_some() {
-                            return Err(self.lang.cc_conflict().into());
-                        }
+                        pending.push(bind);
+                    } else if let Some(i) = self
+                        .session
+                        .board()
+                        .scene_cc
+                        .iter()
+                        .position(|&n| n == Some(number))
+                    {
                         if pressed {
-                            if let Some(board) = next.take() {
-                                self.apply(board)?;
-                            }
+                            self.flush_controls(&mut pending)?;
                             self.choose_scene(i)?;
                         }
                         continue;
                     }
-                    let board = next.get_or_insert_with(|| self.session.board().clone());
-                    let t = &self.tools;
-                    if let Some(slot) = learn {
-                        if t.page == Chain && t.row > 0 {
-                            let fx = &mut board.lanes[t.lane][t.row - 1];
-                            match slot {
-                                Learn::Switch => fx.midi[3] = Some(number),
-                                Learn::Parameter(i) => fx.bind(i, number),
-                                Learn::Scene(_) => unreachable!(),
-                            }
-                            self.message = self.lang.bound_cc(number);
-                        }
-                    }
-                    control(board, number, value);
+                    pending.push(Edit::Control { number, value });
                 }
             }
         }
-        if let Some(board) = next {
-            if board != *self.session.board() {
-                self.apply(board)?;
+        self.flush_controls(&mut pending)
+    }
+
+    fn flush_controls(&mut self, pending: &mut Vec<Edit>) -> Result<()> {
+        if !pending.is_empty() {
+            let feedback = self.session.edit_many(pending.drain(..))?;
+            // Unmapped messages and repeated CC values must not dismiss calibration.
+            if feedback != Feedback::Unchanged {
+                self.after_edit(feedback);
             }
         }
         Ok(())

@@ -22,7 +22,11 @@ pub enum Diagnostic {
     LoopNotStopped,
     LoopDirection,
     SetlistFull,
-
+    PedalLimit,
+    BindingRequired,
+    ControllerConflict,
+    EmptyScene,
+    ScenesInUse,
     CallbackTimeout,
     MonitorStopped,
     InvalidInput,
@@ -54,6 +58,15 @@ impl fmt::Display for Diagnostic {
             Self::LoopDirection => {
                 f.write_str("Return to forward playback at normal speed before overdubbing.")
             }
+            Self::PedalLimit => f.write_str("Effect chain full."),
+            Self::BindingRequired => {
+                f.write_str("Assign a controller before setting an expression range.")
+            }
+            Self::ControllerConflict => {
+                f.write_str("Controller already assigned to an incompatible target.")
+            }
+            Self::EmptyScene => f.write_str("Empty scene."),
+            Self::ScenesInUse => f.write_str("Clear stored scenes before creating a new bank."),
             Self::SetlistFull => f.write_str("Setlist full."),
             Self::TrackRead => {
                 f.write_str("Track read failed. Playback stopped. Reload the track.")

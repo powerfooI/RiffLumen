@@ -53,6 +53,11 @@ impl Language {
             Some(LoopNotEmpty) => return self.loop_delete().into(),
             Some(LoopNotStopped) => return self.loop_save().into(),
             Some(LoopDirection) => return self.loop_normal().into(),
+            Some(PedalLimit) => return self.pedal_limit().into(),
+            Some(BindingRequired) => return self.cc_first().into(),
+            Some(ControllerConflict) => return self.cc_conflict().into(),
+            Some(EmptyScene) => return self.scene_empty().into(),
+            Some(ScenesInUse) => return self.scene_keep().into(),
             Some(SetlistFull) => return self.list_full().into(),
             Some(MonitorRequired) => return self.monitor_record().into(),
             _ => {}
