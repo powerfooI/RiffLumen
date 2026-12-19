@@ -83,6 +83,12 @@ impl Controller {
     pub fn preset(&self) -> &Preset {
         &self.preset
     }
+    // A successful Save As only changes the control snapshot. Leave any
+    // pending edit, the running processors and their delay lines intact.
+    pub(crate) fn rename(&mut self, name: &str) {
+        name.clone_into(&mut self.preset.name);
+    }
+
     pub fn collect(&mut self) {
         while self.retired.pop().is_ok() {}
     }

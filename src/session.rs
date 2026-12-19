@@ -121,6 +121,22 @@ impl Timeline {
         }
     }
 
+    fn mark_saved(&mut self, name: String, controller: Option<&mut crate::live::Controller>) {
+        if let Some(controller) = controller {
+            controller.rename(&name);
+        }
+        self.now.board.name = name;
+        let saved = Arc::new(self.now.board.clone());
+        let old = &self.now.saved;
+        for step in self.past.iter_mut().chain(&mut self.future) {
+            if Arc::ptr_eq(&step.saved, old) {
+                step.board.name.clone_from(&saved.name);
+                step.saved = saved.clone();
+            }
+        }
+        self.now.saved = saved;
+    }
+
     fn commit(&mut self, next: Revision) {
         if self.past.len() == 64 {
             self.past.pop_front();
@@ -201,15 +217,8 @@ impl Session {
         self.board() != self.saved()
     }
     pub fn mark_saved(&mut self, name: String) {
-        self.edits.now.board.name = name;
-        let saved = Arc::new(self.board().clone());
-        let old = &self.edits.now.saved;
-        for step in self.edits.past.iter_mut().chain(&mut self.edits.future) {
-            if Arc::ptr_eq(&step.saved, old) {
-                step.saved = saved.clone();
-            }
-        }
-        self.edits.now.saved = saved;
+        self.edits
+            .mark_saved(name, self.monitor.as_mut().map(|m| &mut m.controller));
     }
     /// Resume an edited snapshot without modifying its source file or
     /// adding the initial program to the undo stack.
@@ -467,6 +476,50 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn save_as_keeps_echo_across_parameter_edits_and_history() {
+        use crate::{
+            live,
+            preset::{Kind, Pedal},
+        };
+        let format = Format {
+            rate: 48000,
+            size: 128,
+        };
+        for change_mix in [false, true] {
+            let mut board = Preset::empty("Echo");
+            board.lanes[0].push(Pedal::new(Kind::Echo).with(&[50]));
+            let (mut controller, mut engine) = live::prepare(&board, format, 1.).unwrap();
+            let mut session = Session::new(board, format, 0, vec![], vec![]);
+            session.swap_sides(0.).unwrap();
+            let mut block = [[0.; 2]; 128];
+            block[0] = [0.8; 2];
+            engine.process(&mut block, 1., false);
+            session
+                .edits
+                .mark_saved("Copy".into(), Some(&mut controller));
+            let mut next = session.board().clone();
+            if change_mix {
+                next.lanes[0][0].set(0, 49);
+            } else {
+                next.level_db = -1;
+            }
+            controller.submit(&next).unwrap();
+            session.apply(next).unwrap();
+            for _ in 1..=14400 / 128 {
+                block.fill([0.; 2]);
+                engine.process(&mut block, 1., false);
+            }
+            let expected = if change_mix { 0.392 } else { 0.4 * db(-1.) };
+            assert!((block[14400 % 128][0] - expected).abs() < 1e-6);
+            session.undo().unwrap();
+            session.mark_saved("Final".into());
+            session.redo().unwrap();
+            assert_eq!(session.board().name, "Final");
+            assert_eq!(session.alternate().unwrap().name, "Echo");
+        }
+    }
+
     #[test]
     fn rapid_device_changes_skip_intermediate_devices_and_keep_live_channel() {
         let mut input = Selection::new(0, 7);
