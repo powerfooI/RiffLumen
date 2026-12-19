@@ -214,7 +214,9 @@ On this page, free MIDI CC 90, 91 and 92 correspond to **Enter**, **P** and **Y*
 
 ## Practice and recording
 
-Start monitoring with **Space**, then press **J**. Playback, recording, the metronome and the tuner all use the monitor clock. Select a backing track under **L → TRACKS** or launch with `--track song.mp3`. Tracks decode in the background and stay in memory. Each file is limited to 57.6 million frames, about 20 minutes at 48 kHz.
+Start monitoring with **Space**, then press **J**. Playback, recording, the metronome and the tuner all use the monitor clock. Select a backing track under **L → TRACKS** or launch with `--track song.mp3`. Tracks decode in the background. Each file is limited to 57.6 million frames, about 20 minutes at 48 kHz.
+
+Short tracks stay in memory. Tracks longer than 262,144 frames use a temporary file for decoded stereo audio, about 22 MiB of disk space per minute at 48 kHz. RiffLumen reads ahead during playback. A jump outside the buffered audio may briefly pause the track while the new position loads. Stopping monitoring keeps the track available. The temporary file is released when the last reader closes, usually after replacing the track or quitting.
 
 - **T** toggles the monophonic tuner. It reads the raw instrument input and defaults to A4 = 440 Hz. Mute the other strings while tuning.
 - **K** toggles the metronome. Tap **H** to set the tempo. Use **↑ ↓** to select tempo, beats per bar, click volume, backing volume, playback speed or transposition. Use **← →** to adjust. Speed ranges from 25% to 200% and pitch from −12 to +12 semitones. Large speed changes may sound grainy.

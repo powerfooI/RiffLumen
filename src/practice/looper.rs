@@ -17,7 +17,7 @@ pub enum Mode {
     Stopped,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 #[repr(C, align(8))]
 pub struct Status {
     pub frames: u32,

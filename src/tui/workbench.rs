@@ -298,9 +298,6 @@ impl Panel {
             Board | Save | Calibrate => Ok(()),
         }
     }
-    pub(super) fn midi(&mut self, input: &mut rifflumen::midi::Input, s: &Settings) -> Result<()> {
-        self.midi_events(std::iter::from_fn(|| input.poll()).take(512), s)
-    }
     pub(super) fn midi_events(
         &mut self,
         events: impl IntoIterator<Item = rifflumen::midi::Message>,
@@ -719,14 +716,14 @@ impl Panel {
                 .unwrap()
                 .join()
                 .map_err(|_| self.lang.decoder_error())??;
+            if let Some(m) = &mut self.session.monitor {
+                m.practice.load(track.clone())?;
+                m.practice.play(true);
+            }
             self.tools.duration = track.duration();
             self.tools.track = Some((path, reamp));
             self.tools.a = 0.;
             self.tools.b = 0.;
-            if let Some(m) = &mut self.session.monitor {
-                m.practice.load(track.clone());
-                m.practice.play(true);
-            }
             self.tools.compare.reset_source();
             self.tools.audio = Some(track);
         }

@@ -290,6 +290,9 @@ impl Session {
         if let Some(m) = &mut self.monitor {
             m.controller.collect();
             m.practice.collect();
+            if m.practice.take_read_error() {
+                return Err(Diagnostic::TrackRead.into());
+            }
             if m.practice.recorder.failed() {
                 m.practice.recorder.stop()?;
             }

@@ -21,7 +21,7 @@ fn dry_reamp_and_wet_capture_stay_in_sync_and_exclude_click() {
         wet.samples::<f32>().map(|x| x.unwrap()).collect::<Vec<_>>(),
         [0.2, -0.3].repeat(128)
     );
-    ctl.load(Track::load(&take.dry, true).unwrap());
+    ctl.load(Track::load(&take.dry, true).unwrap()).unwrap();
     ctl.play(true);
     x.fill([0.; 2]);
     player.before(&mut x);
@@ -163,7 +163,7 @@ fn practice_speed_and_pitch_are_independent_across_sample_rates() {
     std::fs::remove_file(file).unwrap();
     for (speed, key, hz) in [(25, 0, 220), (100, 12, 440), (200, -12, 110)] {
         let (mut ctl, mut player) = pair(48000, 128);
-        ctl.load(track.clone());
+        ctl.load(track.clone()).unwrap();
         ctl.update(Mix {
             speed,
             track: 100,

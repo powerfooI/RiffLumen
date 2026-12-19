@@ -1,6 +1,7 @@
 //! Waveform-similarity overlap-add. The transport advances in source time
 //! while two short grains play at the pitch ratio. Search cost is bounded
 //! independently of the file size, and stereo channels share one alignment.
+use super::stream::Window;
 use crate::Frame;
 
 pub(super) struct Stretch {
@@ -12,13 +13,13 @@ pub(super) struct Stretch {
     ready: bool,
 }
 
-fn sample(data: &[Frame], pos: f64) -> Frame {
+fn sample(data: &Window<'_>, pos: f64) -> Frame {
     let i = pos as usize;
-    if i >= data.len() {
+    if i >= data.len {
         return [0.; 2];
     }
     let a = data[i];
-    let b = data[(i + 1).min(data.len() - 1)];
+    let b = data[(i + 1).min(data.len - 1)];
     let f = pos.fract() as f32;
     [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])]
 }
@@ -38,16 +39,16 @@ impl Stretch {
         self.ready = false;
     }
 
-    fn align(&self, data: &[Frame], target: f64, step: f64) -> f64 {
+    fn align(&self, data: &Window<'_>, target: f64, step: f64) -> f64 {
         let span = (step * self.overlap as f64) as usize;
         let stride = (span / 64).max(1);
         let old = self.head as usize;
-        if old + span >= data.len() || span == 0 {
+        if old + span >= data.len || span == 0 {
             return target;
         }
         let search = span * 2 / 3;
         let lo = (target as usize).saturating_sub(search);
-        let hi = (target as usize + search).min(data.len().saturating_sub(span + 1));
+        let hi = (target as usize + search).min(data.len.saturating_sub(span + 1));
         if hi <= lo {
             return target;
         }
@@ -82,7 +83,7 @@ impl Stretch {
         }
         best + self.head.fract()
     }
-    pub fn next(&mut self, data: &[Frame], pos: f64, step: f64, direct: bool) -> Frame {
+    pub fn next(&mut self, data: &Window<'_>, pos: f64, step: f64, direct: bool) -> Frame {
         if direct {
             self.ready = false;
             return sample(data, pos);

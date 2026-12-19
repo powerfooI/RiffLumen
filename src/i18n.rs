@@ -40,6 +40,7 @@ impl Language {
         if self == Self::Chinese {
             match error.downcast_ref::<rifflumen::Diagnostic>() {
                 Some(EmptySlot(n)) => return format!("User {n} 为空，按 S 再用 Tab 选择槽位"),
+                Some(TrackRead) => return "曲目读取失败，播放已停止。请重新加载曲目。".into(),
                 Some(StreamFailed) => return "设备音频流异常".into(),
                 Some(CallbackTimeout) => return "等待设备回调超时".into(),
                 Some(MonitorStopped) => return "音频流异常，已停止监听。请检查声卡。".into(),

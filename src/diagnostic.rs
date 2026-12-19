@@ -7,6 +7,7 @@ use std::{error::Error, fmt};
 pub enum Diagnostic {
     EmptySlot(usize),
     StreamFailed,
+    TrackRead,
     CallbackTimeout,
     MonitorStopped,
     InvalidInput,
@@ -22,6 +23,9 @@ impl fmt::Display for Diagnostic {
         match self {
             Self::EmptySlot(n) => {
                 write!(f, "User {n} is empty. Press S, then Tab to select a slot.")
+            }
+            Self::TrackRead => {
+                f.write_str("Track read failed. Playback stopped. Reload the track.")
             }
             Self::StreamFailed => f.write_str("Audio stream failed."),
             Self::CallbackTimeout => f.write_str("Timed out waiting for the audio device."),
