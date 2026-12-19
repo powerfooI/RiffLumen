@@ -107,12 +107,14 @@ pub fn measure(board: &Preset, format: Format, take: Option<&Track>) -> Result<O
     let rate = format.rate as usize;
     let mut audio: Vec<Frame> = if let Some(t) = take.filter(|t| t.reamp) {
         let ratio = t.rate as f64 / rate as f64;
-        let n = ((t.samples.len() as f64 / ratio) as usize).min(6 * rate);
+        let n = ((t.len as f64 / ratio) as usize).min(6 * rate);
+        let mut input = vec![[0.; 2]; t.len.min(6 * t.rate as usize + 1)];
+        t.samples.read(0, &mut input)?;
         (0..n)
             .map(|i| {
                 let pos = i as f64 * ratio;
-                let a = t.samples[pos as usize];
-                let b = t.samples[(pos as usize + 1).min(t.samples.len() - 1)];
+                let a = input[pos as usize];
+                let b = input[(pos as usize + 1).min(t.len - 1)];
                 std::array::from_fn(|c| a[c] + (b[c] - a[c]) * pos.fract() as f32)
             })
             .collect()

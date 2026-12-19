@@ -5,6 +5,7 @@ pub mod loudness;
 #[cfg(feature = "media")]
 mod media;
 pub mod record;
+mod stream;
 mod stretch;
 mod tuner;
 const MAX_FRAMES: usize = 48_000 * 60 * 20;
@@ -51,7 +52,8 @@ const _: () = assert!(AtomicCell::<Mix>::is_lock_free());
 
 #[derive(Clone)]
 pub struct Track {
-    samples: Arc<Vec<Frame>>,
+    samples: Arc<stream::Samples>,
+    len: usize,
     peaks: Arc<[f32]>,
     rate: u32,
     reamp: bool,
@@ -74,7 +76,7 @@ impl Track {
         {
             return Err("Expected mono/stereo WAV, up to 57.6 million frames".into());
         }
-        let mut samples = Vec::with_capacity(wav.duration() as usize);
+        let mut samples = stream::Decoder::default();
         let mut src = wav::samples(&mut wav);
         while let Some(v) = src.next() {
             let l = v?;
@@ -86,27 +88,18 @@ impl Track {
             if !(l.is_finite() && r.is_finite()) {
                 return Err("Invalid WAV".into());
             }
-            samples.push([l, r]);
+            samples.push([l, r])?;
         }
-        Ok(Self::from_samples(samples, spec.sample_rate, reamp))
+        samples.finish(spec.sample_rate, reamp)
     }
 
+    #[cfg(test)]
     fn from_samples(samples: Vec<Frame>, rate: u32, reamp: bool) -> Self {
-        // Compute a fixed-cost overview once on the decode worker.
-        let peaks = samples
-            .chunks(samples.len().div_ceil(1024))
-            .map(|chunk| {
-                chunk
-                    .iter()
-                    .fold(0_f32, |v, [l, r]| v.max(l.abs()).max(r.abs()))
-            })
-            .collect();
-        Self {
-            samples: Arc::new(samples),
-            peaks,
-            rate,
-            reamp,
+        let mut decoder = stream::Decoder::default();
+        for frame in samples {
+            decoder.push(frame).unwrap();
         }
+        decoder.finish(rate, reamp).unwrap()
     }
 
     /// Peak amplitude of consecutive time slices, combining both channels.
@@ -114,7 +107,7 @@ impl Track {
         &self.peaks
     }
     pub fn duration(&self) -> f32 {
-        self.samples.len() as f32 / self.rate as f32
+        self.len as f32 / self.rate as f32
     }
 }
 
@@ -126,8 +119,9 @@ struct Region([u32; 2]);
 struct Shared {
     mix: AtomicCell<Mix>,
     semitones: AtomicI8,
-    new_track: AtomicCell<Option<Box<Track>>>,
+    new_track: AtomicCell<Option<Box<Playback>>>,
     playing: AtomicBool,
+    read_failed: AtomicBool,
     cursor: AtomicU32,
     beat: AtomicU8,
     drums: AtomicU8,
@@ -136,18 +130,25 @@ struct Shared {
 }
 const _: () = assert!(AtomicCell::<Region>::is_lock_free());
 
+struct Playback {
+    track: Track,
+    stream: Option<stream::Stream>,
+}
+
 pub struct Practice {
     state: Arc<Shared>,
-    old: Consumer<Box<Track>>,
+    old: Consumer<Box<Playback>>,
+    reader: Option<std::thread::Thread>,
     pub tuner: Tuner,
     pub recorder: record::Recorder,
     pub looper: looper::Looper,
 }
 pub struct Player {
     state: Arc<Shared>,
-    retired: Producer<Box<Track>>,
-    track: Option<Box<Track>>,
+    retired: Producer<Box<Playback>>,
+    track: Option<Box<Playback>>,
     pos: f64,
+    region_origin: usize,
     tap: tuner::Tap,
     capture: record::Capture,
     clock: Click,
@@ -168,6 +169,7 @@ pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
         Practice {
             state: state.clone(),
             old,
+            reader: None,
             tuner,
             recorder,
             looper,
@@ -177,6 +179,7 @@ pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
             retired,
             track: None,
             pos: 0.,
+            region_origin: 0,
             tap,
             capture,
             clock: Click::default(),
@@ -207,6 +210,9 @@ impl Practice {
     }
     pub fn play(&self, value: bool) {
         self.state.playing.store(value, Release);
+        if let Some(reader) = &self.reader {
+            reader.unpark();
+        }
     }
     /// One-based beat within the bar. Zero means the click is stopped.
     pub fn beat(&self) -> u8 {
@@ -225,12 +231,28 @@ impl Practice {
             .region
             .store(Region([start.max(0.).to_bits(), end.max(0.).to_bits()]));
     }
-    pub fn load(&mut self, track: Track) {
+    /// Prepare read-ahead before disturbing the currently loaded track.
+    pub fn load(&mut self, track: Track) -> Result<()> {
+        let (stream, reader) = match track.samples.as_ref() {
+            stream::Samples::Memory(_) => (None, None),
+            stream::Samples::Disk(_) => {
+                let (stream, reader) =
+                    stream::Stream::new(track.samples.clone(), track.len, &self.state)?;
+                (Some(stream), Some(reader))
+            }
+        };
         self.collect();
         self.play(false);
+        self.reader = reader;
         self.region(0., 0.);
         self.seek(0.);
-        self.state.new_track.store(Some(Box::new(track)));
+        self.state
+            .new_track
+            .store(Some(Box::new(Playback { track, stream })));
+        Ok(())
+    }
+    pub fn take_read_error(&self) -> bool {
+        self.state.read_failed.swap(false, Acquire)
     }
     pub fn collect(&mut self) {
         while self.old.pop().is_ok() {}
@@ -252,9 +274,10 @@ impl Player {
                 self.stretch.reset();
             }
         }
-        if let Some(track) = &self.track {
+        if let Some(playback) = &mut self.track {
+            let track = &playback.track;
             let fs = track.rate as f64;
-            let len = track.samples.len();
+            let len = track.len;
             let request = self.state.seek.swap(0, Acquire);
             if request != 0 {
                 self.stretch.reset();
@@ -268,35 +291,72 @@ impl Player {
                 .map(|t| (f32::from_bits(t) as f64 * fs).min(len as f64));
             let start = if a < b { a } else { 0. };
             let end = if b > a { b } else { len as f64 };
+            let lo = start as usize;
+            let hi = end.ceil() as usize;
+            if self.region_origin != lo {
+                // Grain positions are relative to the region, not the file.
+                self.stretch.reset();
+                self.region_origin = lo;
+            }
             if self.state.playing.load(Acquire) {
                 let speed = fs / self.rate as f64 * mix.speed.clamp(25, 200) as f64 * 0.01;
                 let shift = self.state.semitones.load(Relaxed);
                 let pitch = fs / self.rate as f64 * 2_f64.powf(shift as f64 / 12.);
                 let direct = shift == 0 && mix.speed == 100;
-                let region = &track.samples[start as usize..end.ceil() as usize];
                 if self.pos >= end || self.pos < start {
                     self.stretch.reset();
                     self.pos = start;
                 }
-                for (x, bg) in block.iter_mut().zip(&mut self.backing) {
+                let mut i = 0;
+                while i < block.len() {
                     if self.pos >= end {
                         if !mix.repeat {
-                            self.state.playing.store(false, Release);
-                            self.pos = start;
                             break;
                         }
                         self.pos = start + (self.pos - start) % (end - start);
                         self.stretch.reset();
                     }
-                    let pair = self
-                        .stretch
-                        .next(region, self.pos - start.floor(), pitch, direct);
-                    if track.reamp {
-                        *x = pair;
+                    let (region, limit) = if let Some(stream) = &mut playback.stream {
+                        let pos = self.pos as usize;
+                        let Some(window) = stream.window(pos, lo, hi, mix.repeat) else {
+                            // A cold seek may need a disk read. Hold source time
+                            // and never leak live input into the dry take.
+                            if track.reamp {
+                                block[i..].fill([0.; 2]);
+                            }
+                            if stream.failed() {
+                                self.state.playing.store(false, Release);
+                                self.state.read_failed.store(true, Release);
+                            }
+                            break;
+                        };
+                        (window, end.min(stream::next_boundary(pos) as f64))
                     } else {
-                        *bg = pair.map(|v| v * mix.track as f32 * 0.01);
+                        let stream::Samples::Memory(data) = track.samples.as_ref() else {
+                            unreachable!()
+                        };
+                        (
+                            stream::Window {
+                                data,
+                                base: 0,
+                                start: lo,
+                                len: hi - lo,
+                            },
+                            end,
+                        )
+                    };
+                    while i < block.len() && self.pos < limit {
+                        let pair =
+                            self.stretch
+                                .next(&region, self.pos - start.floor(), pitch, direct);
+                        if track.reamp {
+                            block[i] = pair;
+                        } else {
+                            self.backing[i] = pair.map(|v| v * mix.track as f32 * 0.01);
+                        }
+                        self.pos += speed;
+                        i += 1;
                     }
-                    self.pos += speed;
                 }
                 if !mix.repeat && self.pos >= end {
                     self.state.playing.store(false, Release);

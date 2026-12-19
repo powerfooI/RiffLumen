@@ -23,7 +23,7 @@ pub(super) fn decode(path: &Path, reamp: bool) -> Result<Track> {
     let id = track.id;
     let mut decoder =
         symphonia::default::get_codecs().make(&track.codec_params, &Default::default())?;
-    let mut samples = Vec::new();
+    let mut samples = super::stream::Decoder::default();
     let mut rate = 0;
     let mut buffer = None;
     loop {
@@ -61,11 +61,8 @@ pub(super) fn decode(path: &Path, reamp: bool) -> Result<Track> {
             if x.iter().any(|v| !v.is_finite()) {
                 return Err("Non-finite audio".into());
             }
-            samples.push([x[0], x[channels - 1]]);
+            samples.push([x[0], x[channels - 1]])?;
         }
     }
-    if samples.is_empty() {
-        return Err("No decodable audio".into());
-    }
-    Ok(Track::from_samples(samples, rate, reamp))
+    samples.finish(rate, reamp)
 }

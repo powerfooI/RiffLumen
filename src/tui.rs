@@ -1,6 +1,7 @@
 mod chain;
 mod compare;
 mod dial;
+mod display;
 mod looper;
 mod scenes;
 mod stage;
@@ -19,7 +20,7 @@ use crossterm::{
     style::ResetColor,
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use ratatui_core::{layout::Rect, terminal::Terminal};
+use ratatui_core::layout::Rect;
 use ratatui_crossterm::CrosstermBackend;
 use rifflumen::Result;
 use rifflumen::{
@@ -107,7 +108,16 @@ impl Deck {
         }
     }
 
-    fn tick(&mut self, monitor: Option<&Monitor>) {
+    fn tick(&mut self, monitor: Option<&Monitor>) -> bool {
+        let levels = |meters: &[Meter; 2]| {
+            meters.each_ref().map(|m| {
+                (
+                    if m.level < 0.00001 { 0. } else { m.level },
+                    m.clip_until.is_some(),
+                )
+            })
+        };
+        let before = levels(&self.meters);
         let now = Instant::now();
         let decay = (-3.5 * (now - self.last).as_secs_f32()).exp();
         self.last = now;
@@ -119,6 +129,7 @@ impl Deck {
         } else {
             self.meters = Default::default();
         }
+        before != levels(&self.meters)
     }
 }
 
@@ -276,7 +287,10 @@ impl Panel {
         }
         self.session.start()?;
         if let (Some(track), Some(m)) = (&self.tools.audio, &mut self.session.monitor) {
-            m.practice.load(track.clone());
+            if let Err(e) = m.practice.load(track.clone()) {
+                self.session.stop()?;
+                return Err(e);
+            }
             m.practice.region(self.tools.a, self.tools.b);
         }
         Ok(())
@@ -523,7 +537,8 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         Hide,
         Clear(ClearType::All)
     )?;
-    let mut term = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    let mut backend = CrosstermBackend::new(io::stdout());
+    let mut display = display::Display::default();
     let mut p = Panel {
         lang,
         session,
@@ -544,16 +559,28 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
     if let Some(path) = &settings.track {
         p.load_track(path.clone(), false)?;
     }
+    let mut dirty = true;
     'refresh: loop {
+        dirty |=
+            p.tools.compare.pending() || p.session.input.pending() || p.session.output.pending();
+        let decoding = p.tools.decoding.is_some();
         if let Err(e) = p.poll_track() {
             p.message = p.lang.describe(e.as_ref());
         }
+        dirty |= decoding != p.tools.decoding.is_some();
         if let Some(input) = &mut midi {
-            if let Err(e) = p.midi(input, &settings) {
-                p.message = p.lang.describe(e.as_ref());
+            if let Some(first) = input.poll() {
+                dirty = true;
+                let messages = std::iter::once(first)
+                    .chain(std::iter::from_fn(|| input.poll()))
+                    .take(512);
+                if let Err(e) = p.midi_events(messages, &settings) {
+                    p.message = p.lang.describe(e.as_ref());
+                }
             }
         }
         if let Err(e) = p.session.poll() {
+            dirty = true;
             if p.tools.page == Page::Calibrate {
                 p.tools.back();
             }
@@ -565,10 +592,12 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             }
         }
         if let Err(e) = p.poll_match() {
+            dirty = true;
             p.message = p.lang.describe(e.as_ref());
         }
-        p.deck.tick(p.session.monitor.as_ref());
-        term.draw(|frame| view::draw(frame.buffer_mut(), &mut p, &settings))?;
+        let levels_changed = p.deck.tick(p.session.monitor.as_ref());
+        display.refresh(&mut backend, &mut p, &settings, dirty, levels_changed)?;
+        dirty = false;
         let deadline = Instant::now() + Duration::from_millis(if midi.is_some() { 16 } else { 50 });
         let action = loop {
             if (p.session.monitor.is_some()
@@ -582,10 +611,12 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             }
             let e = event::read()?;
             if matches!(e, Event::Resize(_, _)) {
+                dirty = true;
                 p.tools.chain.drag = None;
                 continue 'refresh;
             }
             if let Some(result) = p.input(e, &settings) {
+                dirty = true;
                 break result;
             }
         };
@@ -633,6 +664,55 @@ mod tests {
             message: String::new(),
         }
     }
+    #[test]
+    fn incremental_meter_frames_match_full_redraws_and_preserve_hit_targets() {
+        use ratatui_core::{backend::TestBackend, buffer::Buffer};
+        let s = Settings::default();
+        let mut p = panel();
+        let mut display = display::Display::default();
+        let mut backend = TestBackend::new(110, 34);
+        for (w, h, compact) in [
+            (110, 34, false),
+            (188, 56, false),
+            (188, 56, true),
+            (40, 13, true),
+            (68, 22, false),
+        ] {
+            backend.resize(w, h);
+            p.deck.compact = compact;
+            for lang in [Language::English, Language::Chinese] {
+                p.lang = lang;
+                p.tools.page = Page::Board;
+                display
+                    .refresh(&mut backend, &mut p, &s, true, false)
+                    .unwrap();
+                let hits = p.deck.hits.len();
+                for level in [0.5, 1.01, 0.00002, 0.] {
+                    p.deck.meters[0].level = level;
+                    p.deck.meters[0].clip_until = (level > 1.).then(Instant::now);
+                    p.deck.meters[1].level = level * 0.01;
+                    display
+                        .refresh(&mut backend, &mut p, &s, false, true)
+                        .unwrap();
+                    assert_eq!(hits, p.deck.hits.len());
+                    let mut full = Buffer::empty(Rect::new(0, 0, w, h));
+                    view::draw(&mut full, &mut p, &s);
+                    assert_eq!(display.frame(), &full);
+                }
+                p.tools.page = Page::Chain;
+                display
+                    .refresh(&mut backend, &mut p, &s, true, false)
+                    .unwrap();
+                let frozen = display.frame().clone();
+                p.deck.meters[0].level = 0.8;
+                display
+                    .refresh(&mut backend, &mut p, &s, false, true)
+                    .unwrap();
+                assert_eq!(display.frame(), &frozen);
+            }
+        }
+    }
+
     #[test]
     fn english_pages_and_live_language_switch() {
         use crossterm::event::MouseEvent;

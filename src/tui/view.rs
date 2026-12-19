@@ -44,6 +44,7 @@ struct Screen<'a> {
     buf: &'a mut Buffer,
     hits: Vec<(Rect, Hit)>,
     mono: bool,
+    meter_area: Rect,
 }
 
 impl Screen<'_> {
@@ -378,6 +379,7 @@ impl Screen<'_> {
     }
 
     fn meters(&mut self, p: &Panel, area: Rect) {
+        self.meter_area = area;
         let Rect {
             x,
             y,
@@ -786,15 +788,14 @@ impl Screen<'_> {
 }
 
 impl Screen<'_> {
-    fn compact(&mut self, p: &Panel, s: &Settings, pad: u16) {
-        let (w, h) = (self.buf.area.width, self.buf.area.height);
-        let content = w - pad * 2;
-        self.header(p, s, pad, 1);
-        let y = 1 + h.saturating_sub(16) / 2;
-        self.presets(p, s, Rect::new(pad, y, content.min(64), 2));
+    fn compact_meters(&mut self, p: &Panel, area: Rect) {
+        self.meter_area = area;
+        let pad = area.x;
+        let content = area.width;
+        let w = self.buf.area.width;
         for i in 0..2 {
             let (tag, chan, device, key) = route(p, i);
-            let row = y + 3 + i as u16 * 2;
+            let row = area.y + i as u16 * 2;
             self.text(pad, row, 3, tag, bold(INK));
             self.button(
                 Rect::new(pad + 4, row, width(&chan), 1),
@@ -821,6 +822,15 @@ impl Screen<'_> {
                 if val == "CLIP" { RED } else { JADE },
             );
         }
+    }
+
+    fn compact(&mut self, p: &Panel, s: &Settings, pad: u16) {
+        let (w, h) = (self.buf.area.width, self.buf.area.height);
+        let content = w - pad * 2;
+        self.header(p, s, pad, 1);
+        let y = 1 + h.saturating_sub(16) / 2;
+        self.presets(p, s, Rect::new(pad, y, content.min(64), 2));
+        self.compact_meters(p, Rect::new(pad, y + 3, content, 4));
         let knob_h = if h >= 15 { 3 } else { 2 };
         let top = y + 7 + u16::from(h >= 16);
         self.controls(p, s, Rect::new(pad, top, content, knob_h));
@@ -908,7 +918,36 @@ impl Screen<'_> {
     }
 }
 
-pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) {
+pub(super) fn padding(w: u16) -> u16 {
+    if w >= 105 {
+        4
+    } else if w >= 68 {
+        2
+    } else {
+        1
+    }
+}
+
+pub(super) fn redraw_meters(buf: &mut Buffer, p: &Panel, area: Rect) {
+    for pos in area.positions() {
+        buf[pos].reset();
+    }
+    let mut screen = Screen {
+        lang: p.lang,
+        buf,
+        mono: p.deck.mono,
+        hits: Vec::new(),
+        meter_area: Rect::default(),
+    };
+    screen.paint(area, BG);
+    if area.height == 4 {
+        screen.compact_meters(p, area);
+    } else {
+        screen.meters(p, area);
+    }
+}
+
+pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) -> Rect {
     let a = buf.area;
     let (w, h) = (a.width, a.height);
     let mut screen = Screen {
@@ -916,16 +955,11 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) {
         buf,
         mono: p.deck.mono,
         hits: std::mem::take(&mut p.deck.hits),
+        meter_area: Rect::default(),
     };
     screen.hits.clear();
     screen.paint(a, BG);
-    let pad = if w >= 105 {
-        4
-    } else if w >= 68 {
-        2
-    } else {
-        1
-    };
+    let pad = padding(w);
     if w < 40 || h < 13 {
         let state = if p.session.monitor.is_none() {
             "STOP"
@@ -948,4 +982,5 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) {
         screen.board(p, s, pad);
     }
     p.deck.hits = screen.hits;
+    screen.meter_area
 }

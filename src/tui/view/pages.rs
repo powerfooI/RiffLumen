@@ -776,7 +776,7 @@ impl Screen<'_> {
         let w = area.width as usize;
         let column = |sec: f32| ((sec / track.duration() * w as f32) as usize).min(w - 1);
         let (cursor, a, b) = (column(pos), column(t.a), column(t.b));
-        let bars = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+        let bars = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
         let h = area.height - 1;
         self.paint(area, BAR);
         for i in 0..w {
@@ -794,13 +794,16 @@ impl Screen<'_> {
             };
             for row in 0..h {
                 let level = units.saturating_sub(row * 8).min(8) as usize;
-                if i == cursor {
-                    self.text(x, area.y + h - row, 1, "│", AMBER);
+                let (glyph, tint) = if i == cursor {
+                    ('│', AMBER)
                 } else if level != 0 {
-                    self.text(x, area.y + h - row, 1, bars[level], color);
+                    (bars[level], color)
                 } else if row == 0 {
-                    self.text(x, area.y + h, 1, "─", RAIL);
-                }
+                    ('─', RAIL)
+                } else {
+                    continue;
+                };
+                self.buf[(x, area.y + h - row)].set_char(glyph).set_fg(tint);
             }
         }
         self.text(area.x + cursor as u16, area.y, 1, "▼", AMBER);

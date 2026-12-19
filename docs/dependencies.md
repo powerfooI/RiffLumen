@@ -7,7 +7,7 @@ The RiffLumen sources use the [MIT license](../LICENSE). Cargo.lock records reso
 | Audio devices and MIDI | cpal, midir |
 | Audio models and filtering | nam-rs, rustfft |
 | Lock-free handoff | crossbeam-utils, rtrb |
-| Wave and backing files | hound, symphonia |
+| Wave and backing files | hound, symphonia, bytemuck, tempfile |
 | Preset serialization and asset checksums | serde, serde_json, sha2 |
 | Offline Ampero converter | base64, lzo, crc32fast |
 | Terminal | crossterm, ratatui-core, ratatui-crossterm, unicode-width |

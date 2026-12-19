@@ -31,6 +31,8 @@ midir = { version = "0.11.2", optional = true }
 crossbeam-utils = "0.8.23"
 crossterm = { version = "0.29", optional = true }
 hound = "3.5"
+bytemuck = "1.25"
+tempfile = "3.27"
 nam-rs = { version = "0.5.1", features = ["fma"] }
 ratatui-core = { optional = true, version = "0.1.2", features = ["std"] }
 ratatui-crossterm = { optional = true, version = "0.1.2", default-features = false, features = ["crossterm_0_29"] }

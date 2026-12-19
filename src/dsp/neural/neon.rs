@@ -489,44 +489,58 @@ impl Network {
         for block in data.chunks_mut(BLOCK) {
             let n = block.len();
             let len = n.next_multiple_of(8);
-            let mut padded = [0.; BLOCK];
-            let input = if n == len {
-                &block[..]
+            if n == len {
+                self.process_tile(block, n);
             } else {
+                let mut padded = [0.; BLOCK];
                 padded[..n].copy_from_slice(block);
-                &padded[..len]
-            };
-            match &mut self.input {
-                Input::Mono(weights) => self.stack.start(input, weights),
-                Input::Wide(w) => w.run(input, n, &mut self.stack),
+                self.process_tile(&mut padded[..len], n);
+                block.copy_from_slice(&padded[..n]);
             }
-            self.stack.run::<8>(input, n, true);
+        }
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    fn process_tile(&mut self, data: &mut [f32], n: usize) {
+        let len = data.len();
+        match &mut self.input {
+            Input::Mono(weights) => self.stack.start(data, weights),
+            Input::Wide(w) => w.run(data, n, &mut self.stack),
+        }
+        self.stack.run::<8>(data, n, true);
+        // A single-tap output has no past samples. Read the stack
+        // directly and write to the caller's buffer on complete tiles.
+        let window = if self.history.past == 0 {
+            &self.stack.head[..len]
+        } else {
             self.history
                 .current(len)
                 .copy_from_slice(&self.stack.head[..len]);
-            let window = self.history.window();
-            // Reduce to mono in batches of four times. Transpose the final
-            // rows so all eight channels accumulate in the original order.
-            for pos in (0..len).step_by(4) {
-                let mut sum = splat(self.bias);
-                for (k, weights) in self.head.iter().enumerate() {
-                    let rows = &window[pos + k..pos + k + 4];
-                    for (g, &w) in weights.iter().enumerate() {
-                        let a = vzip1q_f32(rows[0][g], rows[2][g]);
-                        let b = vzip1q_f32(rows[1][g], rows[3][g]);
-                        let c = vzip2q_f32(rows[0][g], rows[2][g]);
-                        let d = vzip2q_f32(rows[1][g], rows[3][g]);
-                        sum = vfmaq_laneq_f32::<0>(sum, vzip1q_f32(a, b), w);
-                        sum = vfmaq_laneq_f32::<1>(sum, vzip2q_f32(a, b), w);
-                        sum = vfmaq_laneq_f32::<2>(sum, vzip1q_f32(c, d), w);
-                        sum = vfmaq_laneq_f32::<3>(sum, vzip2q_f32(c, d), w);
-                    }
+            self.history.window()
+        };
+        // Reduce to mono in batches of four times. Transpose the final
+        // rows so all eight channels accumulate in the original order.
+        for pos in (0..len).step_by(4) {
+            let mut sum = splat(self.bias);
+            for (k, weights) in self.head.iter().enumerate() {
+                let rows = &window[pos + k..pos + k + 4];
+                for (g, &w) in weights.iter().enumerate() {
+                    let a = vzip1q_f32(rows[0][g], rows[2][g]);
+                    let b = vzip1q_f32(rows[1][g], rows[3][g]);
+                    let c = vzip2q_f32(rows[0][g], rows[2][g]);
+                    let d = vzip2q_f32(rows[1][g], rows[3][g]);
+                    sum = vfmaq_laneq_f32::<0>(sum, vzip1q_f32(a, b), w);
+                    sum = vfmaq_laneq_f32::<1>(sum, vzip2q_f32(a, b), w);
+                    sum = vfmaq_laneq_f32::<2>(sum, vzip1q_f32(c, d), w);
+                    sum = vfmaq_laneq_f32::<3>(sum, vzip2q_f32(c, d), w);
                 }
-                // SAFETY: four f32 lanes in consecutive memory, as in pack().
-                let out: [f32; 4] = unsafe { std::mem::transmute(vmulq_n_f32(sum, self.scale)) };
-                padded[pos..pos + 4].copy_from_slice(&out);
             }
-            block.copy_from_slice(&padded[..n]);
+            // SAFETY: four f32 lanes in consecutive memory, as in pack().
+            let out: [f32; 4] = unsafe { std::mem::transmute(vmulq_n_f32(sum, self.scale)) };
+            data[pos..pos + 4].copy_from_slice(&out);
+        }
+        if self.history.past != 0 {
             self.history.advance(n);
         }
     }

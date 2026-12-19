@@ -1457,6 +1457,7 @@ dependencies = [
 name = "rifflumen"
 version = "0.2.0"
 dependencies = [
+ "bytemuck",
  "cpal",
  "crossbeam-utils",
  "crossterm",
@@ -1471,6 +1472,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "symphonia",
+ "tempfile",
  "unicode-width",
 ]
 
