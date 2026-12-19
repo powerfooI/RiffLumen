@@ -35,9 +35,9 @@ fn sides_keep_different_dirty_boards_and_history_without_touching_the_transport(
     let s = Settings::default();
     p.session.muted = true;
     p.session.db = -13;
-    p.tools.mix.repeat = true;
-    p.tools.a = 2.5;
-    p.tools.b = 4.5;
+    p.session.transport.mix.repeat = true;
+    p.session.transport.a = 2.5;
+    p.session.transport.b = 4.5;
     keys(&mut p, &s, "5]");
     let a = p.session.board().clone();
     assert!(p.session.dirty());
@@ -61,8 +61,8 @@ fn sides_keep_different_dirty_boards_and_history_without_touching_the_transport(
     assert!(p.session.alternate().is_none());
     assert_eq!(p.tools.page, Page::Board);
     assert_eq!(p.session.db, -13);
-    assert!(p.session.muted && p.tools.mix.repeat);
-    assert_eq!((p.tools.a, p.tools.b), (2.5, 4.5));
+    assert!(p.session.muted && p.session.transport.mix.repeat);
+    assert_eq!((p.session.transport.a, p.session.transport.b), (2.5, 4.5));
 }
 #[test]
 fn history_is_bounded_transactional_and_tracks_the_save_point() {
@@ -290,7 +290,7 @@ fn changed_reference_rejects_stale_results_and_keeps_silent_takes_unmatched() {
     assert!(p.tools.compare.pending());
     p.load_track(file, true).unwrap();
     let start = Instant::now();
-    while p.tools.decoding.is_some() {
+    while p.session.transport.decoding() {
         p.poll_track().unwrap();
         assert!(start.elapsed() < Duration::from_secs(10));
         std::thread::sleep(Duration::from_millis(3));

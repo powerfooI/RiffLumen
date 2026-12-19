@@ -1,5 +1,8 @@
 //! Shared desktop session. A frontend drives this from its control loop,
 //! polls device handoffs, and renders its own view of the committed preset.
+mod transport;
+pub use transport::Transport;
+
 use crate::{
     audio::{self, Endpoint, Monitor},
     dsp::db,
@@ -159,6 +162,7 @@ pub struct Session {
     alternate: Option<Timeline>,
     side_b: bool,
     listen_gain: f32,
+    pub transport: Transport,
     pub monitor: Option<Monitor>,
     pub format: Format,
 }
@@ -203,6 +207,7 @@ impl Session {
             alternate: None,
             side_b: false,
             listen_gain: 1.,
+            transport: Transport::default(),
             monitor: None,
             format,
         }
@@ -354,7 +359,7 @@ impl Session {
 
         let controls = audio::Controls::with_listen_gain(self.listen_gain);
         self.update(&controls);
-        let monitor = audio::start(
+        let mut monitor = audio::start(
             input,
             output,
             (self.input.channel, self.output.channel * 2),
@@ -362,6 +367,10 @@ impl Session {
             self.board(),
             controls,
         )?;
+        if let Some(track) = self.transport.audio() {
+            monitor.practice.load(track.clone())?;
+            monitor.practice.region(self.transport.a, self.transport.b);
+        }
         self.monitor = Some(monitor);
         Ok(())
     }
@@ -466,6 +475,7 @@ impl Session {
     pub fn sync(&self) {
         if let Some(m) = &self.monitor {
             self.update(m.controls());
+            self.transport.sync(&m.practice);
             m.set_channels(
                 self.input.active_channel(),
                 self.output.active_channel() * 2,

@@ -9,7 +9,7 @@ impl Screen<'_> {
             width: w,
             height: h,
         } = area;
-        let t = &p.tools;
+        let t = &p.session.transport;
         let m = p.session.monitor.as_ref();
         let state = m.map(|m| m.practice.looper.status()).unwrap_or_default();
         let (title, tint) = match state.mode {

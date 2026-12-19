@@ -616,7 +616,7 @@ impl Screen<'_> {
         }
     }
     fn practice(&mut self, p: &Panel, area: Rect) {
-        let t = &p.tools;
+        let t = &p.session.transport;
         let Rect {
             x,
             y,
@@ -625,7 +625,7 @@ impl Screen<'_> {
         } = area;
         let player = p.session.monitor.as_ref().map(|m| &m.practice);
         let note = if t.mix.tuner && player.is_some() {
-            t.note
+            p.tools.note
         } else {
             None
         };
@@ -675,8 +675,14 @@ impl Screen<'_> {
         ];
         let top = y + if spaced { 3 } else { 1 };
         let height = if spaced { 6 } else { (h - 3) as usize };
-        for (row, i) in window(t.jam, rows.len(), height).enumerate() {
-            self.item(Rect::new(x, top, controls, 6), row, i, i == t.jam, &rows[i]);
+        for (row, i) in window(p.tools.jam, rows.len(), height).enumerate() {
+            self.item(
+                Rect::new(x, top, controls, 6),
+                row,
+                i,
+                i == p.tools.jam,
+                &rows[i],
+            );
         }
         let pos = player.map_or(0., |v| v.position());
         if h >= 16 {
@@ -689,30 +695,28 @@ impl Screen<'_> {
             "■"
         };
         let repeat = if t.mix.repeat { "  ↻" } else { "" };
-        let mode = if t.track.as_ref().is_some_and(|(_, r)| *r) {
-            "REAMP"
-        } else {
-            "TRACK"
-        };
+        let mode = if t.reamp() { "REAMP" } else { "TRACK" };
         self.text(
             x,
             y + h - 2,
             w,
             &format!(
                 "{state} {mode}   {:.1} / {:.1} s{repeat}   A {:.1}   B {:.1}",
-                pos, t.duration, t.a, t.b
+                pos,
+                t.duration(),
+                t.a,
+                t.b
             ),
             bold(BLUE),
         );
-        let caption = t.track.as_ref().map_or_else(
-            || self.lang.select_track().into(),
-            |(path, _)| label(Some(path)),
-        );
+        let caption = t
+            .path()
+            .map_or_else(|| self.lang.select_track().into(), |path| label(Some(path)));
         self.text(
             x,
             y + h - 1,
             w,
-            if t.decoding.is_some() {
+            if t.decoding() {
                 self.lang.decoding()
             } else {
                 &caption
@@ -721,7 +725,7 @@ impl Screen<'_> {
         );
     }
 
-    fn beats(&mut self, t: &Tools, area: Rect, beat: u8) {
+    fn beats(&mut self, t: &rifflumen::session::Transport, area: Rect, beat: u8) {
         let Rect { x, y, width: w, .. } = area;
         let beats = u16::from(t.mix.beats.clamp(1, 16));
         let on = t.mix.click > 0;
@@ -753,7 +757,7 @@ impl Screen<'_> {
                 'k',
             );
         }
-        let hint = if t.audio.is_some() {
+        let hint = if t.audio().is_some() {
             self.lang.mark_region()
         } else {
             self.lang.load_record()
@@ -761,12 +765,12 @@ impl Screen<'_> {
         self.text(x, y + 5, w, hint, INK);
     }
 
-    fn waveform(&mut self, t: &Tools, area: Rect, pos: f32) {
-        let Some(track) = &t.audio else {
+    fn waveform(&mut self, t: &rifflumen::session::Transport, area: Rect, pos: f32) {
+        let Some(track) = t.audio() else {
             self.paint(area, BAR);
             self.center(
                 area,
-                if t.decoding.is_some() {
+                if t.decoding() {
                     self.lang.decoding()
                 } else {
                     self.lang.track_hint()

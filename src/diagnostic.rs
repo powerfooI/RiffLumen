@@ -8,6 +8,9 @@ pub enum Diagnostic {
     EmptySlot(usize),
     StreamFailed,
     TrackRead,
+    DecoderBusy,
+    DecoderStopped,
+    MonitorRequired,
     CallbackTimeout,
     MonitorStopped,
     InvalidInput,
@@ -24,6 +27,9 @@ impl fmt::Display for Diagnostic {
             Self::EmptySlot(n) => {
                 write!(f, "User {n} is empty. Press S, then Tab to select a slot.")
             }
+            Self::DecoderBusy => f.write_str("Wait for the current track to load."),
+            Self::DecoderStopped => f.write_str("Track decoder stopped unexpectedly."),
+            Self::MonitorRequired => f.write_str("Press Space to monitor before recording."),
             Self::TrackRead => {
                 f.write_str("Track read failed. Playback stopped. Reload the track.")
             }

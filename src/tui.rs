@@ -28,7 +28,7 @@ use rifflumen::{
     audio::Monitor,
     editor::Slot,
     library::{self, Category},
-    practice::{Mix, Note, Track},
+    practice::Note,
     preset::{factory, Kind, Preset, FACTORY},
     session::{default_channel, is_stomp, Session},
 };
@@ -198,7 +198,7 @@ impl Panel {
                             .monitor
                             .as_ref()?
                             .practice
-                            .seek(progress * t.duration);
+                            .seek(progress * self.session.transport.duration());
                         Some(KeyCode::Null.into())
                     }
                     // B on the keyboard marks a region in Practice. The header
@@ -298,15 +298,7 @@ impl Panel {
             }
             return self.session.stop();
         }
-        self.session.start()?;
-        if let (Some(track), Some(m)) = (&self.tools.audio, &mut self.session.monitor) {
-            if let Err(e) = m.practice.load(track.clone()) {
-                self.session.stop()?;
-                return Err(e);
-            }
-            m.practice.region(self.tools.a, self.tools.b);
-        }
-        Ok(())
+        self.session.start()
     }
     fn apply(&mut self, next: Preset) -> Result<()> {
         self.session.apply(next)?;
@@ -322,15 +314,6 @@ impl Panel {
         }
         self.tools.reset_cursor();
         Ok(())
-    }
-    fn sync(&self) {
-        self.session.sync();
-        if let Some(m) = &self.session.monitor {
-            m.practice.update(self.tools.mix);
-            m.practice.drums(self.tools.drums);
-            m.practice.looper.configure(self.tools.loop_options);
-            m.practice.transpose(self.tools.key);
-        }
     }
     fn dispatch(&mut self, k: KeyEvent, settings: &Settings) -> Result<bool> {
         // Handle the language key before modal text input and MIDI learn.
@@ -469,7 +452,7 @@ impl Panel {
             KeyCode::Char('l' | 'L') => self.browse(settings)?,
             KeyCode::Char('s' | 'S') => self.tools.begin_save(&self.session.board().name),
             KeyCode::Char('t' | 'T') => {
-                self.tools.mix.tuner = !self.tools.mix.tuner;
+                self.session.transport.mix.tuner = !self.session.transport.mix.tuner;
                 self.tools.page = Page::Jam;
             }
             KeyCode::Char('r' | 'R') => self.record(settings)?,
@@ -610,11 +593,11 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
     'refresh: loop {
         dirty |=
             p.tools.compare.pending() || p.session.input.pending() || p.session.output.pending();
-        let decoding = p.tools.decoding.is_some();
+        let decoding = p.session.transport.decoding();
         if let Err(e) = p.poll_track() {
             p.message = p.lang.describe(e.as_ref());
         }
-        dirty |= decoding != p.tools.decoding.is_some();
+        dirty |= decoding != p.session.transport.decoding();
         if let Some(input) = &mut midi {
             if let Some(first) = input.poll() {
                 dirty = true;
@@ -634,7 +617,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             p.message = p.lang.describe(e.as_ref());
         }
         if let Some(m) = &mut p.session.monitor {
-            if p.tools.mix.tuner {
+            if p.session.transport.mix.tuner {
                 p.tools.note = m.practice.tuner.read();
             }
         }
@@ -656,7 +639,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             if (p.session.monitor.is_some()
                 || midi.is_some()
                 || backup.as_ref().is_some_and(recovery::Recovery::pending)
-                || p.tools.decoding.is_some()
+                || p.session.transport.decoding()
                 || p.tools.compare.pending())
                 && (Instant::now() >= deadline
                     || !event::poll(deadline.saturating_duration_since(Instant::now()))?)
@@ -679,7 +662,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             Ok(false) => {}
             Err(e) => p.message = p.lang.describe(e.as_ref()),
         }
-        p.sync();
+        p.session.sync();
     }
     let stopped = p.session.stop();
     if let Some(mut copy) = backup {

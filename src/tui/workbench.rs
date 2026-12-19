@@ -1,6 +1,5 @@
 use super::{
-    cycle, library, Category, KeyCode, KeyEvent, KeyModifiers, Mix, Note, Page::*, Panel, Settings,
-    Track,
+    cycle, library, Category, KeyCode, KeyEvent, KeyModifiers, Note, Page::*, Panel, Settings,
 };
 use rifflumen::{
     editor::{load_asset_with_info, AssetTarget, Slot},
@@ -54,22 +53,10 @@ pub(super) struct Tools {
     pub name: String,
     pub confirm: bool,
     pub slot: usize,
-    pub mix: Mix,
-    pub loop_options: rifflumen::practice::looper::Options,
-    pub drums: u8,
-    pub key: i8,
     pub note: Option<Note>,
-    pub track: Option<(PathBuf, bool)>,
-    pub audio: Option<Track>,
-    pub decoding: Option<std::thread::JoinHandle<Result<(PathBuf, bool, Track)>>>,
-    pub tap: Option<std::time::Instant>,
-    pub a: f32,
-    pub b: f32,
-    pub duration: f32,
     pub jam: usize,
     pub learn: Option<Learn>,
     switches: rifflumen::midi::Footswitches,
-    pub take: Option<PathBuf>,
     previous: Page,
 }
 impl Tools {
@@ -242,21 +229,11 @@ impl Panel {
         Ok(())
     }
     pub(super) fn record(&mut self, s: &Settings) -> Result<()> {
-        let m = self
-            .session
-            .monitor
-            .as_mut()
-            .ok_or(self.lang.monitor_record())?;
-        let recorder = &mut m.practice.recorder;
-        if recorder.running() {
-            let n = recorder.stop()?;
-            self.message = self.lang.saved_take(n as f32 / s.rate as f32);
+        if let Some(seconds) = self.session.toggle_recording(&s.home.join("takes"))? {
+            self.message = self.lang.saved_take(seconds);
             if self.tools.page == Library {
                 self.tools.refresh(s)?;
             }
-        } else {
-            let take = recorder.start(&s.home.join("takes"))?;
-            self.tools.take = Some(take.dry);
         }
         Ok(())
     }
@@ -339,7 +316,7 @@ impl Panel {
                         self.tools.visit(entry);
                     }
                     next = None;
-                    self.sync();
+                    self.session.sync();
                 }
                 Message::Control {
                     number: n @ 90..=92,
@@ -370,7 +347,7 @@ impl Panel {
                             KeyCode::PageDown
                         })?;
                         next = None;
-                        self.sync();
+                        self.session.sync();
                     }
                 }
                 Message::Control { number, value } => {
@@ -685,80 +662,40 @@ impl Panel {
         Ok(())
     }
     pub(super) fn load_track(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
-        if self.tools.decoding.is_some() {
-            return Err(self.lang.busy_loading().into());
-        }
+        self.session.transport.load(path, reamp)?;
         if self.tools.page != Compare {
             self.tools.page = Jam;
         }
-        self.tools.decoding = Some(
-            std::thread::Builder::new()
-                .name("track-decode".into())
-                .spawn(move || {
-                    let track = Track::load(&path, reamp)?;
-                    Ok((path, reamp, track))
-                })?,
-        );
         Ok(())
     }
 
     pub(super) fn poll_track(&mut self) -> Result<()> {
-        if self
-            .tools
-            .decoding
-            .as_ref()
-            .is_some_and(|job| job.is_finished())
-        {
-            let (path, reamp, track) = self
-                .tools
-                .decoding
-                .take()
-                .unwrap()
-                .join()
-                .map_err(|_| self.lang.decoder_error())??;
-            if let Some(m) = &mut self.session.monitor {
-                m.practice.load(track.clone())?;
-                m.practice.play(true);
-            }
-            self.tools.duration = track.duration();
-            self.tools.track = Some((path, reamp));
-            self.tools.a = 0.;
-            self.tools.b = 0.;
+        if self.session.poll_track()? {
             self.tools.compare.reset_source();
-            self.tools.audio = Some(track);
         }
         Ok(())
     }
 
     fn jam_key(&mut self, k: KeyCode) -> Result<()> {
-        let t = &mut self.tools;
-        let mix = &mut t.mix;
+        let t = &mut self.session.transport;
         match k {
             KeyCode::Up | KeyCode::Down | KeyCode::Tab | KeyCode::BackTab => {
-                t.jam = cycle(t.jam, 6, matches!(k, KeyCode::Down | KeyCode::Tab))
+                self.tools.jam = cycle(self.tools.jam, 6, matches!(k, KeyCode::Down | KeyCode::Tab))
             }
             KeyCode::Right | KeyCode::Left => {
                 let d = if k == KeyCode::Right { 1_i16 } else { -1 };
-                match t.jam {
-                    0 => mix.bpm = (mix.bpm as i16 + d).clamp(30, 300) as u16,
-                    1 => mix.beats = (mix.beats as i16 + d).clamp(1, 16) as u8,
-                    2 => mix.click = (mix.click as i16 + d * 5).clamp(0, 100) as u8,
-                    3 => mix.track = (mix.track as i16 + d * 5).clamp(0, 100) as u8,
-                    4 => mix.speed = (mix.speed as i16 + d * 5).clamp(25, 200) as u8,
+                match self.tools.jam {
+                    0 => t.mix.bpm = (t.mix.bpm as i16 + d).clamp(30, 300) as u16,
+                    1 => t.mix.beats = (t.mix.beats as i16 + d).clamp(1, 16) as u8,
+                    2 => t.mix.click = (t.mix.click as i16 + d * 5).clamp(0, 100) as u8,
+                    3 => t.mix.track = (t.mix.track as i16 + d * 5).clamp(0, 100) as u8,
+                    4 => t.mix.speed = (t.mix.speed as i16 + d * 5).clamp(25, 200) as u8,
                     _ => t.key = (t.key + d as i8).clamp(-12, 12),
                 }
             }
-            KeyCode::Char('h' | 'H') => {
-                let now = std::time::Instant::now();
-                if let Some(last) = t.tap.replace(now) {
-                    let interval = (now - last).as_secs_f32();
-                    if (0.2..=2.).contains(&interval) {
-                        mix.bpm = (60. / interval).round() as u16;
-                    }
-                }
-            }
-            KeyCode::Char('k' | 'K') => mix.click = if mix.click == 0 { 40 } else { 0 },
-            KeyCode::Char('o' | 'O') => mix.repeat = !mix.repeat,
+            KeyCode::Char('h' | 'H') => t.tap(std::time::Instant::now()),
+            KeyCode::Char('k' | 'K') => t.mix.click = if t.mix.click == 0 { 40 } else { 0 },
+            KeyCode::Char('o' | 'O') => t.mix.repeat = !t.mix.repeat,
             KeyCode::Char('y' | 'Y') => {
                 let take = t.take.clone().ok_or(self.lang.record_first())?;
                 if self
@@ -778,7 +715,7 @@ impl Panel {
                     .as_ref()
                     .ok_or(self.lang.monitor_first())?
                     .practice;
-                if t.track.is_none() {
+                if t.audio().is_none() {
                     return Err(self.lang.choose_track().into());
                 }
                 let now = player.position();
@@ -790,15 +727,15 @@ impl Panel {
                     }
                     KeyCode::Char('b' | 'B') if now > t.a => {
                         t.b = now;
-                        mix.repeat = true;
+                        t.mix.repeat = true;
                     }
                     KeyCode::Char('c' | 'C') => {
                         t.a = 0.;
                         t.b = 0.;
-                        mix.repeat = false;
+                        t.mix.repeat = false;
                     }
                     KeyCode::Char('[') => player.seek(now - 5.),
-                    KeyCode::Char(']') => player.seek((now + 5.).min(t.duration)),
+                    KeyCode::Char(']') => player.seek((now + 5.).min(t.duration())),
                     _ => {}
                 }
                 player.region(t.a, t.b);

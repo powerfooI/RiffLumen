@@ -125,7 +125,7 @@ impl Screen<'_> {
             }
         }
         let top = if wide { y + card_h + 1 } else { y + 4 };
-        let source = if p.tools.track.as_ref().is_some_and(|v| v.1) {
+        let source = if p.session.transport.reamp() {
             self.lang.dry_reference()
         } else {
             self.lang.synth_reference()
@@ -193,9 +193,9 @@ impl Screen<'_> {
         }
         if line + 4 < area.bottom() {
             let base = line + 4;
-            let track = p.tools.track.as_ref().map_or_else(
+            let track = p.session.transport.path().map_or_else(
                 || self.lang.reamp_tip().to_owned(),
-                |(path, _)| label(Some(path)),
+                |path| label(Some(path)),
             );
             let playing = p
                 .session
@@ -208,7 +208,7 @@ impl Screen<'_> {
                 (
                     KeyCode::Char('o'),
                     self.lang.loop_button(),
-                    p.tools.mix.repeat,
+                    p.session.transport.mix.repeat,
                 ),
                 (
                     KeyCode::Enter,

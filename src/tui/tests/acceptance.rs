@@ -210,15 +210,15 @@ fn practice_header_bypass_does_not_set_a_loop_marker() {
     let mut p = panel();
     keys(&mut p, &s, "bj");
     assert!(p.session.bypass);
-    p.tools.a = 1.;
-    p.tools.b = 2.;
+    p.session.transport.a = 1.;
+    p.session.transport.b = 2.;
     click(&mut p, &s, |h| matches!(h, Hit::Key(KeyCode::Char('b'))));
     assert!(!p.session.bypass);
-    assert_eq!((p.tools.a, p.tools.b), (1., 2.));
+    assert_eq!((p.session.transport.a, p.session.transport.b), (1., 2.));
     key(&mut p, &s, KeyCode::BackTab);
     assert_eq!(p.tools.jam, 5);
     key(&mut p, &s, KeyCode::Right);
-    assert_eq!(p.tools.key, 1);
+    assert_eq!(p.session.transport.key, 1);
 }
 
 #[test]

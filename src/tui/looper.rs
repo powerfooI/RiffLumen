@@ -6,7 +6,7 @@ use rifflumen::{
 
 impl Panel {
     pub(super) fn loop_key(&mut self, key: KeyCode, s: &Settings) -> Result<()> {
-        let t = &mut self.tools;
+        let t = &mut self.session.transport;
         let state = self
             .session
             .monitor
