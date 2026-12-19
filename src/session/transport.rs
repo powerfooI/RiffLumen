@@ -22,10 +22,10 @@ pub struct Transport {
     pub mix: Mix,
     pub loop_options: looper::Options,
     pub drums: u8,
-    pub key: i8,
-    pub a: f32,
-    pub b: f32,
-    pub take: Option<PathBuf>,
+    pub semitones: i8,
+    pub region_start: f32,
+    pub region_end: f32,
+    pub last_take: Option<PathBuf>,
     source: Option<Source>,
     decoder: Option<JoinHandle<Result<Source>>>,
     last_tap: Option<Instant>,
@@ -73,7 +73,7 @@ impl Transport {
         practice.update(self.mix);
         practice.drums(self.drums);
         practice.looper.configure(self.loop_options);
-        practice.transpose(self.key);
+        practice.transpose(self.semitones);
     }
 }
 
@@ -96,8 +96,8 @@ impl Session {
             m.practice.play(true);
         }
         t.source = Some(next);
-        t.a = 0.;
-        t.b = 0.;
+        t.region_start = 0.;
+        t.region_end = 0.;
         Ok(true)
     }
 
@@ -108,7 +108,7 @@ impl Session {
         if recorder.running() {
             Ok(Some(recorder.stop()? as f32 / self.format.rate as f32))
         } else {
-            self.transport.take = Some(recorder.start(folder)?.dry);
+            self.transport.last_take = Some(recorder.start(folder)?.dry);
             Ok(None)
         }
     }
@@ -162,14 +162,14 @@ mod tests {
         s.transport.load(path.clone(), true).unwrap();
         assert!(s.transport.load(path.clone(), false).is_err());
         assert!(wait(&mut s).unwrap());
-        s.transport.b = 0.005;
+        s.transport.region_end = 0.005;
         s.transport
             .load(temp.path().join("missing.wav"), false)
             .unwrap();
         assert!(wait(&mut s).is_err());
         assert_eq!(s.transport.path(), Some(path.as_path()));
         assert!(s.transport.reamp());
-        assert_eq!(s.transport.b, 0.005);
+        assert_eq!(s.transport.region_end, 0.005);
         assert!(!s.transport.decoding());
     }
 }

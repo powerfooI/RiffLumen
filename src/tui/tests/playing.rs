@@ -36,8 +36,8 @@ fn sides_keep_different_dirty_boards_and_history_without_touching_the_transport(
     p.session.muted = true;
     p.session.db = -13;
     p.session.transport.mix.repeat = true;
-    p.session.transport.a = 2.5;
-    p.session.transport.b = 4.5;
+    p.session.transport.region_start = 2.5;
+    p.session.transport.region_end = 4.5;
     keys(&mut p, &s, "5]");
     let a = p.session.board().clone();
     assert!(p.session.dirty());
@@ -62,7 +62,13 @@ fn sides_keep_different_dirty_boards_and_history_without_touching_the_transport(
     assert_eq!(p.tools.page, Page::Board);
     assert_eq!(p.session.db, -13);
     assert!(p.session.muted && p.session.transport.mix.repeat);
-    assert_eq!((p.session.transport.a, p.session.transport.b), (2.5, 4.5));
+    assert_eq!(
+        (
+            p.session.transport.region_start,
+            p.session.transport.region_end
+        ),
+        (2.5, 4.5)
+    );
 }
 #[test]
 fn history_is_bounded_transactional_and_tracks_the_save_point() {

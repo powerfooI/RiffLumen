@@ -183,7 +183,7 @@ impl Screen<'_> {
                 "XRUN",
                 faults,
                 [
-                    Row("XRUN", total, None, faults),
+                    Row(lang.xrun_total(), total, None, faults),
                     Row(lang.overflow(), full, None, INK),
                     Row(lang.underflow(), empty, None, INK),
                     Row(lang.device_xrun(), device, None, INK),

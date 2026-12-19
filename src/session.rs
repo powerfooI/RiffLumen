@@ -1,6 +1,8 @@
 //! Shared desktop session. A frontend drives this from its control loop,
 //! polls device handoffs, and renders its own view of the committed preset.
+mod programs;
 mod transport;
+pub use programs::{Program, SaveOutcome, SaveTarget};
 pub use transport::Transport;
 
 use crate::{
@@ -369,7 +371,9 @@ impl Session {
         )?;
         if let Some(track) = self.transport.audio() {
             monitor.practice.load(track.clone())?;
-            monitor.practice.region(self.transport.a, self.transport.b);
+            monitor
+                .practice
+                .region(self.transport.region_start, self.transport.region_end);
         }
         self.monitor = Some(monitor);
         Ok(())

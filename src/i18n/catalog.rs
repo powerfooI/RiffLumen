@@ -191,6 +191,7 @@ labels! {
     input_time: "Input", "输入回调";
     output_time: "Output", "输出回调";
     red_label: "Reduction", "增益衰减";
+    xrun_total: "Total", "累计次数";
     overflow: "Queue full", "队列写满";
     underflow: "Queue empty", "输出缺帧";
     device_xrun: "Device", "设备报告";

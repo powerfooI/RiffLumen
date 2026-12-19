@@ -1,8 +1,10 @@
 mod audition;
+mod browser;
 mod chain;
 mod looper;
 mod pages;
 mod performance;
+mod practice;
 mod scenes;
 use super::{dial, is_stomp, Hit, KeyCode, Language, Meter, Page, Panel, Settings, FACTORY};
 use ratatui_core::{
