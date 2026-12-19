@@ -21,6 +21,12 @@ pub struct Parameter {
     pub step: i16,
 }
 
+impl Parameter {
+    pub(crate) fn contains(self, value: impl Into<i32>) -> bool {
+        (i32::from(self.min)..=i32::from(self.max)).contains(&value.into())
+    }
+}
+
 const fn param(
     name: &'static str,
     unit: &'static str,
@@ -44,6 +50,14 @@ const fn pct(name: &'static str, default: i16) -> Parameter {
 const fn db(name: &'static str, default: i16) -> Parameter {
     param(name, "dB", -18, 18, default, 1)
 }
+pub(crate) const INPUT_TRIM: Parameter = param("Input", "dB", -24, 24, 0, 1);
+pub(crate) const OUTPUT_LEVEL: Parameter = param("Level", "dB", -48, 24, 0, 1);
+pub(crate) const BLEND: Parameter = pct("B mix", 50);
+pub(crate) const RETURN_LEVEL: Parameter = param("Level", "dB", -24, 12, 0, 1);
+pub(crate) const RETURN_PAN: Parameter = param("Pan", "%", -100, 100, 0, 1);
+pub(crate) const RETURN_DELAY: Parameter = param("Delay", "smp", 0, 2048, 0, 1);
+pub(crate) const CROSSOVER: Parameter = param("Crossover", "Hz", 40, 12000, 800, 1);
+
 const DRIVE: Parameter = param("Drive", "dB", -36, 18, 0, 1);
 const LEVEL: Parameter = db("Level", 0);
 const RATE: Parameter = param("Rate", "mHz", 50, 8000, 500, 50);
@@ -327,9 +341,9 @@ impl Preset {
         {
             return Err("Invalid preset name".into());
         }
-        if !(-24..=24).contains(&self.input_db)
-            || !(-48..=24).contains(&self.level_db)
-            || self.blend > 100
+        if !INPUT_TRIM.contains(self.input_db)
+            || !OUTPUT_LEVEL.contains(self.level_db)
+            || !BLEND.contains(self.blend)
         {
             return Err("Preset level or blend out of range".into());
         }
@@ -338,9 +352,11 @@ impl Preset {
         }
         let r = self.routing;
         if r.prefix as usize > MAX_PEDALS
-            || (r.hz != 0 && !(40..=12000).contains(&r.hz))
+            || (r.hz != 0 && !CROSSOVER.contains(r.hz))
             || r.branches.iter().any(|b| {
-                !(-24..=12).contains(&b.db) || !(-100..=100).contains(&b.pan) || b.delay > 2048
+                !RETURN_LEVEL.contains(b.db)
+                    || !RETURN_PAN.contains(b.pan)
+                    || !RETURN_DELAY.contains(b.delay)
             })
         {
             return Err("Invalid parallel routing".into());

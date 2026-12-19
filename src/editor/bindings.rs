@@ -1,5 +1,6 @@
 //! Apply pedal bindings independently of the MIDI driver.
-use crate::preset::Preset;
+use super::Slot;
+use crate::{preset::Preset, Diagnostic, Result};
 
 /// The fourth slot maps bypass (0–63 off, 64–127 on). Multiple pedals can
 /// deliberately share one controller. Bindings move with their pedal.
@@ -23,4 +24,76 @@ pub fn control(board: &mut Preset, number: u8, value: u8) -> bool {
         }
     }
     changed
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Binding {
+    Scene(usize),
+    Switch(Slot),
+    Parameter { slot: Slot, parameter: usize },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum ExpressionEnd {
+    Heel,
+    Toe,
+}
+
+impl Binding {
+    pub(super) fn assign(self, board: &mut Preset, number: u8) -> Result<()> {
+        // Pedals may share a CC, but a scene has exclusive use of its switch.
+        match self {
+            Self::Scene(i) => {
+                super::scenes::require(board, i)?;
+                if !board.scene_cc_available(i, number) {
+                    return Err(Diagnostic::ControllerConflict.into());
+                }
+                board.scene_cc[i] = Some(number);
+            }
+            _ if number >= 120 || board.scene_cc.contains(&Some(number)) => {
+                return Err(Diagnostic::ControllerConflict.into());
+            }
+            Self::Parameter { slot, parameter } => {
+                let fx = slot.pedal_mut(board)?;
+                fx.kind
+                    .parameters()
+                    .get(parameter)
+                    .ok_or("Invalid parameter")?;
+                fx.bind(parameter, number);
+            }
+            Self::Switch(slot) => slot.pedal_mut(board)?.midi[3] = Some(number),
+        }
+        Ok(())
+    }
+}
+
+impl Slot {
+    pub(super) fn clear_bindings(self, board: &mut Preset) -> Result<()> {
+        let fx = self.pedal_mut(board)?;
+        fx.midi.fill(None);
+        fx.extra_midi.fill(None);
+        fx.expression.fill(None);
+        Ok(())
+    }
+
+    pub(super) fn expression(
+        self,
+        board: &mut Preset,
+        parameter: usize,
+        end: ExpressionEnd,
+    ) -> Result<[i16; 2]> {
+        let fx = self.pedal_mut(board)?;
+        let spec = fx
+            .kind
+            .parameters()
+            .get(parameter)
+            .ok_or("Invalid parameter")?;
+        if fx.cc(parameter).is_none() {
+            return Err(Diagnostic::BindingRequired.into());
+        }
+        let value = *fx.values.get(parameter).ok_or("Missing parameter")?;
+        let ends = fx.expression[parameter].get_or_insert([spec.min, spec.max]);
+        ends[end as usize] = value;
+        Ok(*ends)
+    }
 }

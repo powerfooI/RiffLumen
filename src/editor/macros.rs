@@ -1,7 +1,7 @@
 //! Map the performance knobs to the active graph.
 use super::Slot;
 use crate::{
-    preset::{Kind, Pedal, Preset, MAX_PEDALS},
+    preset::{Kind, Pedal, Preset},
     Result,
 };
 
@@ -63,9 +63,6 @@ impl Macro {
         let (l, i, k) = if let Some(pos) = self.locate(p) {
             pos
         } else {
-            if p.pedals().count() >= MAX_PEDALS {
-                return Err("Effect chain full".into());
-            }
             let (l, kind) = match self {
                 Self::Drive => (0, Kind::Gain),
                 Self::Tone => (0, Kind::Tilt),

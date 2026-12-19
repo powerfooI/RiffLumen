@@ -3,8 +3,150 @@ mod assets;
 mod bindings;
 mod chain;
 mod macros;
+mod parameter;
+mod routing;
+mod scenes;
 
 pub use assets::{load_asset, load_asset_with_info, AssetTarget};
-pub use bindings::control;
+pub use bindings::{control, Binding, ExpressionEnd};
 pub use chain::Slot;
 pub use macros::{Dials, Macro};
+pub use parameter::{Change, Global};
+pub use routing::{Bus, RouteControl};
+pub use scenes::SceneEdit;
+
+use crate::{
+    preset::{Kind, Pedal, Preset},
+    IrInfo, Result,
+};
+use std::path::PathBuf;
+
+/// An edit addresses the current graph. Slot indices are zero-based.
+/// For moves, `to` is an insertion gap on the original board.
+#[derive(Debug)]
+pub enum Edit {
+    Insert {
+        at: Slot,
+        kind: Kind,
+    },
+    Remove(Slot),
+    Move {
+        from: Slot,
+        to: Slot,
+    },
+    Toggle(Slot),
+    AdjustParameter {
+        slot: Slot,
+        parameter: usize,
+        steps: i16,
+    },
+    Global(Global, Change),
+    Route(RouteControl, Change),
+    Macro {
+        control: Macro,
+        delta: Option<i16>,
+    },
+    LoadAsset {
+        lane: usize,
+        target: AssetTarget,
+        kind: Kind,
+        path: PathBuf,
+    },
+    Bind {
+        target: Binding,
+        number: u8,
+    },
+    ClearBindings(Slot),
+    Expression {
+        slot: Slot,
+        parameter: usize,
+        end: ExpressionEnd,
+    },
+    Control {
+        number: u8,
+        value: u8,
+    },
+    Scene(SceneEdit),
+}
+
+/// Optional information for the frontend after a successful edit.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Feedback {
+    None,
+    Bound(u8),
+    Expression([i16; 2]),
+    Loaded {
+        kind: Kind,
+        trim: i16,
+        info: Option<IrInfo>,
+    },
+}
+
+impl Edit {
+    /// Apply to a working copy only. A live frontend should use Session::edit
+    /// so validation, graph preparation and undo history are committed together.
+    pub fn apply_to(self, board: &mut Preset, rate: u32) -> Result<Feedback> {
+        match self {
+            Self::Insert { at, kind } => {
+                if kind.needs_file() {
+                    return Err("Use LoadAsset for a file-based effect".into());
+                }
+                at.insert(board, Pedal::new(kind))?;
+            }
+            Self::Remove(slot) => {
+                slot.remove(board)?;
+            }
+            Self::Move { from, to } => {
+                from.move_to(board, to)?;
+            }
+            Self::Toggle(slot) => {
+                let fx = slot.pedal_mut(board)?;
+                fx.enabled = !fx.enabled;
+            }
+            Self::AdjustParameter {
+                slot,
+                parameter,
+                steps,
+            } => slot.adjust(board, parameter, steps)?,
+            Self::Global(field, change) => field.change(board, change),
+            Self::Route(field, change) => field.change(board, change),
+            Self::Macro { control, delta } => control.change(board, delta)?,
+            Self::LoadAsset {
+                lane,
+                target,
+                kind,
+                path,
+            } => {
+                let (trim, info) =
+                    load_asset_with_info(board, lane, target, kind, path.canonicalize()?, rate)?;
+                return Ok(Feedback::Loaded { kind, trim, info });
+            }
+            Self::Bind { target, number } => {
+                target.assign(board, number)?;
+                return Ok(Feedback::Bound(number));
+            }
+            Self::ClearBindings(slot) => slot.clear_bindings(board)?,
+            Self::Expression {
+                slot,
+                parameter,
+                end,
+            } => {
+                return Ok(Feedback::Expression(
+                    slot.expression(board, parameter, end)?,
+                ));
+            }
+            Self::Control { number, value } => {
+                control(board, number, value);
+            }
+            Self::Scene(action) => {
+                if let Some(number) = action.apply(board)? {
+                    return Ok(Feedback::Bound(number));
+                }
+            }
+        }
+        Ok(Feedback::None)
+    }
+}
+
+#[cfg(test)]
+mod tests;

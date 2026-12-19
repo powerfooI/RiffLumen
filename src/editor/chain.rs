@@ -16,10 +16,18 @@ impl Slot {
         board.lanes.get(self.lane)?.get(self.index)
     }
 
+    pub(super) fn pedal_mut(self, board: &mut Preset) -> Result<&mut Pedal> {
+        board
+            .lanes
+            .get_mut(self.lane)
+            .and_then(|lane| lane.get_mut(self.index))
+            .ok_or_else(|| "Invalid effect slot".into())
+    }
+
     /// Insert before the indicated pedal, or append at the end of the path.
     pub fn insert(self, board: &mut Preset, pedal: Pedal) -> Result<()> {
         if board.pedals().count() >= MAX_PEDALS {
-            return Err("Effect chain full".into());
+            return Err(crate::Diagnostic::PedalLimit.into());
         }
         self.check_gap(board)?;
         if self.lane == 0 {
