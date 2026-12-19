@@ -101,11 +101,11 @@ impl Panel {
             .find(|b| cmp.result(b).is_none());
         if wanted && cmp.worker.is_none() {
             if let Some(next) = missing {
-                let source = self
-                    .tools
-                    .audio
-                    .clone()
-                    .filter(|_| self.tools.track.as_ref().is_some_and(|v| v.1));
+                let source = ses
+                    .transport
+                    .audio()
+                    .filter(|_| ses.transport.reamp())
+                    .cloned();
                 let format = ses.format;
                 let preset = next.clone();
                 cmp.worker = Some(Job {

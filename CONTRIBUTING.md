@@ -2,6 +2,21 @@
 
 Read [the architecture notes](docs/architecture.md) before changing device ownership, graph updates or preset storage. Small, focused changes are easier to audition and review.
 
+## Where changes belong
+
+| Change | Start here | Verify with |
+| --- | --- | --- |
+| Effect parameters and processing | [Preset catalog](src/preset.rs), [DSP](src/dsp/mod.rs) | An impulse or fixed input in [audio path tests](tests/audio_path.rs) |
+| Live transitions and device callbacks | [Live controller](src/live.rs), [audio adapter](src/audio.rs) | Offline block tests in the affected module |
+| Editing, saving and program changes | [Session](src/session.rs), [programs](src/session/programs.rs), [library](src/library.rs) | Save points, undo, rejected files and A/B isolation |
+| Backing tracks and recording | [Transport](src/session/transport.rs), [practice engine](src/practice/mod.rs) | Decode failure, loop boundaries and dry/wet capture |
+| Keyboard, mouse and MIDI | [Input](src/tui/input.rs), [workbench](src/tui/workbench.rs), [MIDI](src/tui/midi.rs) | [Terminal tests](src/tui/tests.rs) and focused cases under [tests](src/tui/tests) |
+| Terminal rendering | [Views](src/tui/view.rs), [translations](src/i18n/catalog.rs) | Both languages and layouts, following [visual evidence](.agents/skills/visual-evidence/SKILL.md) |
+| Crash recovery and desktop preferences | [Recovery](src/tui/recovery.rs), [state](src/tui/state.rs) | [Recovery tests](src/tui/tests/recovery.rs) with a temporary library |
+| Host integration, Ampero conversion or benchmarks | [Plugin](plugin), [converter](crates/rifflumen-ampero), [lab](crates/rifflumen-lab) | Run the affected package tests and the full workspace checks |
+
+Put shared user actions in the library so another frontend can call them without terminal events. Keep key bindings, translated messages and drawing in the client. Add unit tests beside the implementation and public API integration tests in the package's `tests/` directory. For a bug, include a reproduction that fails on the original revision. Separate behavior changes from file moves so reviewers can verify each step.
+
 ## Local checks
 
 Use the toolchain in rust-toolchain.toml. Linux builds require ALSA development headers and pkg-config. The macOS plugin build also uses the native C++ toolchain. A core-only build works without audio devices.
@@ -9,6 +24,7 @@ Use the toolchain in rust-toolchain.toml. Linux builds require ALSA development 
 ```sh
 cargo fmt --all --check
 cargo check --lib --no-default-features --locked
+cargo check --lib --no-default-features --features devices,media --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo build --release --locked

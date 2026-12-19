@@ -1,7 +1,7 @@
 use super::*;
 
 impl Screen<'_> {
-    fn gauge(&mut self, line: Rect, fraction: f32, accent: Color) {
+    pub(super) fn gauge(&mut self, line: Rect, fraction: f32, accent: Color) {
         self.paint(line, KEY);
         let used = (fraction.clamp(0., 1.) * line.width as f32).round() as u16;
         if used > 0 {
@@ -125,7 +125,7 @@ impl Screen<'_> {
             }
         }
         let top = if wide { y + card_h + 1 } else { y + 4 };
-        let source = if p.tools.track.as_ref().is_some_and(|v| v.1) {
+        let source = if p.session.transport.reamp() {
             self.lang.dry_reference()
         } else {
             self.lang.synth_reference()
@@ -193,9 +193,9 @@ impl Screen<'_> {
         }
         if line + 4 < area.bottom() {
             let base = line + 4;
-            let track = p.tools.track.as_ref().map_or_else(
+            let track = p.session.transport.path().map_or_else(
                 || self.lang.reamp_tip().to_owned(),
-                |(path, _)| label(Some(path)),
+                |path| label(Some(path)),
             );
             let playing = p
                 .session
@@ -208,7 +208,7 @@ impl Screen<'_> {
                 (
                     KeyCode::Char('o'),
                     self.lang.loop_button(),
-                    p.tools.mix.repeat,
+                    p.session.transport.mix.repeat,
                 ),
                 (
                     KeyCode::Enter,
@@ -227,99 +227,6 @@ impl Screen<'_> {
                 x += 13;
             }
             self.text(x + 1, base, w.saturating_sub(40), &track, DIM);
-        }
-    }
-
-    pub(super) fn performance(&mut self, p: &Panel, area: Rect) {
-        let Rect {
-            x,
-            y,
-            width: w,
-            height: h,
-        } = area;
-        let format = p.session.format;
-        let budget = format.size as f32 * 1e6 / format.rate as f32;
-        let stats = p
-            .session
-            .monitor
-            .as_ref()
-            .map(|m| m.controls().performance());
-        let timing = |n: f32| format!("{n:.1} µs   {:.1}%", 100. * n / budget);
-        let empty = || "—".to_owned();
-        let peak = |i: usize| {
-            let level = p.deck.meters[i].level;
-            if level > 0.00001 {
-                format!("{:.1} dBFS", 20. * level.log10())
-            } else {
-                empty()
-            }
-        };
-        let frames = stats.filter(|s| s.capacity > 0);
-        let rows = [
-            (self.lang.budget(), format!("{budget:.1} µs"), 0., INK),
-            (
-                self.lang.dsp_time(),
-                stats.map_or_else(empty, |s| timing(s.micros)),
-                stats.map_or(0., |s| s.micros / budget),
-                JADE,
-            ),
-            (
-                self.lang.dsp_max(),
-                stats.map_or_else(empty, |s| timing(s.max_micros)),
-                stats.map_or(0., |s| s.max_micros / budget),
-                AMBER,
-            ),
-            (
-                self.lang.fill(),
-                frames.map_or_else(empty, |s| format!("{} / {} fr", s.queued, s.capacity)),
-                frames.map_or(0., |s| s.queued as f32 / s.capacity as f32),
-                BLUE,
-            ),
-            (
-                "XRUN",
-                stats.map_or_else(empty, |s| s.xruns.to_string()),
-                0.,
-                if stats.is_some_and(|s| s.xruns > 0) {
-                    RED
-                } else {
-                    DIM
-                },
-            ),
-            (
-                "IN",
-                peak(0),
-                (20. * p.deck.meters[0].level.log10() + 60.) / 60.,
-                JADE,
-            ),
-            (
-                "OUT",
-                peak(1),
-                (20. * p.deck.meters[1].level.log10() + 60.) / 60.,
-                JADE,
-            ),
-        ];
-        let step = (h / 7).clamp(1, 3);
-        for (i, (tag, value, fill, tint)) in rows.iter().enumerate() {
-            let line = y + i as u16 * step;
-            let tint = if *fill >= 1. && i != 3 { RED } else { *tint };
-            self.paint(
-                Rect::new(x, line, w, 1),
-                if i % 2 == 0 { TILE } else { BAR },
-            );
-            self.text(x + 1, line, 14, tag, bold(tint));
-            self.text(
-                x + w - width(value) - 1,
-                line,
-                width(value),
-                value,
-                bold(INK),
-            );
-            if w > 58 && !matches!(i, 0 | 4) {
-                self.gauge(Rect::new(x + 16, line, w - 40, 1), *fill, tint);
-            }
-        }
-        if h > 7 * step {
-            self.text(x, y + 7 * step, w, self.lang.dsp_note(), DIM);
         }
     }
 }

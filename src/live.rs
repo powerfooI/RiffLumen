@@ -83,6 +83,13 @@ impl Controller {
     pub fn preset(&self) -> &Preset {
         &self.preset
     }
+    // A successful Save As only changes the control snapshot. Leave any
+    // pending edit, the running processors and their delay lines intact.
+    #[cfg(feature = "devices")]
+    pub(crate) fn rename(&mut self, name: &str) {
+        name.clone_into(&mut self.preset.name);
+    }
+
     pub fn collect(&mut self) {
         while self.retired.pop().is_ok() {}
     }
@@ -236,7 +243,12 @@ impl Live {
         }
     }
     pub fn protect(&mut self, data: &mut [Frame]) {
-        self.limiter.limit(data, 0.891_250_9, 90.);
+        self.protect_with_gain(data);
+    }
+
+    /// Minimum linked gain actually applied, including limiter release.
+    pub(crate) fn protect_with_gain(&mut self, data: &mut [Frame]) -> f32 {
+        self.limiter.limit(data, 0.891_250_9, 90.)
     }
 }
 

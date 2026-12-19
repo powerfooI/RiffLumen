@@ -1,13 +1,8 @@
 use super::*;
-use crate::tui::workbench::Tools;
-use rifflumen::{
-    editor::AssetTarget,
-    library::{Category, Entry},
-    preset::{Kind, LANES},
-};
+use rifflumen::preset::Kind;
 
 // Keep the caret and the most recent input visible on narrow terminals.
-fn input_text(value: &str, cells: u16) -> String {
+pub(super) fn input_text(value: &str, cells: u16) -> String {
     let text = format!("{value}▏");
     if width(&text) <= cells {
         return text;
@@ -24,7 +19,7 @@ fn input_text(value: &str, cells: u16) -> String {
     format!("…{}", &text[start..])
 }
 
-fn window(index: usize, count: usize, rows: usize) -> std::ops::Range<usize> {
+pub(super) fn window(index: usize, count: usize, rows: usize) -> std::ops::Range<usize> {
     let start = index
         .saturating_sub(rows / 2)
         .min(count.saturating_sub(rows));
@@ -247,10 +242,14 @@ impl Screen<'_> {
                 self.performance(p, area);
                 (
                     self.lang.perf_keys(),
-                    if p.session.monitor.is_some() {
-                        self.lang.perf_detail()
-                    } else {
+                    if p.deck.limiting {
+                        self.lang.limit_warn()
+                    } else if p.session.monitor.is_none() {
                         self.lang.perf_idle()
+                    } else if width < super::width(self.lang.perf_detail()) {
+                        self.lang.perf_short()
+                    } else {
+                        self.lang.perf_detail()
                     },
                 )
             }
@@ -329,10 +328,10 @@ impl Screen<'_> {
                 (self.lang.gain_keys(), self.lang.gain_detail())
             }
             Page::Save => {
-                let destination = if t.slot == 0 {
+                let destination = if t.save.slot == 0 {
                     self.lang.local_library().into()
                 } else {
-                    self.lang.user_slot(t.slot)
+                    self.lang.user_slot(t.save.slot)
                 };
                 self.text(
                     x,
@@ -346,7 +345,7 @@ impl Screen<'_> {
                     x + 2,
                     area.y + 2,
                     width - 4,
-                    &input_text(&t.name, width - 4),
+                    &input_text(&t.save.name, width - 4),
                     bold(INK),
                 );
                 self.text(
@@ -354,14 +353,18 @@ impl Screen<'_> {
                     area.y + 5,
                     width,
                     &s.home
-                        .join(if t.slot == 0 { "presets" } else { "plugin" })
+                        .join(if t.save.slot == 0 {
+                            "presets"
+                        } else {
+                            "plugin"
+                        })
                         .display()
                         .to_string(),
                     DIM,
                 );
                 (
                     self.lang.save_keys(),
-                    if t.confirm {
+                    if t.save.confirm {
                         self.lang.overwrite()
                     } else {
                         self.lang.name_hint()
@@ -427,7 +430,9 @@ impl Screen<'_> {
                 h - 3,
                 width,
                 detail,
-                if t.confirm && t.page == Page::Save {
+                if (t.save.confirm && t.page == Page::Save)
+                    || (t.page == Page::Performance && p.deck.limiting)
+                {
                     RED
                 } else {
                     DIM
@@ -440,7 +445,7 @@ impl Screen<'_> {
         self.text(x, h - 1, width, help, bold(INK));
     }
 
-    fn item(&mut self, area: Rect, row: usize, i: usize, selected: bool, title: &str) {
+    pub(super) fn item(&mut self, area: Rect, row: usize, i: usize, selected: bool, title: &str) {
         let y = area.y + row as u16;
         let w = area.width;
         self.hits.push((Rect::new(area.x, y, w, 1), Hit::Row(i)));
@@ -459,359 +464,5 @@ impl Screen<'_> {
                 Style::new().fg(INK)
             },
         );
-    }
-
-    fn library(&mut self, t: &Tools, s: &Settings, area: Rect) {
-        let folder = Category::ALL[t.category].folder();
-        let Rect {
-            x,
-            y,
-            width: w,
-            height: h,
-        } = area;
-        let dir = s.home.join(folder);
-        let tabs = if w < 58 {
-            ["PRE", "NAM", "IR", "JAM", "REC"]
-        } else {
-            ["PRESETS", "NAM", "IR", "TRACKS", "TAKES"]
-        };
-        for (i, label) in tabs.iter().enumerate() {
-            let slot = Rect::new(x + w / 5 * i as u16, y, w / 5 - 1, 1);
-            self.hits.push((slot, Hit::Category(i)));
-            let selected = i == t.category;
-            self.paint(slot, if selected { KEY } else { BAR });
-            self.center(slot, label, bold(if selected { JADE } else { DIM }));
-        }
-        let destination = match t.asset_target {
-            AssetTarget::Auto => LANES[t.lane].to_owned(),
-            AssetTarget::Insert(i) => self.lang.insert_at(LANES[t.lane], i + 1),
-            AssetTarget::Replace(i) => self.lang.replace_at(LANES[t.lane], i + 1),
-        };
-        if let Some(q) = &t.query {
-            self.text(
-                x,
-                y + 1,
-                w,
-                &input_text(
-                    &format!(
-                        "{destination}  ·  {}     / {q}",
-                        self.lang.results(t.catalog.len())
-                    ),
-                    w,
-                ),
-                JADE,
-            );
-        } else if t.category == 0 {
-            self.text(
-                x,
-                y + 1,
-                w,
-                &format!(
-                    "{}    ·    / {}",
-                    self.lang.results(t.catalog.len()),
-                    self.lang.search_label()
-                ),
-                DIM,
-            );
-        } else {
-            self.text(
-                x,
-                y + 1,
-                w,
-                &format!(
-                    "{destination}  ·  {}   {}",
-                    self.lang.results(t.catalog.len()),
-                    dir.display()
-                ),
-                DIM,
-            );
-        }
-        let collections = t.category <= 2;
-        if collections {
-            let labels = [
-                self.lang.shelf_all(),
-                self.lang.shelf_fav(),
-                self.lang.shelf_recent(),
-            ];
-            for (i, label) in labels.iter().enumerate() {
-                let item = Rect::new(x + i as u16 * (w / 3), y + 2, w / 3 - 1, 1);
-                let selected = t.shelf.filter == i;
-                self.paint(item, if selected { AMBER } else { TILE });
-                self.center(item, label, bold(if selected { BG } else { DIM }));
-                self.hits.push((item, Hit::Collection(i)));
-            }
-        }
-        if t.catalog.is_empty() {
-            self.text(
-                x,
-                y + 3,
-                w,
-                if t.query.is_some() {
-                    self.lang.no_results()
-                } else if collections && t.shelf.filter == 1 {
-                    self.lang.no_favorites()
-                } else if collections && t.shelf.filter == 2 {
-                    self.lang.no_recent()
-                } else {
-                    self.lang.empty_dir()
-                },
-                INK,
-            );
-        }
-        let offset = if collections && h >= 12 { 4 } else { 3 };
-        let list = Rect::new(x, y + offset, w, h - offset);
-        for (row, i) in window(t.index, t.catalog.len(), list.height as usize).enumerate() {
-            let mut line = list;
-            if collections {
-                let star = Rect::new(x, list.y + row as u16, 3, 1);
-                let marked = t
-                    .catalog
-                    .get(i)
-                    .is_some_and(|entry| t.shelf.favorites.contains(entry));
-                self.paint(star, if i == t.index { KEY } else { BAR });
-                self.center(
-                    star,
-                    if marked { "★" } else { "☆" },
-                    bold(if marked { AMBER } else { DIM }),
-                );
-                self.hits.push((star, Hit::Favorite(i)));
-                line.x += 3;
-                line.width -= 3;
-            }
-            match t.catalog.get(i) {
-                Some(Entry::File(path)) => {
-                    let display = path.strip_prefix(&dir).unwrap_or(path).to_string_lossy();
-                    self.item(line, row, i, i == t.index, &display);
-                }
-                Some(&Entry::Factory(index)) => {
-                    let name = FACTORY[index];
-                    let descriptions = [
-                        self.lang.clean(),
-                        self.lang.crunch(),
-                        self.lang.lead(),
-                        self.lang.space_preset(),
-                        self.lang.strike(),
-                        self.lang.bass(),
-                        self.lang.glass(),
-                        self.lang.heavy(),
-                        self.lang.swell(),
-                        self.lang.dual(),
-                    ];
-                    let title = format!(
-                        "{}    {:10}   {}",
-                        (index + 1) % 10,
-                        name,
-                        descriptions[index]
-                    );
-                    self.item(line, row, i, i == t.index, &title);
-                }
-                None => break,
-            }
-        }
-    }
-    fn practice(&mut self, p: &Panel, area: Rect) {
-        let t = &p.tools;
-        let Rect {
-            x,
-            y,
-            width: w,
-            height: h,
-        } = area;
-        let player = p.session.monitor.as_ref().map(|m| &m.practice);
-        let note = if t.mix.tuner && player.is_some() {
-            t.note
-        } else {
-            None
-        };
-        let line = if let Some(n) = note {
-            format!("{}   {:.1} Hz   {:+.1} cents", n.name(), n.hz, n.cents)
-        } else if t.mix.tuner && player.is_some() {
-            self.lang.tune_note().into()
-        } else if t.mix.tuner {
-            self.lang.tuner_stopped().into()
-        } else {
-            self.lang.tuner_off().into()
-        };
-        self.text(
-            x,
-            y,
-            w,
-            &line,
-            bold(if note.is_some_and(|n| n.cents.abs() < 4.) {
-                JADE
-            } else {
-                AMBER
-            }),
-        );
-        let spaced = h >= 12;
-        if spaced {
-            self.text(x, y + 1, w, &"─".repeat(w as usize), RAIL);
-            self.text(x + w / 2, y + 1, 1, "│", INK);
-            if let Some(n) = note {
-                let pos = (w / 2) as f32 + n.cents.clamp(-50., 50.) * 0.01 * (w - 2) as f32;
-                self.text(x + pos as u16, y + 1, 1, "◆", bold(JADE));
-            }
-        }
-        let controls = if spaced && w >= 64 {
-            let side = Rect::new(x + 27, y + 3, w - 27, 6);
-            self.beats(t, side, player.map_or(0, |p| p.beat()));
-            24
-        } else {
-            w
-        };
-        let rows = [
-            format!("TEMPO      {} BPM", t.mix.bpm),
-            format!("METER      {} / 4", t.mix.beats),
-            format!("CLICK      {} %", t.mix.click),
-            format!("TRACK      {} %", t.mix.track),
-            format!("SPEED      {} %", t.mix.speed),
-            format!("KEY        {:+} st", t.key),
-        ];
-        let top = y + if spaced { 3 } else { 1 };
-        let height = if spaced { 6 } else { (h - 3) as usize };
-        for (row, i) in window(t.jam, rows.len(), height).enumerate() {
-            self.item(Rect::new(x, top, controls, 6), row, i, i == t.jam, &rows[i]);
-        }
-        let pos = player.map_or(0., |v| v.position());
-        if h >= 16 {
-            let timeline = Rect::new(x, y + 10, w, (h - 13).min(12));
-            self.waveform(t, timeline, pos);
-        }
-        let state = if player.is_some_and(|p| p.playing()) {
-            "▶"
-        } else {
-            "■"
-        };
-        let repeat = if t.mix.repeat { "  ↻" } else { "" };
-        let mode = if t.track.as_ref().is_some_and(|(_, r)| *r) {
-            "REAMP"
-        } else {
-            "TRACK"
-        };
-        self.text(
-            x,
-            y + h - 2,
-            w,
-            &format!(
-                "{state} {mode}   {:.1} / {:.1} s{repeat}   A {:.1}   B {:.1}",
-                pos, t.duration, t.a, t.b
-            ),
-            bold(BLUE),
-        );
-        let caption = t.track.as_ref().map_or_else(
-            || self.lang.select_track().into(),
-            |(path, _)| label(Some(path)),
-        );
-        self.text(
-            x,
-            y + h - 1,
-            w,
-            if t.decoding.is_some() {
-                self.lang.decoding()
-            } else {
-                &caption
-            },
-            DIM,
-        );
-    }
-
-    fn beats(&mut self, t: &Tools, area: Rect, beat: u8) {
-        let Rect { x, y, width: w, .. } = area;
-        let beats = u16::from(t.mix.beats.clamp(1, 16));
-        let on = t.mix.click > 0;
-        self.text(
-            x,
-            y,
-            w,
-            if on { "K  CLICK ON" } else { "K  CLICK OFF" },
-            bold(if on { JADE } else { DIM }),
-        );
-        self.text(x + w - 12, y, 12, "H  TAP TEMPO", DIM);
-        for i in 0..beats {
-            let left = w * i / beats;
-            let width = w * (i + 1) / beats - left;
-            let tile = Rect::new(x + left, y + 1, width - u16::from(width > 2), 3);
-            let active = u16::from(beat) == i + 1;
-            let color = if i == 0 { AMBER } else { JADE };
-            self.button(
-                tile,
-                &(i + 1).to_string(),
-                if active { color } else { TILE },
-                if active {
-                    BG
-                } else if on {
-                    color
-                } else {
-                    DIM
-                },
-                'k',
-            );
-        }
-        let hint = if t.audio.is_some() {
-            self.lang.mark_region()
-        } else {
-            self.lang.load_record()
-        };
-        self.text(x, y + 5, w, hint, INK);
-    }
-
-    fn waveform(&mut self, t: &Tools, area: Rect, pos: f32) {
-        let Some(track) = &t.audio else {
-            self.paint(area, BAR);
-            self.center(
-                area,
-                if t.decoding.is_some() {
-                    self.lang.decoding()
-                } else {
-                    self.lang.track_hint()
-                },
-                DIM,
-            );
-            self.hits.push((area, Hit::Key(KeyCode::Char('l'))));
-            return;
-        };
-        self.hits.push((area, Hit::Timeline));
-        let peaks = track.waveform();
-        let scale = peaks.iter().copied().fold(1e-9_f32, f32::max);
-        let w = area.width as usize;
-        let column = |sec: f32| ((sec / track.duration() * w as f32) as usize).min(w - 1);
-        let (cursor, a, b) = (column(pos), column(t.a), column(t.b));
-        let bars = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-        let h = area.height - 1;
-        self.paint(area, BAR);
-        for i in 0..w {
-            let x = area.x + i as u16;
-            let start = i * peaks.len() / w;
-            let end = ((i + 1) * peaks.len() / w).max(start + 1);
-            let peak = peaks[start..end].iter().copied().fold(0_f32, f32::max);
-            let units = ((peak / scale) * f32::from(h) * 8.).round() as u16;
-            let color = if i < cursor {
-                JADE
-            } else if t.b > t.a && (a..=b).contains(&i) {
-                LILAC
-            } else {
-                BLUE
-            };
-            for row in 0..h {
-                let level = units.saturating_sub(row * 8).min(8) as usize;
-                let (glyph, tint) = if i == cursor {
-                    ('│', AMBER)
-                } else if level != 0 {
-                    (bars[level], color)
-                } else if row == 0 {
-                    ('─', RAIL)
-                } else {
-                    continue;
-                };
-                self.buf[(x, area.y + h - row)].set_char(glyph).set_fg(tint);
-            }
-        }
-        self.text(area.x + cursor as u16, area.y, 1, "▼", AMBER);
-        if t.a > 0. || t.b > 0. {
-            self.text(area.x + a as u16, area.y, 1, "A", bold(LILAC));
-        }
-        if t.b > t.a {
-            self.text(area.x + b as u16, area.y, 1, "B", bold(LILAC));
-        }
     }
 }

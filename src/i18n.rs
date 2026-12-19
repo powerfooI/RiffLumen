@@ -37,6 +37,12 @@ impl Language {
     /// Preserve native device, file and decoder diagnostics verbatim.
     pub fn describe(self, error: &(dyn std::error::Error + 'static)) -> String {
         use rifflumen::Diagnostic::*;
+        match error.downcast_ref::<rifflumen::Diagnostic>() {
+            Some(DecoderBusy) => return self.busy_loading().into(),
+            Some(DecoderStopped) => return self.decoder_error().into(),
+            Some(MonitorRequired) => return self.monitor_record().into(),
+            _ => {}
+        }
         if self == Self::Chinese {
             match error.downcast_ref::<rifflumen::Diagnostic>() {
                 Some(EmptySlot(n)) => return format!("User {n} 为空，按 S 再用 Tab 选择槽位"),

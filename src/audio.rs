@@ -1,4 +1,5 @@
 pub mod calibration;
+mod metrics;
 use crate::{
     live::{self, Controller, Live},
     practice::{self, Player, Practice},
@@ -10,6 +11,7 @@ use cpal::{
     BufferSize, Device, Stream, StreamConfig,
 };
 use crossbeam_utils::atomic::AtomicCell;
+pub use metrics::CallbackTime;
 use rtrb::{Producer, RingBuffer};
 use std::{
     sync::{
@@ -69,6 +71,14 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
 pub struct Controls {
     gain: AtomicU32,
     initial_listen: Option<f32>,
+    input_times: metrics::Timings,
+    output_times: metrics::Timings,
+    overflows: AtomicU32,
+    underflows: AtomicU32,
+    device_xruns: AtomicU32,
+    post_peak: AtomicU32,
+    attenuation: AtomicU32,
+    limited_frames: AtomicU32,
     dsp_ns: AtomicU32,
     worst_ns: AtomicU32,
     queued: AtomicUsize,
@@ -90,6 +100,11 @@ pub struct Performance {
     pub queued: usize,
     pub capacity: usize,
     pub xruns: u32,
+    pub overflows: u32,
+    pub underflows: u32,
+    pub device_xruns: u32,
+    pub input_callback: Option<CallbackTime>,
+    pub output_callback: Option<CallbackTime>,
 }
 
 impl Controls {
@@ -100,7 +115,25 @@ impl Controls {
             queued: self.queued.load(Relaxed),
             capacity: self.capacity.load(Relaxed),
             xruns: self.xruns.load(Relaxed),
+            overflows: self.overflows.load(Relaxed),
+            underflows: self.underflows.load(Relaxed),
+            device_xruns: self.device_xruns.load(Relaxed),
+            input_callback: self.input_times.read(),
+            output_callback: self.output_times.read(),
         }
+    }
+
+    /// Peak after protection and maximum gain reduction since the last read.
+    /// Sustained limiting means at least 1 dB in every block for half a second.
+    pub fn take_limiter(&self, rate: u32) -> (f32, f32, bool) {
+        let peak = f32::from_bits(self.post_peak.swap(0, Relaxed));
+        let factor = f32::from_bits(self.attenuation.swap(0, Relaxed));
+        let reduction_db = 20. * factor.max(1.).log10();
+        (
+            peak,
+            reduction_db.max(0.),
+            self.limited_frames.load(Relaxed) >= rate / 2,
+        )
     }
 
     pub(crate) fn with_listen_gain(gain: f32) -> Self {
@@ -211,8 +244,19 @@ impl Input {
                 crate::dsp::ramp(&mut self.block, self.master, gain);
                 self.master = gain;
                 meter(&ctl.output, self.block.as_flattened());
-                self.engine.protect(&mut self.block);
+                let gain = self.engine.protect_with_gain(&mut self.block);
+                meter(&ctl.post_peak, self.block.as_flattened());
+                ctl.attenuation.fetch_max(gain.recip().to_bits(), Relaxed);
+                let limited = if gain <= 0.891_250_9 {
+                    ctl.limited_frames
+                        .load(Relaxed)
+                        .saturating_add(self.block.len() as u32)
+                } else {
+                    0
+                };
+                ctl.limited_frames.store(limited, Relaxed);
                 if self.tx.push_entire_slice(&self.block).is_err() {
+                    ctl.overflows.fetch_add(1, Relaxed);
                     ctl.xruns.fetch_add(1, Relaxed);
                 }
                 let capacity = self.tx.buffer().capacity();
@@ -239,6 +283,7 @@ impl Output {
         data.fill(0.);
         if self.rx.slots() < data.len() / channels {
             if self.running {
+                ctl.underflows.fetch_add(1, Relaxed);
                 ctl.xruns.fetch_add(1, Relaxed);
             }
             self.running = false;
@@ -272,6 +317,7 @@ impl Status {
         let ctl = ctl.clone();
         move |e| match e.kind() {
             cpal::ErrorKind::Xrun => {
+                ctl.device_xruns.fetch_add(1, Relaxed);
                 ctl.xruns.fetch_add(1, Relaxed);
             }
             cpal::ErrorKind::RealtimeDenied => {}
@@ -398,7 +444,10 @@ impl Setup {
         let stream = device.device.build_input_stream(
             self.config(channels),
             move |data: &[f32], _| {
-                cb.run(|source, route| source.feed(data, channels, route, &ctl));
+                let start = Instant::now();
+                if cb.run(|source, route| source.feed(data, channels, route, &ctl)) {
+                    ctl.input_times.record(start.elapsed());
+                }
             },
             status.errors(&self.controls),
             None,
@@ -418,7 +467,10 @@ impl Setup {
         let stream = device.device.build_output_stream(
             self.config(channels),
             move |data: &mut [f32], _| {
-                if !cb.run(|sink, route| sink.play(data, channels, route, &ctl)) {
+                let start = Instant::now();
+                if cb.run(|sink, route| sink.play(data, channels, route, &ctl)) {
+                    ctl.output_times.record(start.elapsed());
+                } else {
                     data.fill(0.);
                 }
             },
@@ -442,6 +494,10 @@ pub struct Monitor {
 }
 
 impl Monitor {
+    pub fn rate(&self) -> u32 {
+        self.setup.rate
+    }
+
     pub fn controls(&self) -> &Controls {
         &self.setup.controls
     }
@@ -549,6 +605,45 @@ mod tests {
             Output { rx, running: false },
         )
     }
+    #[test]
+    fn limiter_reports_post_peak_reduction_and_sustained_activity() {
+        let (ctl, mut input, mut output) = harness(128, false);
+        let route = Route { from: 0, to: 0 };
+        let mut stereo = [0.; 256];
+        for i in 1..=188 {
+            input.feed(&[2.; 128], 1, route, &ctl);
+            output.play(&mut stereo, 2, route, &ctl);
+            let (post, reduction, warning) = ctl.take_limiter(48000);
+            assert!((post - 0.8912509).abs() < 1e-6);
+            assert_eq!(stereo[0], post);
+            assert!((reduction - 7.0206).abs() < 0.001);
+            assert_eq!(warning, i == 188);
+        }
+        assert_eq!(f32::from_bits(ctl.output.load(Relaxed)), 2.);
+        assert_eq!(ctl.take_limiter(48000), (0., 0., true));
+        for _ in 0..50 {
+            input.feed(&[0.; 128], 1, route, &ctl);
+            output.play(&mut stereo, 2, route, &ctl);
+        }
+        assert!(!ctl.take_limiter(48000).2);
+    }
+
+    #[test]
+    fn queue_faults_are_counted_separately_from_device_xruns() {
+        let (ctl, mut input, mut output) = harness(128, false);
+        let route = Route { from: 0, to: 0 };
+        let mut stereo = [0.; 256];
+        output.play(&mut stereo, 2, route, &ctl); // Startup silence.
+        input.feed(&[0.1; 256], 1, route, &ctl);
+        output.play(&mut stereo, 2, route, &ctl);
+        output.play(&mut stereo, 2, route, &ctl);
+        let s = ctl.performance();
+        assert_eq!(
+            (s.xruns, s.overflows, s.underflows, s.device_xruns),
+            (2, 1, 1, 0)
+        );
+    }
+
     #[test]
     fn matched_switches_keep_equal_signals_level_across_the_entire_block() {
         let (ctl, mut input, mut output) = harness(128, false);

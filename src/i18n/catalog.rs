@@ -141,6 +141,18 @@ labels! {
     language_button: "F6 EN", "F6 中";
     language_help: "F6  Language", "F6  切换语言";
 
+    // Session recovery
+    recovery_title: "RECOVER SESSION", "恢复上次编辑";
+    recovery_note: "An unfinished session was found.", "发现未正常退出的会话";
+    recover_choice: "R   Restore edits", "R   恢复编辑";
+    discard_choice: "D   Discard recovery copy", "D   丢弃恢复副本";
+    defer_choice: "Q   Quit and keep the copy", "Q   退出并保留副本";
+    recovered: "Edits restored. Monitoring is off.", "已恢复编辑，监听保持关闭";
+    session_busy: "Another instance owns this session. Automatic saves are off.", "该会话已由其他实例打开，本次不会自动保存";
+    recovery_pending: "Recovery pending. Start without a preset to review it. Session writes are off.", "存在恢复副本，请不带预设启动以查看。本次不会写入会话";
+    recovery_read_only: "Recovered · read only · S to save", "已恢复，会话只读，按 S 另存预设";
+    recovery_failed: "Recovery copy failed. Save your preset with S.", "恢复副本写入失败，请按 S 保存预设";
+
     // Audition, library collections and performance
     compare_title: "A/B   /   COMPARE", "A/B   /   音色对比";
     perf_title: "DSP   /   PERFORMANCE", "DSP   /   实时性能";
@@ -168,13 +180,25 @@ labels! {
     trim: "Monitor trim", "监听补偿";
     estimate: "Estimated level", "估算响度";
     perf_keys: "Space Monitor   H or Esc Back", "空格 监听   H 或 Esc 返回";
-    perf_detail: "Timing covers the effects chain. Queue fill is sampled after writing.", "计时范围为效果链。队列占用在每次写入后采样。";
+    perf_detail: "P99 covers the last 256 active callbacks per stream. Queue fill is sampled after writing.", "P99 按每路最近 256 次活动回调计算。队列占用在每次写入后采样。";
     perf_idle: "Start monitoring for live statistics.", "启动监听后显示实时数据";
     dsp_time: "DSP time", "处理耗时";
     dsp_max: "Max DSP", "最大耗时";
     budget: "Block budget", "每块预算";
     fill: "Queue", "队列占用";
-    dsp_note: "IN and OUT are sample peaks. OUT is measured before limiting.", "IN 和 OUT 为采样峰值，OUT 在限幅前测量。";
+    dsp_note: "OUT is pre-limiter. POST is the protected bus before device routing.", "OUT 为限幅前峰值，POST 为送往输出队列的限幅后峰值。";
+    callback_label: "CALLBACKS", "音频回调";
+    levels_label: "LEVELS", "电平与限幅";
+    input_time: "Input", "输入回调";
+    output_time: "Output", "输出回调";
+    red_label: "Reduction", "增益衰减";
+    xrun_total: "Total", "累计次数";
+    overflow: "Queue full", "队列写满";
+    underflow: "Queue empty", "输出缺帧";
+    device_xrun: "Device", "设备报告";
+    xrun_short: "Full/Empty/Device", "写满/缺帧/设备";
+    perf_short: "P99 over 256 active callbacks", "P99 统计最近 256 次活动回调";
+    limit_warn: "Sustained limiting · lower MASTER", "持续限幅，请调低 MASTER";
     search_label: "Search", "搜索";
     shelf_all: "All", "全部";
     shelf_fav: "Favorites", "收藏";

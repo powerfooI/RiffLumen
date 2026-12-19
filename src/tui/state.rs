@@ -9,9 +9,10 @@ use serde::{Deserialize, Serialize};
 use std::{fs::File, io::Read, path::Path};
 
 const LIMIT: u64 = 2 * 1024 * 1024;
+pub(super) const RECOVERY: &str = "recovery.json";
 const FILE: &str = "session.json";
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Shelf {
     pub favorites: Vec<Entry>,
     #[serde(default)]
@@ -77,7 +78,7 @@ impl Route {
 }
 
 #[derive(Serialize, Deserialize)]
-struct State {
+pub(super) struct State {
     version: u8,
     language: String,
     gain_db: i32,
@@ -107,6 +108,10 @@ impl Panel {
         if self.tools.protect_session {
             return Ok(());
         }
+        self.snapshot(s)?.write(&s.home.join(FILE), self.lang)
+    }
+
+    pub(super) fn snapshot(&self, s: &Settings) -> Result<State> {
         let ses = &self.session;
         let mut state = State {
             version: 1,
@@ -131,15 +136,11 @@ impl Panel {
         state
             .shelf
             .files(|p| p.strip_prefix(&s.home).unwrap_or(p).to_owned());
-        let bytes = serde_json::to_vec_pretty(&state)?;
-        if bytes.len() as u64 > LIMIT {
-            return Err(self.lang.session_invalid().into());
-        }
-        library::atomic_write(&s.home.join(FILE), &bytes, true)
+        Ok(state)
     }
 
     pub(super) fn restore(&mut self, s: &Settings) -> Result<()> {
-        let result = self.read_session(s);
+        let result = self.read_session(s, FILE);
         self.tools.protect_session = result.is_err();
         if result.is_err() && !s.explicit.gain {
             self.session.db = self.session.db.min(0);
@@ -147,10 +148,12 @@ impl Panel {
         result
     }
 
-    fn read_session(&mut self, s: &Settings) -> Result<()> {
-        let file = match File::open(s.home.join(FILE)) {
+    pub(super) fn read_session(&mut self, s: &Settings, file_name: &str) -> Result<()> {
+        let file = match File::open(s.home.join(file_name)) {
             Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if file_name == FILE && e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(())
+            }
             Err(e) => return Err(e.into()),
         };
         let mut data = Vec::new();
@@ -168,10 +171,18 @@ impl Panel {
         for board in &state.shelf.setlist {
             board.validate()?;
         }
-        self.tools.song = 0;
-        if !s.explicit.language {
-            self.lang = Language::parse(&state.language)?;
+        let language = if s.explicit.language {
+            self.lang
+        } else {
+            Language::parse(&state.language)?
+        };
+        // Validate every fallible part before replacing the current preferences.
+        if !s.explicit.board {
+            let saved = state.saved.unwrap_or_else(|| state.board.clone());
+            self.session.resume(state.board, saved)?;
         }
+        self.tools.song = 0;
+        self.lang = language;
         self.deck.compact = state.compact;
         self.tools.compare.enabled = state.matching;
         self.session.trails = !state.trails_off;
@@ -194,10 +205,16 @@ impl Panel {
         if !input || !output {
             self.message = self.lang.route_missing().into();
         }
-        if !s.explicit.board {
-            let saved = state.saved.unwrap_or_else(|| state.board.clone());
-            ses.resume(state.board, saved)?;
-        }
         Ok(())
+    }
+}
+
+impl State {
+    pub(super) fn write(&self, path: &Path, lang: Language) -> Result<()> {
+        let bytes = serde_json::to_vec_pretty(self)?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(lang.session_invalid().into());
+        }
+        library::atomic_write(path, &bytes, true)
     }
 }

@@ -38,8 +38,8 @@ impl Live {
                 0
             },
             time: (pos * 10.).round() as u32,
-            column: if p.tools.duration > 0. {
-                (pos / p.tools.duration * width as f32) as u16
+            column: if p.session.transport.duration() > 0. {
+                (pos / p.session.transport.duration() * width as f32) as u16
             } else {
                 0
             },
@@ -74,7 +74,7 @@ impl Display {
         let animated = status.is_some()
             && !panel.deck.help
             && (matches!(panel.tools.page, Page::Calibrate | Page::Performance)
-                || (panel.tools.page == Page::Jam && panel.tools.mix.tuner));
+                || (panel.tools.page == Page::Jam && panel.session.transport.mix.tuner));
         if dirty || status != self.status || animated {
             self.status = status;
             let area = Rect::from(backend.size()?);

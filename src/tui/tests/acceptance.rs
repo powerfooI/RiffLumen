@@ -102,14 +102,14 @@ fn modal_help_and_language_never_type_into_names_or_search() {
         keys(&mut p, s, "my Q 录音");
         keys(&mut p, s, "音色音色音色音色音色音色音色音色尾声");
         assert!(screen(&mut p, s, 40, 13).replace(' ', "").contains("尾声▏"));
-        let original = (p.tools.name.clone(), p.tools.query.clone());
+        let original = (p.tools.save.name.clone(), p.tools.query.clone());
         click(&mut p, s, |h| matches!(h, Hit::Key(KeyCode::F(1))));
         assert!(p.deck.help);
         key(&mut p, s, KeyCode::F(6));
         key(&mut p, s, KeyCode::Esc);
         assert!(!p.deck.help);
         assert_eq!(p.tools.page, page);
-        assert_eq!((p.tools.name.clone(), p.tools.query.clone()), original);
+        assert_eq!((p.tools.save.name.clone(), p.tools.query.clone()), original);
         key(&mut p, s, KeyCode::F(1));
         assert!(p.deck.help);
         key(&mut p, s, KeyCode::Esc);
@@ -134,7 +134,7 @@ fn overwrite_requires_a_second_press_and_keeps_the_name_visible() {
     key(&mut p, s, KeyCode::Delete);
     keys(&mut p, s, &name);
     key(&mut p, s, KeyCode::Enter);
-    assert!(p.tools.confirm);
+    assert!(p.tools.save.confirm);
     let mut repeat = KeyEvent::from(KeyCode::Enter);
     repeat.kind = KeyEventKind::Repeat;
     p.dispatch(repeat, s).unwrap();
@@ -210,15 +210,21 @@ fn practice_header_bypass_does_not_set_a_loop_marker() {
     let mut p = panel();
     keys(&mut p, &s, "bj");
     assert!(p.session.bypass);
-    p.tools.a = 1.;
-    p.tools.b = 2.;
+    p.session.transport.region_start = 1.;
+    p.session.transport.region_end = 2.;
     click(&mut p, &s, |h| matches!(h, Hit::Key(KeyCode::Char('b'))));
     assert!(!p.session.bypass);
-    assert_eq!((p.tools.a, p.tools.b), (1., 2.));
+    assert_eq!(
+        (
+            p.session.transport.region_start,
+            p.session.transport.region_end
+        ),
+        (1., 2.)
+    );
     key(&mut p, &s, KeyCode::BackTab);
     assert_eq!(p.tools.jam, 5);
     key(&mut p, &s, KeyCode::Right);
-    assert_eq!(p.tools.key, 1);
+    assert_eq!(p.session.transport.semitones, 1);
 }
 
 #[test]

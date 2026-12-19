@@ -41,7 +41,7 @@ impl Panel {
                         if s.midi.is_none() {
                             return Err(self.lang.midi_disabled().into());
                         }
-                        self.tools.learn = Some(super::workbench::Learn::Scene(i));
+                        self.tools.midi.learn = Some(super::midi::Learn::Scene(i));
                         self.message = self.lang.midi_learn().into();
                         return Ok(());
                     }

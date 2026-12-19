@@ -33,7 +33,7 @@ cargo run --release --locked -- --list
 cargo run --release --locked
 ```
 
-1. Monitoring always starts off. MASTER starts at 0 dB on first use. The TUI restores your last session on subsequent runs. **Turn down your headphones or speakers before you start monitoring.** For the previous starting level, run `cargo run --release -- --gain -18`. A terminal of at least 100 × 30 works best. Smaller windows use a compact layout.
+1. Monitoring always starts off. MASTER starts at 0 dB on first use. The TUI restores your last session on subsequent runs and offers [recovery after an interruption](docs/manual.md#recover-after-an-interruption). **Turn down your headphones or speakers before you start monitoring.** For the previous starting level, run `cargo run --release -- --gain -18`. A terminal of at least 100 × 30 works best. Smaller windows use a compact layout.
 2. Check that IN receives your dry instrument signal and OUT feeds your headphones or speakers. For an Ampero II Stomp, the defaults are CH 07 in and CH 01–02 out. On macOS, allow your terminal to access audio input when prompted.
 3. Press **Space** to monitor, **5** to try STRIKE and **B** to compare the dry signal. Use **+** and **−** to adjust the level gradually. If you hear the guitar twice, check [direct monitoring](docs/ampero.md).
 4. Press **X** to edit the chain and **S** to save. Press **J** for practice, then **R** to start or stop recording. Press **Y** on the practice page to play the same dry take through different presets.
@@ -87,7 +87,7 @@ RiffLumen records a mono dry track and a stereo effects track together. Replay t
 | Play | **1–9** and **0** recall factory presets. **F2–F5** recall user slots. **M** mutes the monitor. **G** starts calibration. |
 | Compare | **A** pins the current rig and selects a copy. Load another preset, then press **Tab** on the comparison page or **F7** while playing. **N** toggles [monitor loudness matching](docs/manual.md#comparing-two-tones). |
 | Scenes | **V** opens [Scenes](docs/manual.md#scenes). **D** creates Clean, Rhythm and Lead from a board with empty slots. **F10–F12** recall them. **P** on this page toggles trails. |
-| Performance | **H** on the board or **F9** shows DSP time, queue usage, XRUN and input/output peaks. Run [doctor](docs/lab.md#offline-buffer-check) for an offline estimate. |
+| Performance | **H** on the board or **F9** shows [DSP time, callback P99, XRUN causes and limiter activity](docs/manual.md#performance). Run [doctor](docs/lab.md#offline-buffer-check) for an offline estimate. |
 | Edit | **Ctrl+Z** undoes edits and **Ctrl+Y** redoes them. Press **X**. Drag effects from the bank or move cards between A, B and POST. Select a parameter with **Tab** and adjust with the arrow keys or mouse wheel. |
 | Browse and save | Press **L** for the local library and **/** to search. Use `*` to star a preset, model or cabinet and **F** to cycle All, Favorites and Recent. Press **S** to save and **Tab** to target a plug-in slot. |
 | Looper and drums | **U** opens the [phrase looper](docs/manual.md#phrase-looper-and-drums). Press **Enter** to record, play or overdub. **D** changes the drum pattern. **P** stops the loop and **W** exports it. |

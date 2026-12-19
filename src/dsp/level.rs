@@ -26,17 +26,20 @@ impl Dynamics {
             close: decay(fs, 3.),
         }
     }
-    pub fn limit(&mut self, block: &mut [Frame], ceiling: f32, release_ms: f32) {
+    pub fn limit(&mut self, block: &mut [Frame], ceiling: f32, release_ms: f32) -> f32 {
+        let mut minimum = 1_f32;
         let release = decay(self.rate, release_ms);
         for x in block {
             let peak = x[0].abs().max(x[1].abs());
             self.peak = peak.max(self.peak * release);
             if self.peak > ceiling {
                 let g = ceiling / self.peak;
+                minimum = minimum.min(g);
                 x[0] *= g;
                 x[1] *= g;
             }
         }
+        minimum
     }
     pub fn run(&mut self, kind: Kind, block: &mut [Frame], p: [f32; 3]) {
         let threshold = db(p[0]);
