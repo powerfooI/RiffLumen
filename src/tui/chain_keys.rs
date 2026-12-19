@@ -77,7 +77,7 @@ impl Panel {
             }
             KeyCode::Char('d' | 'D') | KeyCode::Delete if row > 0 => {
                 let mut next = board.clone();
-                next.lanes[lane].remove(idx);
+                Slot { lane, index: idx }.remove(&mut next)?;
                 self.apply(next)?;
                 self.tools.row = row.min(count - 1);
                 self.tools.param = 0;

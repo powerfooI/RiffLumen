@@ -305,3 +305,39 @@ fn stopped_session_republishes_monitor_and_practice_settings_on_attach() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn missing_assets_preserve_live_sound_and_redo() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let board = Preset::empty("Dry");
+    let (mut session, mut driver) = start(
+        board.clone(),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    let mut changed = board.clone();
+    changed.level_db = -6;
+    session.apply(changed.clone())?;
+    session.undo()?;
+    for kind in [Kind::Nam, Kind::Ir] {
+        let mut missing = board.clone();
+        missing.lanes[0].push(Pedal::asset(
+            kind,
+            dir.path().join(if kind == Kind::Nam {
+                "missing.nam"
+            } else {
+                "missing.wav"
+            }),
+        ));
+        assert!(session.apply(missing).is_err());
+        assert_eq!(session.board(), &board);
+        assert!(!session.dirty());
+        assert_eq!(session.history(), (0, 1));
+        assert_eq!(driver.block(&[0.125; 128])[127], [0.125; 2]);
+    }
+    session.redo()?;
+    assert_eq!(session.board(), &changed);
+    Ok(())
+}

@@ -77,11 +77,12 @@ impl Macro {
             if delta.is_some() && kind == Kind::Echo {
                 fx.values[0] = 0;
             }
-            if kind == Kind::Gain {
-                p.lanes[l].insert(0, fx);
+            let index = if kind == Kind::Gain {
+                0
             } else {
-                p.lanes[l].push(fx);
-            }
+                p.lanes[l].len()
+            };
+            Slot { lane: l, index }.insert(p, fx)?;
             self.locate(p).unwrap()
         };
         let linked = if matches!(self, Self::Space) {
@@ -274,8 +275,21 @@ impl Slot {
             return Err("Effect chain full".into());
         }
         self.check_gap(board)?;
+        if self.lane == 0 {
+            // Do not silently grow an oversized legacy prefix on insertion.
+            board.routing.prefix = board.shared_slots() as u8;
+        }
         board.lanes[self.lane].insert(self.index, pedal);
         Ok(())
+    }
+
+    pub fn remove(self, board: &mut Preset) -> Result<Pedal> {
+        self.pedal(board).ok_or("Invalid source pedal")?;
+        let removed = board.lanes[self.lane].remove(self.index);
+        if self.lane == 0 {
+            board.routing.prefix = board.shared_slots() as u8;
+        }
+        Ok(removed)
     }
 
     fn check_gap(self, board: &Preset) -> Result<()> {
@@ -305,8 +319,13 @@ impl Slot {
         gap.check_gap(board)?;
         let gap = self.destination(gap);
         if self != gap {
+            // Same-lane moves keep the split at its original position.
+            let shared = board.shared_slots();
             let pedal = board.lanes[self.lane].remove(self.index);
             board.lanes[gap.lane].insert(gap.index, pedal);
+            if self.lane == 0 || gap.lane == 0 {
+                board.routing.prefix = shared.min(board.lanes[0].len()) as u8;
+            }
         }
         Ok(gap)
     }
@@ -335,5 +354,34 @@ mod tests {
             .move_to(&mut board, Slot { lane: 2, index: 99 })
             .is_err());
         assert_eq!(board, unchanged);
+    }
+
+    #[test]
+    fn an_oversized_legacy_prefix_does_not_swallow_a_new_pedal() -> Result<()> {
+        let mut p = crate::preset::factory(5);
+        p.routing.prefix = 8;
+        p.validate()?;
+        assert_eq!(p.shared_slots(), 2);
+        Slot { lane: 0, index: 2 }.insert(&mut p, Pedal::new(Kind::Tilt))?;
+        assert_eq!(p.routing.prefix, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn cross_lane_move_clamps_the_shared_count_without_losing_scene_or_cc() -> Result<()> {
+        let mut p = crate::preset::factory(5);
+        p.routing.prefix = 2;
+        p.lanes[0][0].bind(0, 47);
+        p.seed_scenes()?;
+        let original = p.lanes[0][0].clone();
+        let a = Slot { lane: 0, index: 0 };
+        let end = a.move_to(&mut p, Slot { lane: 0, index: 2 })?;
+        assert_eq!(p.routing.prefix, 2);
+        let post = end.move_to(&mut p, Slot { lane: 2, index: 0 })?;
+        assert_eq!(p.routing.prefix, 1);
+        assert_eq!(post.pedal(&p), Some(&original));
+        post.move_to(&mut p, a)?;
+        assert_eq!(p.routing.prefix, 1);
+        p.validate()
     }
 }

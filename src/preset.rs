@@ -309,6 +309,11 @@ impl Preset {
             lanes: Default::default(),
         }
     }
+    /// Older v1 files can retain a count larger than the current A lane.
+    /// Keep them readable and edit from the same split point the rack uses.
+    pub fn shared_slots(&self) -> usize {
+        usize::from(self.routing.prefix).min(self.lanes[0].len())
+    }
     pub fn pedals(&self) -> impl Iterator<Item = &Pedal> {
         self.lanes.iter().flatten()
     }

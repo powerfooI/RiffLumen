@@ -98,7 +98,7 @@ impl Screen<'_> {
                     let (shared, a) = a.split_at(if b.is_empty() {
                         0
                     } else {
-                        (r.prefix as usize).min(a.len())
+                        board.shared_slots()
                     });
                     let bands = r.hz > 0 && !b.is_empty();
                     for (offset, label, units, tint) in [
@@ -142,11 +142,7 @@ impl Screen<'_> {
                 let mut rows = vec![
                     (
                         l.route_prefix(),
-                        format!(
-                            "{} / {}",
-                            (r.prefix as usize).min(board.lanes[0].len()),
-                            board.lanes[0].len()
-                        ),
+                        format!("{} / {}", board.shared_slots(), board.lanes[0].len()),
                     ),
                     (
                         l.route_split(),

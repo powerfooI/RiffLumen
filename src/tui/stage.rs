@@ -21,6 +21,7 @@ impl Panel {
             _ => return Ok(()),
         };
         let mut next = self.session.board().clone();
+        let shared = next.shared_slots();
         let r = &mut next.routing;
         let edit = |x: i16, min, max, reset| {
             if step == 0 {
@@ -30,7 +31,7 @@ impl Panel {
             }
         };
         match i {
-            0 => r.prefix = edit(r.prefix as i16, 0, next.lanes[0].len() as i16, 0) as u8,
+            0 => r.prefix = edit(shared as i16, 0, next.lanes[0].len() as i16, 0) as u8,
             1 => {
                 let hz = r.hz as i16;
                 r.hz = if step == 0 || (step < 0 && hz <= 40) {

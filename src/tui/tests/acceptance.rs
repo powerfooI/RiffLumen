@@ -256,3 +256,82 @@ fn stopped_transport_rejects_live_actions_and_bypass_cancels_calibration() {
     assert!(p.session.bypassed());
     assert_eq!(p.session.board(), &factory(1));
 }
+
+#[test]
+fn deleting_a_shared_slot_keeps_the_first_routing_step_and_undo_in_sync() {
+    let f = Fixture::new("shared-slots");
+    let s = &f.0;
+    let mut p = panel();
+    keys(&mut p, s, "6w]]wx");
+    key(&mut p, s, KeyCode::Down);
+    let original = p.session.board().clone();
+    assert_eq!(original.routing.prefix, 2);
+    let before = p.session.history().0;
+    key(&mut p, s, KeyCode::Delete);
+    assert_eq!(p.session.board().lanes[0].len(), 1);
+    assert_eq!(p.session.board().routing.prefix, 1);
+    assert_eq!(p.session.history().0, before + 1);
+    p.remember(s).unwrap();
+    let mut restored = panel();
+    restored.restore(s).unwrap();
+    assert_eq!(restored.session.board(), p.session.board());
+    keys(&mut p, s, "xw[");
+    assert_eq!(p.session.board().routing.prefix, 0);
+    assert_eq!(p.session.history().0, before + 2);
+    p.session.undo().unwrap();
+    assert_eq!(p.session.board().routing.prefix, 1);
+    p.session.undo().unwrap();
+    assert_eq!(p.session.board(), &original);
+    p.session.redo().unwrap();
+    assert_eq!(p.session.board().routing.prefix, 1);
+    p.session.redo().unwrap();
+    assert_eq!(p.session.board().routing.prefix, 0);
+}
+
+#[test]
+fn dragging_a_pedal_and_moving_it_by_key_commit_the_same_edit() {
+    let s = Settings::default();
+    let mut keyboard = panel();
+    let mut mouse = panel();
+    for p in [&mut keyboard, &mut mouse] {
+        keys(p, &s, "6w]]wx");
+        key(p, &s, KeyCode::Down);
+    }
+    let before = mouse.session.board().clone();
+    let history = mouse.session.history().0;
+    keys(&mut keyboard, &s, "V");
+    screen(&mut mouse, &s, 110, 34);
+    let cell = |slot| {
+        let (rect, _) = mouse
+            .deck
+            .hits
+            .iter()
+            .find(|(_, h)| matches!(h,Hit::Pedal(s) if *s == slot))
+            .unwrap();
+        (rect.x + 1, rect.y)
+    };
+    let from = cell(Slot { lane: 0, index: 0 });
+    let gap = cell(Slot { lane: 1, index: 2 });
+    let left = MouseButton::Left;
+    for (kind, (column, row)) in [
+        (MouseEventKind::Down(left), from),
+        (MouseEventKind::Drag(left), gap),
+        (MouseEventKind::Up(left), gap),
+    ] {
+        let event = MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        let _ = mouse.input(Event::Mouse(event), &s).transpose().unwrap();
+    }
+    assert_eq!(keyboard.session.board(), mouse.session.board());
+    for p in [&mut keyboard, &mut mouse] {
+        assert_eq!(p.session.history().0, history + 1);
+        assert_eq!(p.session.board().routing.prefix, 1);
+        assert_eq!((p.tools.lane, p.tools.row), (1, 3));
+        p.session.undo().unwrap();
+        assert_eq!(p.session.board(), &before);
+    }
+}
