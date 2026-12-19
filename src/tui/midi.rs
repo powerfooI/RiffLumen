@@ -1,6 +1,11 @@
 //! Translate MIDI input according to the current page and learn target.
-use super::{KeyCode, Page::*, Panel, Settings};
-use rifflumen::{preset::Preset, session::Program, Result};
+use super::{Page::*, Panel, Settings};
+use rifflumen::{
+    practice::looper::Action,
+    preset::Preset,
+    session::{Program, Song},
+    Result,
+};
 
 #[derive(Default)]
 pub(super) struct Bindings {
@@ -51,10 +56,8 @@ impl Panel {
                     && !self.session.board().scene_cc.contains(&Some(n)) =>
                 {
                     if pressed {
-                        self.loop_key(
-                            [KeyCode::Enter, KeyCode::Char('p'), KeyCode::Char('y')]
-                                [(n - 90) as usize],
-                            s,
+                        self.session.loop_action(
+                            [Action::Record, Action::Stop, Action::Undo][usize::from(n - 90)],
                         )?;
                     }
                 }
@@ -66,11 +69,7 @@ impl Panel {
                     && !self.session.board().scene_cc.contains(&Some(n)) =>
                 {
                     if pressed && !self.tools.shelf.setlist.is_empty() {
-                        self.song_key(if n == 93 {
-                            KeyCode::PageUp
-                        } else {
-                            KeyCode::PageDown
-                        })?;
+                        self.recall_song(if n == 93 { Song::Previous } else { Song::Next })?;
                         next = None;
                         self.session.sync();
                     }

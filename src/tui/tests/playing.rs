@@ -134,7 +134,9 @@ fn resume_restores_unsaved_board_and_explicit_overrides_win() {
     assert_eq!(resumed.lang, Language::Chinese);
     assert_eq!(resumed.session.board(), p.session.board());
     assert_eq!(resumed.session.saved(), &factory(4));
-    assert!(resumed.session.dirty() && resumed.tools.compare.enabled && resumed.deck.compact);
+    assert!(
+        resumed.session.dirty() && resumed.session.comparison().enabled && resumed.deck.compact
+    );
     assert_eq!(resumed.session.db, -1);
     assert!(resumed.session.monitor.is_none());
     let mut cli = panel();
@@ -201,7 +203,7 @@ fn measure(p: &mut Panel) {
     let start = Instant::now();
     loop {
         p.poll_match().unwrap();
-        if !p.tools.compare.pending() {
+        if !p.session.comparison().pending() {
             break;
         }
         assert!(start.elapsed() < Duration::from_secs(10));
@@ -219,20 +221,20 @@ fn matching_only_attenuates_and_follows_the_selected_side() {
     louder.level_db = 9;
     p.apply(louder.clone()).unwrap();
     measure(&mut p);
-    assert!((p.tools.compare.trim + 9.).abs() < 0.01);
+    assert!((p.session.comparison().trim + 9.).abs() < 0.01);
     assert_eq!(p.session.board(), &louder);
     p.session.bypass = true;
     p.swap().unwrap();
     assert!(p.session.bypass);
-    assert_eq!(p.tools.compare.trim, 0.);
+    assert_eq!(p.session.comparison().trim, 0.);
     measure(&mut p);
-    assert_eq!(p.tools.compare.trim, 0.);
+    assert_eq!(p.session.comparison().trim, 0.);
     assert_eq!(p.session.board(), &original);
     p.swap().unwrap();
-    assert!((p.tools.compare.trim + 9.).abs() < 0.01);
+    assert!((p.session.comparison().trim + 9.).abs() < 0.01);
     keys(&mut p, &s, "n");
     measure(&mut p);
-    assert_eq!(p.tools.compare.trim, 0.);
+    assert_eq!(p.session.comparison().trim, 0.);
     assert_eq!(p.session.db, 0);
 }
 
@@ -268,7 +270,7 @@ fn clicking_stars_filters_and_comparison_cards_routes_to_the_right_side() {
     click(&mut p, |h| matches!(h, Hit::Key(KeyCode::Right)));
     assert_eq!(p.session.board(), &factory(4));
     click(&mut p, |h| matches!(h, Hit::Key(KeyCode::Char('n'))));
-    assert!(p.tools.compare.enabled);
+    assert!(p.session.comparison().enabled);
 }
 
 #[test]
@@ -293,17 +295,17 @@ fn changed_reference_rejects_stale_results_and_keeps_silent_takes_unmatched() {
     wav.finalize().unwrap();
     keys(&mut p, s, "5an");
     p.poll_match().unwrap();
-    assert!(p.tools.compare.pending());
+    assert!(p.session.comparison().pending());
     p.load_track(file, true).unwrap();
     let start = Instant::now();
     while p.session.transport.decoding() {
-        p.poll_track().unwrap();
+        p.session.poll_track().unwrap();
         assert!(start.elapsed() < Duration::from_secs(10));
         std::thread::sleep(Duration::from_millis(3));
     }
     measure(&mut p);
-    assert!(p.tools.compare.level(p.session.board()).is_none());
-    assert_eq!(p.tools.compare.trim, 0.);
+    assert!(p.session.comparison().level(p.session.board()).is_none());
+    assert_eq!(p.session.comparison().trim, 0.);
     assert_eq!(p.tools.page, Page::Compare);
 }
 
@@ -516,4 +518,64 @@ fn models_and_cabinets_have_independent_favorite_views() {
         assert_eq!(p.tools.catalog.len(), 1);
     }
     assert_eq!(p.tools.shelf.favorites.len(), 2);
+}
+
+#[test]
+fn practice_and_looper_restore_the_same_click_volume_and_tempo() {
+    let s = Settings::default();
+    let mut p = panel();
+    keys(&mut p, &s, "jk");
+    assert_eq!(p.session.transport.mix.click, 25);
+    for key in [KeyCode::Down, KeyCode::Down, KeyCode::Right, KeyCode::Right] {
+        p.dispatch(key.into(), &s).unwrap();
+    }
+    keys(&mut p, &s, "ku");
+    assert_eq!(p.tools.page, Page::Looper);
+    assert_eq!(p.session.transport.mix.click, 0);
+    keys(&mut p, &s, "k");
+    assert_eq!(p.session.transport.mix.click, 35);
+    p.dispatch(KeyCode::Right.into(), &s).unwrap();
+    keys(&mut p, &s, "kjk");
+    assert_eq!(p.tools.page, Page::Jam);
+    assert_eq!(p.session.transport.mix.bpm, 101);
+    assert_eq!(p.session.transport.mix.click, 35);
+}
+
+#[test]
+fn midi_and_keyboard_apply_the_same_looper_and_song_rules() {
+    use rifflumen::{midi::Message, Diagnostic};
+    let s = Settings::default();
+    let mut pedal = panel();
+    let mut keyboard = panel();
+    for p in [&mut pedal, &mut keyboard] {
+        keys(p, &s, "d5w6w");
+    }
+    let press = |number| Message::Control { number, value: 127 };
+    for (cc, key) in [(94, KeyCode::PageDown), (93, KeyCode::PageUp)] {
+        pedal.midi_events([press(cc), press(cc)], &s).unwrap();
+        keyboard.dispatch(key.into(), &s).unwrap();
+        assert_eq!(pedal.tools.song, keyboard.tools.song);
+        assert_eq!(pedal.session.board(), keyboard.session.board());
+    }
+    for p in [&mut pedal, &mut keyboard] {
+        keys(p, &s, "du");
+    }
+    for (cc, key) in [
+        (90, KeyCode::Enter),
+        (91, KeyCode::Char('p')),
+        (92, KeyCode::Char('y')),
+    ] {
+        let a = pedal.midi_events([press(cc)], &s).unwrap_err();
+        let b = keyboard.dispatch(key.into(), &s).unwrap_err();
+        for error in [a, b] {
+            assert!(matches!(
+                error.downcast_ref::<Diagnostic>(),
+                Some(Diagnostic::MonitorRequired)
+            ));
+            assert_eq!(
+                Language::Chinese.describe(error.as_ref()),
+                Language::Chinese.monitor_record()
+            );
+        }
+    }
 }

@@ -209,8 +209,8 @@ impl Screen<'_> {
             self.hits.push((slot, Hit::Key(KeyCode::F(7))));
             next += 7;
         }
-        if p.tools.compare.enabled && next + 9 <= tail {
-            let cmp = &p.tools.compare;
+        if p.session.comparison().enabled && next + 9 <= tail {
+            let cmp = p.session.comparison();
             let tag = if cmp.pending() {
                 "MATCH …".into()
             } else {

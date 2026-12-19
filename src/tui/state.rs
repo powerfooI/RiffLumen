@@ -3,7 +3,7 @@ use super::{library, Language, Panel, Preset, Result, Settings};
 use library::Entry;
 use rifflumen::{
     audio::Endpoint,
-    session::{Selection, MASTER_LIMIT_DB},
+    session::{absolute_assets, Selection, MASTER_LIMIT_DB, MAX_SONGS},
 };
 use serde::{Deserialize, Serialize};
 use std::{fs::File, io::Read, path::Path};
@@ -93,15 +93,6 @@ pub(super) struct State {
     compact: bool,
 }
 
-pub(super) fn absolute_assets(mut board: Preset) -> Result<Preset> {
-    for pedal in board.lanes.iter_mut().flatten() {
-        if let Some(file) = &mut pedal.file {
-            *file = std::path::absolute(&*file)?;
-        }
-    }
-    Ok(board)
-}
-
 impl Panel {
     pub(super) fn remember(&self, s: &Settings) -> Result<()> {
         // A failed load may be recoverable on a later run (e.g. an offline IR drive).
@@ -129,7 +120,7 @@ impl Panel {
                 .then(|| absolute_assets(ses.saved().clone()))
                 .transpose()?,
             shelf: self.tools.shelf.clone(),
-            matching: self.tools.compare.enabled,
+            matching: self.session.comparison().enabled,
             trails_off: !ses.trails,
             compact: self.deck.compact,
         };
@@ -165,7 +156,7 @@ impl Panel {
         if state.version != 1 || !(-MASTER_LIMIT_DB..=MASTER_LIMIT_DB).contains(&state.gain_db) {
             return Err(self.lang.session_invalid().into());
         }
-        if state.shelf.setlist.len() > super::stage::SONGS {
+        if state.shelf.setlist.len() > MAX_SONGS {
             return Err(self.lang.session_invalid().into());
         }
         for board in &state.shelf.setlist {
@@ -184,7 +175,7 @@ impl Panel {
         self.tools.song = 0;
         self.lang = language;
         self.deck.compact = state.compact;
-        self.tools.compare.enabled = state.matching;
+        self.session.set_matching(state.matching);
         self.session.trails = !state.trails_off;
         state.shelf.files(|p| s.home.join(p));
         self.tools.shelf = state.shelf;

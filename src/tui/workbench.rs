@@ -36,7 +36,6 @@ pub(super) struct Tools {
     pub catalog: library::Catalog,
     pub shelf: super::state::Shelf,
     pub protect_session: bool,
-    pub compare: super::compare::Comparison,
     pub library_return: Page,
     pub query: Option<String>,
     pub save: super::browser::SaveForm,

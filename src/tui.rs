@@ -248,10 +248,11 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
     }
     let mut dirty = true;
     'refresh: loop {
-        dirty |=
-            p.tools.compare.pending() || p.session.input.pending() || p.session.output.pending();
+        dirty |= p.session.comparison().pending()
+            || p.session.input.pending()
+            || p.session.output.pending();
         let decoding = p.session.transport.decoding();
-        if let Err(e) = p.poll_track() {
+        if let Err(e) = p.session.poll_track() {
             p.message = p.lang.describe(e.as_ref());
         }
         dirty |= decoding != p.session.transport.decoding();
@@ -297,7 +298,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
                 || midi.is_some()
                 || backup.as_ref().is_some_and(recovery::Recovery::pending)
                 || p.session.transport.decoding()
-                || p.tools.compare.pending())
+                || p.session.comparison().pending())
                 && (Instant::now() >= deadline
                     || !event::poll(deadline.saturating_duration_since(Instant::now()))?)
             {

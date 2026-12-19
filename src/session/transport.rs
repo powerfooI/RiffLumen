@@ -28,6 +28,7 @@ pub struct Transport {
     pub last_take: Option<PathBuf>,
     source: Option<Source>,
     decoder: Option<JoinHandle<Result<Source>>>,
+    pub(super) last_click: u8,
     last_tap: Option<Instant>,
 }
 
@@ -60,7 +61,7 @@ impl Transport {
         Ok(())
     }
 
-    pub fn tap(&mut self, now: Instant) {
+    pub(super) fn tap(&mut self, now: Instant) {
         if let Some(last) = self.last_tap.replace(now) {
             let interval = now.saturating_duration_since(last).as_secs_f32();
             if (0.2..=2.).contains(&interval) {
@@ -95,6 +96,7 @@ impl Session {
             m.practice.region(0., 0.);
             m.practice.play(true);
         }
+        self.comparison.reset_source();
         t.source = Some(next);
         t.region_start = 0.;
         t.region_end = 0.;
