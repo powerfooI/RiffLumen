@@ -42,10 +42,8 @@ impl Panel {
                     (Hit::Timeline, MouseEventKind::Down(MouseButton::Left)) => {
                         let progress = f32::from(m.column - area.x) / f32::from(area.width);
                         self.session
-                            .monitor
-                            .as_ref()?
-                            .practice
-                            .seek(progress * self.session.transport.duration());
+                            .seek(progress * self.session.transport.duration())
+                            .ok()?;
                         Some(KeyCode::Null.into())
                     }
                     // B on the keyboard marks a region in Practice. The header
@@ -198,9 +196,9 @@ impl Panel {
                 self.choose_scene(n as usize - '1' as usize)?
             }
 
-            KeyCode::Char('n' | 'N') | KeyCode::F(8) => {
-                self.tools.compare.enabled = !self.tools.compare.enabled
-            }
+            KeyCode::Char('n' | 'N') | KeyCode::F(8) => self
+                .session
+                .set_matching(!self.session.comparison().enabled),
             KeyCode::Char('h' | 'H') if self.tools.page != Page::Jam => {
                 self.tools.open(Page::Performance)
             }
@@ -275,7 +273,7 @@ impl Panel {
             KeyCode::Char('l' | 'L') => self.browse(settings)?,
             KeyCode::Char('s' | 'S') => self.tools.begin_save(&self.session.board().name),
             KeyCode::Char('t' | 'T') => {
-                self.session.transport.mix.tuner = !self.session.transport.mix.tuner;
+                self.session.toggle_tuner();
                 self.tools.page = Page::Jam;
             }
             KeyCode::Char('r' | 'R') => self.record(settings)?,

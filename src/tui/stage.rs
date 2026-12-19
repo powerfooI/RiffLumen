@@ -1,6 +1,6 @@
 use super::{cycle, KeyCode, Panel, Result};
 
-pub(super) const SONGS: usize = 24;
+use rifflumen::session::Song;
 pub(super) const ROUTE_ROWS: usize = 11;
 
 impl Panel {
@@ -60,19 +60,7 @@ impl Panel {
         let n = list.len();
         let i = t.song;
         match key {
-            KeyCode::Char('w' | 'W') => {
-                if n >= SONGS {
-                    return Err(self.lang.list_full().into());
-                }
-                let board = super::state::absolute_assets(self.session.board().clone())?;
-                // Reserve half of session.json for the current edit, its saved
-                // revision, file collections and endpoint preferences.
-                if serde_json::to_vec_pretty(&(list.as_slice(), &board))?.len() > 1024 * 1024 {
-                    return Err(self.lang.list_full().into());
-                }
-                list.push(board);
-                t.song = n;
-            }
+            KeyCode::Char('w' | 'W') => t.song = self.session.append_song(list)?,
             _ if n == 0 => {}
             KeyCode::Down | KeyCode::Up => t.song = cycle(i, n, key == KeyCode::Down),
             KeyCode::Left | KeyCode::Right => {
@@ -88,18 +76,18 @@ impl Panel {
                 list.remove(i);
                 t.song = i.min(list.len().saturating_sub(1));
             }
-            KeyCode::Enter | KeyCode::PageDown | KeyCode::PageUp => {
-                let j = if key == KeyCode::Enter {
-                    i
-                } else {
-                    cycle(i, n, key == KeyCode::PageDown)
-                };
-                let board = list[j].clone();
-                self.recall(board)?;
-                self.tools.song = j;
-            }
+            KeyCode::Enter => self.recall_song(Song::Current)?,
+            KeyCode::PageDown => self.recall_song(Song::Next)?,
+            KeyCode::PageUp => self.recall_song(Song::Previous)?,
             _ => {}
         }
+        Ok(())
+    }
+
+    pub(super) fn recall_song(&mut self, song: Song) -> Result<()> {
+        let t = &mut self.tools;
+        t.song = self.session.recall_song(&t.shelf.setlist, t.song, song)?;
+        t.reset_cursor();
         Ok(())
     }
 }

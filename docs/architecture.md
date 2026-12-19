@@ -19,6 +19,9 @@ cargo doc --locked --no-deps --open
 | audio, midi | Device callbacks, channel routing, bounded telemetry, calibration, stream handoff and MIDI input |
 | session | Active preset, history, comparisons, monitoring lifecycle and committed routes |
 | session/programs | MIDI program order, save destinations and save-point updates |
+| session/comparison | A/B measurement worker, cache and monitor correction |
+| session/setlist | Rig snapshots, setlist limits and transactional recall |
+| session/playback, session/looper | Shared practice, playback, loop and export commands |
 | session/transport | Track decoding, loop region, practice controls and recording across monitor restarts |
 | practice | Transport, re-amping, tempo, pitch, click, tuner and recording |
 | wav | Block streaming for offline rendering using the same Rack |
@@ -59,7 +62,9 @@ fn setup() -> Result<Session> {
 3. Call Session::sync after changing monitoring controls or channels. Handle Session::poll periodically on the control thread, including when the UI is idle. It completes device handoffs, reports errors and collects retired data.
 4. Read input and pre-limiter peaks from `Monitor::controls` by atomically swapping each peak with zero. Read the protected peak, attenuation and sustained warning with `Controls::take_limiter` once per meter refresh. Request `Controls::performance` only when displaying diagnostics. The reader calculates callback percentiles from fixed 256-sample windows.
 5. Use `Session::save_as` for named presets and plugin slots. On `NeedsConfirmation`, ask the user before retrying with replacement enabled. A named save synchronizes the controller name and related undo revisions without publishing an audio edit. A slot export leaves the current save point alone.
-6. Start a decode with `session.transport.load`, then call `Session::poll_track` until the request completes. Invalidate source-dependent loudness estimates when it returns true. Call `Session::sync` after changing the mix, looper, drums or transposition. Use `Session::toggle_recording` to start or finish a take.
+6. Start a decode with `session.transport.load`, then call `Session::poll_track` until the request completes. A successful load invalidates source-dependent loudness estimates. Use the playback and loop commands to apply practice controls. Use `Session::toggle_recording` to start or finish a take.
+7. Use `Session::swap_sides` and `Session::set_matching` for A/B comparison. Call `Session::poll_comparison` with the visibility of the comparison view. A single worker measures when matching is enabled or levels are requested.
+8. Keyboard and MIDI handlers map gestures to `Session::loop_action` and `Session::recall_song`. Keep key codes, page context, press detection and cursors in the frontend.
 
 Keep file preparation, device enumeration and UI work on the control side. The live audio callbacks never wait on them.
 
@@ -77,7 +82,7 @@ The standalone input callback owns the running DSP. The output callback consumes
 
 Controller::submit coalesces rapid edits in a single lock-free mailbox. Parameter changes reuse the graph. Structural changes build a replacement before publication and crossfade over one block. The old graph and control messages return to the control thread via a bounded queue. A full retirement queue defers an edit. A failed prepare leaves the previous processor and the pending update intact. Re-enabling a module clears its history to prevent old notes from returning.
 
-Each comparison side has a bounded timeline of board revisions and a shared save point for edits to one preset. The controller submits only the active revision to the live graph. Undo, redo and side changes publish the candidate before changing history. A single analysis worker prepares an independent rack and estimates gated, K-weighted stereo loudness. The terminal caches results for up to 16 boards and invalidates the cache when the source changes. A matched side change publishes the new graph and its monitor gain in a single mailbox edit. The callback interpolates reciprocal monitor gains over the raw crossfade after capture and before playback mixing. This keeps level-matched copies of the same signal at a constant amplitude throughout the transition. Block time and queue samples cross the callback boundary through atomics.
+Each comparison side has a bounded timeline of board revisions and a shared save point for edits to one preset. The controller submits only the active revision to the live graph. Undo, redo and side changes publish the candidate before changing history. A single analysis worker prepares an independent rack and estimates gated, K-weighted stereo loudness. The session caches results for up to 16 boards and invalidates the cache when the source changes. A matched side change publishes the new graph and its monitor gain in a single mailbox edit. The callback interpolates reciprocal monitor gains over the raw crossfade after capture and before playback mixing. This keeps level-matched copies of the same signal at a constant amplitude throughout the transition. Block time and queue samples cross the callback boundary through atomics.
 
 A live recall can retain one outgoing graph in its existing edit box. The outgoing send fades before the first active delay or reverb on each branch or the common bus. Later blocks skip processors before those sends and feed silence. The tail ends at the estimated rack duration, capped at eight seconds with a short fade. Another replacement fades any older tail over one block. Retirement space is reserved before taking an edit, including the slot for an ending tail. No callback loads files or destroys retired graphs.
 

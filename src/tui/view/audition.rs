@@ -20,7 +20,7 @@ impl Screen<'_> {
             height: h,
         } = area;
         let session = &p.session;
-        let cmp = &p.tools.compare;
+        let cmp = p.session.comparison();
         let mut boards = [
             session.board(),
             session.alternate().unwrap_or(session.board()),

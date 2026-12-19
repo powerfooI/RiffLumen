@@ -11,6 +11,16 @@ pub enum Diagnostic {
     DecoderBusy,
     DecoderStopped,
     MonitorRequired,
+    AnalysisFailed,
+    PlaybackMonitorRequired,
+    TrackRequired,
+    TakeRequired,
+    RecordingActive,
+    LoopNotEmpty,
+    LoopNotStopped,
+    LoopDirection,
+    SetlistFull,
+
     CallbackTimeout,
     MonitorStopped,
     InvalidInput,
@@ -30,6 +40,17 @@ impl fmt::Display for Diagnostic {
             Self::DecoderBusy => f.write_str("Wait for the current track to load."),
             Self::DecoderStopped => f.write_str("Track decoder stopped unexpectedly."),
             Self::MonitorRequired => f.write_str("Press Space to monitor before recording."),
+            Self::AnalysisFailed => f.write_str("Loudness analysis failed."),
+            Self::PlaybackMonitorRequired => f.write_str("Start monitoring before playback."),
+            Self::TrackRequired => f.write_str("Choose a track or take."),
+            Self::TakeRequired => f.write_str("Record a take before reamping."),
+            Self::RecordingActive => f.write_str("Finish recording first."),
+            Self::LoopNotEmpty => f.write_str("Clear the loop before changing the recording tap."),
+            Self::LoopNotStopped => f.write_str("Stop the loop before exporting."),
+            Self::LoopDirection => {
+                f.write_str("Return to forward playback at normal speed before overdubbing.")
+            }
+            Self::SetlistFull => f.write_str("Setlist full."),
             Self::TrackRead => {
                 f.write_str("Track read failed. Playback stopped. Reload the track.")
             }

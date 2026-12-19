@@ -1,8 +1,16 @@
 //! Shared desktop session. A frontend drives this from its control loop,
 //! polls device handoffs, and renders its own view of the committed preset.
+mod comparison;
 #[cfg(test)]
 mod offline;
+pub use comparison::Comparison;
+mod looper;
+mod playback;
+pub use looper::LoopControl;
+pub use playback::{Playback, PracticeControl};
 mod programs;
+mod setlist;
+pub use setlist::{absolute_assets, Song, MAX_SONGS};
 mod transport;
 pub use programs::{Program, SaveOutcome, SaveTarget};
 pub use transport::Transport;
@@ -165,7 +173,7 @@ pub struct Session {
     edits: Timeline,
     alternate: Option<Timeline>,
     side_b: bool,
-    listen_gain: f32,
+    comparison: Comparison,
     pub transport: Transport,
     pub monitor: Option<Monitor>,
     pub format: Format,
@@ -210,7 +218,7 @@ impl Session {
             }),
             alternate: None,
             side_b: false,
-            listen_gain: 1.,
+            comparison: Comparison::default(),
             transport: Transport::default(),
             monitor: None,
             format,
@@ -272,12 +280,11 @@ impl Session {
     }
     /// The first switch pins the current sound as A and selects a copy for B.
     /// The transport, monitor and master never change ownership.
-    pub fn swap_sides(&mut self, trim_db: f32) -> Result<()> {
+    fn switch_side(&mut self, trim_db: f32) -> Result<()> {
         if let Some(other) = &self.alternate {
             let next = other.now.board.clone();
             let gain = monitor_gain(trim_db);
             self.publish_with_trim(&next, gain)?;
-            self.listen_gain = gain;
             std::mem::swap(&mut self.edits, self.alternate.as_mut().unwrap());
         } else {
             self.listen_trim(trim_db);
@@ -292,10 +299,11 @@ impl Session {
         self.side_b = false;
     }
     /// Attenuation of the monitored instrument only, applied after capture.
-    pub fn listen_trim(&mut self, db: f32) {
-        self.listen_gain = monitor_gain(db);
+    fn listen_trim(&mut self, db: f32) {
+        self.comparison.trim = db;
         if let Some(m) = &mut self.monitor {
-            m.controller.set_listen_gain(self.listen_gain);
+            m.controller
+                .set_listen_gain(monitor_gain(self.comparison.trim));
         }
     }
     /// Reclaim retired graphs and complete delayed route changes. Only the
@@ -372,7 +380,7 @@ impl Session {
         self.attach(monitor)
     }
     fn initial_controls(&self) -> audio::Controls {
-        let controls = audio::Controls::with_listen_gain(self.listen_gain);
+        let controls = audio::Controls::with_listen_gain(monitor_gain(self.comparison.trim));
         self.update(&controls);
         controls
     }
@@ -390,7 +398,7 @@ impl Session {
         Dials::read(self.board())
     }
     fn publish(&mut self, next: &Preset) -> Result<()> {
-        self.publish_with_trim(next, self.listen_gain)
+        self.publish_with_trim(next, monitor_gain(self.comparison.trim))
     }
     fn publish_with_trim(&mut self, next: &Preset, gain: f32) -> Result<()> {
         next.validate()?;

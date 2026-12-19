@@ -40,6 +40,15 @@ impl Language {
         match error.downcast_ref::<rifflumen::Diagnostic>() {
             Some(DecoderBusy) => return self.busy_loading().into(),
             Some(DecoderStopped) => return self.decoder_error().into(),
+            Some(AnalysisFailed) => return self.match_failed().into(),
+            Some(PlaybackMonitorRequired) => return self.monitor_first().into(),
+            Some(TrackRequired) => return self.choose_track().into(),
+            Some(TakeRequired) => return self.record_first().into(),
+            Some(RecordingActive) => return self.finish_take().into(),
+            Some(LoopNotEmpty) => return self.loop_delete().into(),
+            Some(LoopNotStopped) => return self.loop_save().into(),
+            Some(LoopDirection) => return self.loop_normal().into(),
+            Some(SetlistFull) => return self.list_full().into(),
             Some(MonitorRequired) => return self.monitor_record().into(),
             _ => {}
         }
