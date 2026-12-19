@@ -16,10 +16,16 @@ cargo doc --locked --no-deps --open
 | library | Catalog, local storage, relative asset references, version validation and safe replacement |
 | dsp, cabinet, crunch, strike | Fixed-size stereo processing, filters, oversampled nonlinear stages, delay lines and FFT convolution |
 | live | Control-to-audio handoff and reclamation of prepared graphs |
-| audio, session, midi | Optional device and session layer. Routing policy, metering, calibration, device handoff, MIDI messages |
+| audio, midi | Device callbacks, channel routing, bounded telemetry, calibration, stream handoff and MIDI input |
+| session | Active preset, history, comparisons, monitoring lifecycle and committed routes |
+| session/programs | MIDI program order, save destinations and save-point updates |
+| session/transport | Track decoding, loop region, practice controls and recording across monitor restarts |
 | practice | Transport, re-amping, tempo, pitch, click, tuner and recording |
 | wav | Block streaming for offline rendering using the same Rack |
-| src/tui | Input dispatch, presentation state, terminal drawing and mouse hit testing |
+| tui/input, tui/workbench | Global shortcuts, pointer dispatch, navigation and page-specific actions |
+| tui/browser, tui/chain_keys, tui/midi, tui/playback | Map terminal controls to shared session commands |
+| tui/view, tui/display | Rendering, mouse targets and incremental redraws |
+| tui/state, tui/recovery | Session schema, isolated crash snapshots and recovery prompt |
 | plugin | Host parameters, preloaded program bank and variable-to-fixed buffer adapter |
 | [crates/rifflumen-ampero](ampero-conversion.md) | Optional offline reader and CLI. Depends on the library with only `sharing` enabled. All Ampero export parsing and effect mappings stay here. |
 
@@ -51,7 +57,11 @@ fn setup() -> Result<Session> {
 1. Inspect the endpoints and current board. Start monitoring only on explicit user action. Use Session::start and Session::stop.
 2. Use Session::change for performance dials, or clone the committed board and edit the clone. Use Session::apply to submit an edit and Session::recall for a complete preset change. Only show the new state after success.
 3. Call Session::sync after changing monitoring controls or channels. Handle Session::poll periodically on the control thread, including when the UI is idle. It completes device handoffs, reports errors and collects retired data.
-4. For the meter display, consume the nonnegative peak bits from Monitor::controls with an atomic swap. Practice and recording controls live on Monitor::practice. A GUI can schedule file operations on a dedicated control worker. Do not call session preparation or device enumeration from a callback.
+4. Read input and pre-limiter peaks from `Monitor::controls` by atomically swapping each peak with zero. Read the protected peak, attenuation and sustained warning with `Controls::take_limiter` once per meter refresh. Request `Controls::performance` only when displaying diagnostics. The reader calculates callback percentiles from fixed 256-sample windows.
+5. Use `Session::save_as` for named presets and plugin slots. On `NeedsConfirmation`, ask the user before retrying with replacement enabled. A named save synchronizes the controller name and related undo revisions without publishing an audio edit. A slot export leaves the current save point alone.
+6. Start a decode with `session.transport.load`, then call `Session::poll_track` until the request completes. Invalidate source-dependent loudness estimates when it returns true. Call `Session::sync` after changing the mix, looper, drums or transposition. Use `Session::toggle_recording` to start or finish a take.
+
+Keep file preparation, device enumeration and UI work on the control side. The live audio callbacks never wait on them.
 
 Enable `sharing` for portable preset folders via `library::sharing::pack` and `import`. The terminal client enables it by default. Index a category with `library::Catalog::open` on the control thread. Reuse that index for filtering. The practice transport exposes the current position and beat. Track::waveform provides a compact peak overview prepared on the decoder thread.
 
@@ -76,6 +86,12 @@ Capture copies dry mono and processed stereo into one two-second queue. A writer
 The decoder keeps at most 262,144 stereo frames in scratch memory and spills longer tracks to an anonymous temporary file. Practice::load returns a Result and primes a reader before publishing a replacement. A worker exchanges four preallocated pages over bounded queues. Each page has 65,536 frames plus guard samples for overlapping grains. Playback requests the current and next pages and, when repeating, the first two pages of the loop. A cache miss holds the transport and silences the missing accompaniment or reamp signal. Only workers and the control thread access files. The control thread collects retired players and reports read failures.
 
 The terminal continues polling the session, MIDI and background work independently of painting. Board meter changes update just their rectangle. Page edits, device changes, resizes and asynchronous results invalidate the full frame and rebuild mouse targets.
+
+## Session persistence
+
+The terminal owns per-library preferences. The session writer holds an advisory lock on `.session.lock` for its lifetime. Board and collection edits schedule an independent recovery snapshot after two quiet seconds, with a ten-second deadline for continuous edits. Only one background writer runs at a time. It serializes the same bounded schema used on clean exit and atomically replaces `recovery.json`. The input loop keeps polling while work is pending, including with monitoring off. On quit it joins the worker, atomically replaces `session.json`, then retires the crash copy.
+
+Recovery runs before MIDI or playback can act. Invalid copies remain available for another attempt. See [recovery behavior](manual.md#recover-after-an-interruption) for explicit preset overrides and saved gain handling.
 
 ## Preset schema
 

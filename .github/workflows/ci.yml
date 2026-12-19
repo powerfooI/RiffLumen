@@ -11,6 +11,8 @@ jobs:
       - run: rustup component add clippy rustfmt
       - run: cargo fmt --all --check
       - run: cargo check --lib --no-default-features --locked
+      - name: Check the session API without a terminal
+        run: cargo check --lib --no-default-features --features devices,media --locked
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo build --locked --release

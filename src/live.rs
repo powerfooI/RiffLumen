@@ -85,6 +85,7 @@ impl Controller {
     }
     // A successful Save As only changes the control snapshot. Leave any
     // pending edit, the running processors and their delay lines intact.
+    #[cfg(feature = "devices")]
     pub(crate) fn rename(&mut self, name: &str) {
         name.clone_into(&mut self.preset.name);
     }
