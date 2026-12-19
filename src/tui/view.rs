@@ -958,6 +958,28 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) -> Rect {
         };
         screen.text(0, 0, w, &p.lang.tiny_title(state), bold(AMBER));
         screen.text(0, 1, w, p.lang.resize(), INK);
+    } else if p.deck.recovering {
+        let left = (w - w.min(62)) / 2 + 1;
+        let top = (h - 11) / 2;
+        let span = w - 2 * left;
+        screen.text(
+            left,
+            top,
+            span,
+            "RIFFLUMEN    /    F6  EN · 中文",
+            bold(AMBER),
+        );
+        screen.text(left, top + 2, span, p.lang.recovery_title(), bold(INK));
+        screen.text(left, top + 3, span, p.lang.recovery_note(), DIM);
+        for (dy, label, color) in [
+            (5, p.lang.recover_choice(), JADE),
+            (7, p.lang.discard_choice(), AMBER),
+            (9, p.lang.defer_choice(), BLUE),
+        ] {
+            screen.paint(Rect::new(left, top + dy, span, 1), TILE);
+            screen.text(left + 1, top + dy, span - 1, label, bold(color));
+        }
+        screen.text(left, top + 11, span, &p.message, RED);
     } else if p.deck.help {
         screen.help();
     } else if p.tools.page == Page::Chain {

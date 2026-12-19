@@ -3,6 +3,7 @@ mod compare;
 mod dial;
 mod display;
 mod looper;
+mod recovery;
 mod scenes;
 mod stage;
 mod state;
@@ -94,6 +95,7 @@ struct Deck {
     meters: [Meter; 3],
     reduction_db: f32,
     limiting: bool,
+    recovering: bool,
     last: Instant,
 }
 
@@ -108,6 +110,7 @@ impl Deck {
             meters: Default::default(),
             reduction_db: 0.,
             limiting: false,
+            recovering: false,
             last: Instant::now(),
         }
     }
@@ -533,10 +536,6 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(lang.need_terminal().into());
     }
-    let mut midi = settings
-        .midi
-        .map(rifflumen::midi::Input::connect)
-        .transpose()?;
     let session = Session::discover(board, settings.format(), settings.gain_db)?;
     terminal::enable_raw_mode()?;
     let _guard = Restore;
@@ -566,6 +565,44 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
     if let Err(e) = p.restore(&settings) {
         p.message = p.lang.resume_error(p.lang.describe(e.as_ref()));
     }
+    let mut backup = if writable {
+        recovery::Recovery::open(&mut p, &settings).unwrap_or_else(|err| {
+            p.message = p.lang.home_readonly(err);
+            None
+        })
+    } else {
+        None
+    };
+    // Resolve a crash copy before accepting transport, MIDI or editor actions.
+    while p.deck.recovering {
+        display.refresh(&mut backend, &mut p, &settings, true, false)?;
+        let Event::Key(key) = event::read()? else {
+            continue;
+        };
+        if key.kind != KeyEventKind::Press {
+            continue;
+        }
+        p.message.clear();
+        let action = match key.code {
+            KeyCode::Char('q' | 'Q') => return Ok(()),
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return Ok(()),
+            KeyCode::Char('r' | 'R') => p.recover(&settings),
+            KeyCode::Char('d' | 'D') => recovery::discard(&settings),
+            KeyCode::F(6) => {
+                p.lang.toggle();
+                continue;
+            }
+            _ => continue,
+        };
+        match action {
+            Ok(()) => p.deck.recovering = false,
+            Err(e) => p.message = p.lang.resume_error(p.lang.describe(e.as_ref())),
+        }
+    }
+    let mut midi = settings
+        .midi
+        .map(rifflumen::midi::Input::connect)
+        .transpose()?;
     if let Some(path) = &settings.track {
         p.load_track(path.clone(), false)?;
     }
@@ -605,6 +642,12 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             dirty = true;
             p.message = p.lang.describe(e.as_ref());
         }
+        if let Some(copy) = &mut backup {
+            if copy.poll(&p, &settings, dirty, Instant::now()).is_err() {
+                p.message = p.lang.recovery_failed().into();
+                dirty = true;
+            }
+        }
         let levels_changed = p.deck.tick(p.session.monitor.as_ref());
         display.refresh(&mut backend, &mut p, &settings, dirty, levels_changed)?;
         dirty = false;
@@ -612,6 +655,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         let action = loop {
             if (p.session.monitor.is_some()
                 || midi.is_some()
+                || backup.as_ref().is_some_and(recovery::Recovery::pending)
                 || p.tools.decoding.is_some()
                 || p.tools.compare.pending())
                 && (Instant::now() >= deadline
@@ -638,8 +682,9 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         p.sync();
     }
     let stopped = p.session.stop();
-    if writable {
-        p.remember(&settings).map_err(|e| p.lang.home_readonly(e))?;
+    if let Some(mut copy) = backup {
+        copy.finish(&p, &settings)
+            .map_err(|e| p.lang.home_readonly(e))?;
     }
     stopped
 }
@@ -656,6 +701,7 @@ fn cycle(i: usize, n: usize, forward: bool) -> usize {
 mod tests {
     mod acceptance;
     mod playing;
+    mod recovery;
     use super::*;
 
     fn panel() -> Panel {

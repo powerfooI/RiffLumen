@@ -141,6 +141,17 @@ labels! {
     language_button: "F6 EN", "F6 中";
     language_help: "F6  Language", "F6  切换语言";
 
+    // Session recovery
+    recovery_title: "RECOVER SESSION", "恢复上次编辑";
+    recovery_note: "An unfinished session was found.", "发现未正常退出的会话";
+    recover_choice: "R   Restore edits", "R   恢复编辑";
+    discard_choice: "D   Discard recovery copy", "D   丢弃恢复副本";
+    defer_choice: "Q   Quit and keep the copy", "Q   退出并保留副本";
+    recovered: "Edits restored. Monitoring is off.", "已恢复编辑，监听保持关闭";
+    session_busy: "Another instance owns this session. Automatic saves are off.", "该会话已由其他实例打开，本次不会自动保存";
+    recovery_pending: "Recovery pending. Start without a preset to review it. Session writes are off.", "存在恢复副本，请不带预设启动以查看。本次不会写入会话";
+    recovery_failed: "Recovery copy failed. Save your preset with S.", "恢复副本写入失败，请按 S 保存预设";
+
     // Audition, library collections and performance
     compare_title: "A/B   /   COMPARE", "A/B   /   音色对比";
     perf_title: "DSP   /   PERFORMANCE", "DSP   /   实时性能";
