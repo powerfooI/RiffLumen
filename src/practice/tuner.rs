@@ -73,6 +73,15 @@ impl Tuner {
             self.reference = hz.clamp(400., 480.);
         }
     }
+    /// Forget the previous analysis and drain samples captured before enabling the tuner.
+    pub fn reset(&mut self) {
+        if let Ok(chunk) = self.queue.read_chunk(self.queue.slots()) {
+            chunk.commit_all();
+        }
+        self.window.clear();
+        self.last = None;
+    }
+
     pub fn read(&mut self) -> Option<Note> {
         if self.queue.is_empty() {
             return self.last;

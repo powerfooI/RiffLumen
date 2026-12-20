@@ -22,6 +22,8 @@ pub enum Diagnostic {
     LoopNotStopped,
     LoopDirection,
     InvalidSession,
+    PresetChanged,
+    PresetNameTaken,
     SetlistFull,
     PedalLimit,
     BindingRequired,
@@ -68,6 +70,10 @@ impl fmt::Display for Diagnostic {
             }
             Self::EmptyScene => f.write_str("Empty scene."),
             Self::ScenesInUse => f.write_str("Clear stored scenes before creating a new bank."),
+            Self::PresetChanged => {
+                f.write_str("The saved preset changed or is missing. Save a copy instead.")
+            }
+            Self::PresetNameTaken => f.write_str("Name already in use. Choose a different name."),
             Self::InvalidSession => f.write_str("Invalid session file"),
             Self::SetlistFull => f.write_str("Setlist full."),
             Self::TrackRead => {

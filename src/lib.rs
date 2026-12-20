@@ -16,15 +16,15 @@ pub mod library;
 pub mod live;
 pub mod practice;
 
-#[cfg(feature = "devices")]
+#[cfg(feature = "audio-devices")]
 pub mod audio;
 pub mod editor;
 
-#[cfg(feature = "devices")]
+#[cfg(feature = "audio-devices")]
 pub mod midi;
 
-#[cfg(feature = "devices")]
+#[cfg(feature = "audio-devices")]
 pub mod session;
 
-#[cfg(feature = "devices")]
+#[cfg(feature = "audio-devices")]
 pub mod persistence;

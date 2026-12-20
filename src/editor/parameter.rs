@@ -60,7 +60,7 @@ impl Change {
 }
 
 impl Slot {
-    pub(super) fn adjust(self, board: &mut Preset, parameter: usize, steps: i16) -> Result<()> {
+    pub(super) fn adjust(self, board: &mut Preset, parameter: usize, change: Change) -> Result<()> {
         let fx = self.pedal_mut(board)?;
         let spec = *fx
             .kind
@@ -68,7 +68,7 @@ impl Slot {
             .get(parameter)
             .ok_or("Invalid parameter")?;
         let value = fx.values.get_mut(parameter).ok_or("Missing parameter")?;
-        *value = Change::Steps(steps).value(*value, spec);
+        *value = change.value(*value, spec);
         Ok(())
     }
 }

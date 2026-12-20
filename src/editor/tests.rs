@@ -9,6 +9,15 @@ fn all_parameter_steps_respect_native_ranges_and_reject_padding() -> Result<()> 
         let mut p = Preset::empty("Parameters");
         p.lanes[0].push(Pedal::new(kind));
         for (index, spec) in kind.parameters().iter().enumerate() {
+            for value in [i16::MIN, spec.default, i16::MAX, spec.default] {
+                Edit::Parameter {
+                    change: Change::Set(value),
+                    slot,
+                    parameter: index,
+                }
+                .apply_to(&mut p, 48000)?;
+                assert_eq!(p.lanes[0][0].values[index], value.clamp(spec.min, spec.max));
+            }
             for (steps, expected) in [
                 (1, (spec.default + spec.step).min(spec.max)),
                 (i16::MIN, spec.min),
@@ -21,6 +30,13 @@ fn all_parameter_steps_respect_native_ranges_and_reject_padding() -> Result<()> 
                 }
                 .apply_to(&mut p, 48000)?;
                 assert_eq!(p.lanes[0][0].values[index], expected, "{kind:?} {index}");
+                Edit::Parameter {
+                    change: Change::Reset,
+                    slot,
+                    parameter: index,
+                }
+                .apply_to(&mut p, 48000)?;
+                assert_eq!(p.lanes[0][0].values[index], spec.default);
             }
         }
         let before = p.clone();
