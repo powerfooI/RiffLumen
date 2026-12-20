@@ -65,7 +65,7 @@ impl MidiController {
                 Message::Program(pc) => {
                     self.learn = None;
                     if let Some(program) = Program::load(root, pc)? {
-                        session.recall(program.board)?;
+                        session.recall_from(program.board, program.entry.clone())?;
                         pending.clear();
                         notify(MidiChange::Program(program.entry));
                     }

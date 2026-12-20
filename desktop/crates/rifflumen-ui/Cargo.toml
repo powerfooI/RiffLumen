@@ -1,0 +1,12 @@
+[package]
+workspace = "../.."
+name = "rifflumen-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "GPUI controls for audio applications"
+
+[dependencies]
+gpui.workspace = true

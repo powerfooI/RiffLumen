@@ -15,5 +15,6 @@ check_library() {
 }
 
 check_library
+cargo check --locked --lib --no-default-features --features audio-devices,media,sharing
 cargo check --locked --lib --no-default-features --features devices,media
 check_library --features devices,media,sharing

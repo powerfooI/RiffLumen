@@ -30,6 +30,11 @@ pub enum Edit {
         kind: Kind,
     },
     Remove(Slot),
+    Duplicate(Slot),
+    Replace {
+        slot: Slot,
+        kind: Kind,
+    },
     Move {
         from: Slot,
         to: Slot,
@@ -39,6 +44,11 @@ pub enum Edit {
         slot: Slot,
         parameter: usize,
         steps: i16,
+    },
+    Parameter {
+        change: Change,
+        slot: Slot,
+        parameter: usize,
     },
     Global(Global, Change),
     Route(RouteControl, Change),
@@ -95,6 +105,25 @@ impl Edit {
                 }
                 at.insert(board, Pedal::new(kind))?;
             }
+            Self::Duplicate(slot) => {
+                let pedal = slot.pedal(board).ok_or("Invalid effect slot")?.clone();
+                let dest = Slot {
+                    index: slot.index + 1,
+                    ..slot
+                };
+                dest.insert(board, pedal)?;
+                // A copy should not start responding to the original's MIDI controls.
+                dest.clear_bindings(board)?;
+            }
+            Self::Replace { slot, kind } => {
+                if kind.needs_file() {
+                    return Err("Use LoadAsset for a file-based effect".into());
+                }
+                let fx = slot.pedal_mut(board)?;
+                let enabled = fx.enabled;
+                *fx = Pedal::new(kind);
+                fx.enabled = enabled;
+            }
             Self::Remove(slot) => {
                 slot.remove(board)?;
             }
@@ -109,7 +138,12 @@ impl Edit {
                 slot,
                 parameter,
                 steps,
-            } => slot.adjust(board, parameter, steps)?,
+            } => slot.adjust(board, parameter, Change::Steps(steps))?,
+            Self::Parameter {
+                slot,
+                parameter,
+                change,
+            } => slot.adjust(board, parameter, change)?,
             Self::Global(field, change) => field.change(board, change),
             Self::Route(field, change) => field.change(board, change),
             Self::Macro { control, delta } => control.change(board, delta)?,

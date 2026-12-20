@@ -1,0 +1,282 @@
+use super::*;
+use rifflumen::session::MASTER_LIMIT_DB;
+use rifflumen_ui::{level_meter, logo, tuner, Pitch, Tuning};
+
+pub(super) fn channel_label(input: bool, index: usize, channels: usize) -> String {
+    let n = if input { index + 1 } else { index * 2 + 1 };
+    if input || n >= channels {
+        format!("CH {n:02}")
+    } else {
+        format!("CH {n:02}–{:02}", n + 1)
+    }
+}
+
+impl Studio {
+    fn device(&self, input: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let session = &self.rig.session;
+        let (devices, sel) = if input {
+            (session.inputs(), session.input())
+        } else {
+            (session.outputs(), session.output())
+        };
+        let dev = devices.get(sel.index);
+        let title = dev.map_or(self.rig.language.no_device(), |d| d.name.as_str());
+        let channels = dev.map_or("—".to_owned(), |d| {
+            channel_label(input, sel.channel, d.channels)
+        });
+        let kind = if input { "IN" } else { "OUT" };
+        row()
+            .id(kind)
+            .cursor_pointer()
+            .h(px(45.))
+            .min_w_0()
+            .flex_1()
+            .gap_2()
+            .px_3()
+            .rounded_md()
+            .hover(|s| s.bg(rgb(TILE)))
+            .child(mono(kind, 12., if input { MINT } else { BLUE }))
+            .child(label(title.to_string(), 13., FG).min_w_0().truncate())
+            .child(mono(
+                if sel.pending() {
+                    "…".into()
+                } else {
+                    channels
+                },
+                11.,
+                DIM,
+            ))
+            .child(label("⌄", 13., DIM))
+            .on_click(cx.listener(move |s, _, _, cx| {
+                s.overlays.close_menus();
+                s.routing = Some(input);
+                cx.notify()
+            }))
+    }
+
+    pub(super) fn header(&self, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let live = r.session.is_monitoring();
+        let tune = r.page == Page::Tuner;
+        let name = if live {
+            r.text("■   Stop", "■   停止监听")
+        } else {
+            r.text("▶   Monitor", "▶   开始监听")
+        };
+        row()
+            .h(px(65.))
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(rgb(EDGE))
+            .bg(rgb(SURFACE))
+            .pr_5()
+            .child(
+                row()
+                    .gap_3()
+                    .pl_5()
+                    .w(px(214.))
+                    .flex_shrink_0()
+                    .child(logo())
+                    .child(strong("RiffLumen", 21., FG)),
+            )
+            .child(self.device(true, cx))
+            .child(div().w(px(1.)).h(px(20.)).bg(rgb(EDGE)))
+            .child(self.device(false, cx))
+            .child(
+                row()
+                    .gap_3()
+                    .ml_4()
+                    .child(
+                        button(
+                            "tuner",
+                            r.text("T   Tuner", "T   调音器"),
+                            if tune { GOLD } else { FG },
+                            Action::Tuner,
+                            cx,
+                        )
+                        .h(px(36.))
+                        .bg(rgb(if tune { WARM } else { TILE })),
+                    )
+                    .child(
+                        button("start", name, BG, Action::Listen, cx)
+                            .h(px(36.))
+                            .w(px(115.))
+                            .bg(rgb(if live { MINT } else { GOLD })),
+                    ),
+            )
+    }
+
+    pub(super) fn footer(&self, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let session = &r.session;
+        let master = session.master_db();
+        let live = session.is_monitoring();
+        let color = if live { MINT } else { SOFT };
+        let footer = col().w_full().flex_shrink_0();
+        footer.child(
+            row()
+                .w_full()
+                .h(px(76.))
+                .bg(rgb(SURFACE))
+                .border_t_1()
+                .border_color(rgb(EDGE))
+                .pr_5()
+                .gap_4()
+                .child(
+                    col()
+                        .w(px(205.))
+                        .pl_5()
+                        .flex_shrink_0()
+                        .gap_1()
+                        .child(
+                            row()
+                                .gap_2()
+                                .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
+                                .child(mono(if live { "LIVE" } else { "STOPPED" }, 12., color)),
+                        )
+                        .child(mono(
+                            format!(
+                                "{} kHz  /  {} frames",
+                                session.format().rate / 1000,
+                                session.format().size
+                            ),
+                            11.,
+                            DIM,
+                        )),
+                )
+                .child(self.meters.clone())
+                .child(
+                    button(
+                        "bypass",
+                        r.text("B   Bypass", "B   旁通"),
+                        if session.bypassed() { GOLD } else { DIM },
+                        Action::Bypass,
+                        cx,
+                    )
+                    .when(session.bypassed(), |s| s.bg(rgb(WARM))),
+                )
+                .child(
+                    button(
+                        "mute",
+                        r.text("M   Mute", "M   静音"),
+                        if session.muted() { RED } else { DIM },
+                        Action::Mute,
+                        cx,
+                    )
+                    .when(session.muted(), |s| s.bg(rgb(DANGER_BG))),
+                )
+                .child(div().h(px(32.)).w(px(1.)).bg(rgb(EDGE)))
+                .child(
+                    row()
+                        .gap_2()
+                        .child(strong(r.text("Master", "总音量"), 13., DIM))
+                        .child(action_button(
+                            "down",
+                            "−",
+                            FG,
+                            Action::Master(-1),
+                            master > -MASTER_LIMIT_DB,
+                            cx,
+                        ))
+                        .child(
+                            mono(
+                                format!("{master:+} dB"),
+                                13.,
+                                if master > 0 { GOLD } else { FG },
+                            )
+                            .w(px(62.))
+                            .text_center(),
+                        )
+                        .child(action_button(
+                            "up",
+                            "+",
+                            FG,
+                            Action::Master(1),
+                            master < MASTER_LIMIT_DB,
+                            cx,
+                        )),
+                ),
+        )
+    }
+}
+
+impl Render for Meters {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        col()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(level_meter("IN", self.input, false))
+            .child(level_meter("OUT", self.output, self.limiting))
+    }
+}
+
+impl Render for Tuner {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let zh = self.lang == Language::Chinese;
+        let note = self.note.map(|n| Pitch {
+            name: n.name().into(),
+            hz: n.hz,
+            cents: n.cents,
+        });
+        let status = match note.as_ref().map(Pitch::tuning) {
+            _ if !self.live => {
+                if zh {
+                    "按空格开启监听，然后拨一根弦"
+                } else {
+                    "Press Space to monitor, then pluck one string"
+                }
+            }
+            None => self.lang.tune_note(),
+            Some(Tuning::Center) => {
+                if zh {
+                    "音准居中"
+                } else {
+                    "In tune"
+                }
+            }
+            Some(Tuning::Flat) => {
+                if zh {
+                    "偏低 · 调高"
+                } else {
+                    "Flat · Tune up"
+                }
+            }
+            Some(Tuning::Sharp) => {
+                if zh {
+                    "偏高 · 调低"
+                } else {
+                    "Sharp · Tune down"
+                }
+            }
+        };
+        col()
+            .size_full()
+            .py_4()
+            .px_6()
+            .child(
+                row()
+                    .justify_between()
+                    .child(strong(
+                        if zh {
+                            "半音调音器"
+                        } else {
+                            "Chromatic tuner"
+                        },
+                        16.,
+                        FG,
+                    ))
+                    .child(mono("A4 = 440 Hz", 12., DIM))
+                    .child(label(
+                        if zh {
+                            "T   关闭调音器"
+                        } else {
+                            "T   Close tuner"
+                        },
+                        12.,
+                        DIM,
+                    )),
+            )
+            .child(tuner(note, status))
+    }
+}

@@ -1,8 +1,11 @@
 //! MIDI input is opt-in. The OS callback only copies short channel messages
 //! into a bounded queue. File access and mapping run on the control thread.
 pub use crate::editor::control;
+#[cfg(feature = "devices")]
 use crate::Result;
+#[cfg(feature = "devices")]
 use midir::{MidiInput, MidiInputConnection};
+#[cfg(feature = "devices")]
 use rtrb::{Consumer, RingBuffer};
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
@@ -21,6 +24,7 @@ impl Message {
         }
     }
 }
+#[cfg(feature = "devices")]
 pub fn ports() -> Result<Vec<String>> {
     let input = MidiInput::new("RiffLumen")?;
     Ok(input
@@ -29,10 +33,12 @@ pub fn ports() -> Result<Vec<String>> {
         .map(|p| input.port_name(p).unwrap_or_default())
         .collect())
 }
+#[cfg(feature = "devices")]
 pub struct Input {
     _connection: MidiInputConnection<()>,
     events: Consumer<Message>,
 }
+#[cfg(feature = "devices")]
 impl Input {
     pub fn connect(index: usize) -> Result<Self> {
         let input = MidiInput::new("RiffLumen")?;

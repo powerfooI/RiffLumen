@@ -27,7 +27,8 @@ pub use transport::Transport;
 use crate::{
     audio::{self, Endpoint, Monitor},
     dsp::db,
-    editor::{Dials, Edit, Feedback, Macro},
+    editor::{Dials, Edit, Feedback, Macro, Slot},
+    library::Entry,
     preset::Preset,
     Format, Rack, Result,
 };
@@ -49,13 +50,25 @@ fn monitor_gain(trim_db: f32) -> f32 {
 #[derive(Clone)]
 struct Revision {
     board: Preset,
-    saved: Arc<Preset>,
+    saved: Arc<SavePoint>,
+}
+
+struct SavePoint {
+    board: Preset,
+    source: Option<Entry>,
+}
+
+struct Gesture {
+    slot: Slot,
+    parameter: usize,
+    original: Revision,
 }
 
 struct Timeline {
     now: Revision,
     past: VecDeque<Revision>,
     future: Vec<Revision>,
+    gesture: Option<Gesture>,
 }
 
 impl Timeline {
@@ -64,30 +77,54 @@ impl Timeline {
             now,
             past: VecDeque::new(),
             future: Vec::new(),
+            gesture: None,
         }
     }
 
-    fn mark_saved(&mut self, name: String, controller: Option<&mut crate::live::Controller>) {
+    fn mark_saved(
+        &mut self,
+        name: String,
+        source: Entry,
+        controller: Option<&mut crate::live::Controller>,
+    ) {
+        self.finish_gesture();
         if let Some(controller) = controller {
             controller.rename(&name);
         }
         self.now.board.name = name;
-        let saved = Arc::new(self.now.board.clone());
+        let saved = Arc::new(SavePoint {
+            board: self.now.board.clone(),
+            source: Some(source),
+        });
         let old = &self.now.saved;
         for step in self.past.iter_mut().chain(&mut self.future) {
             if Arc::ptr_eq(&step.saved, old) {
-                step.board.name.clone_from(&saved.name);
+                step.board.name.clone_from(&saved.board.name);
                 step.saved = saved.clone();
             }
         }
         self.now.saved = saved;
     }
 
+    fn finish_gesture(&mut self) {
+        if let Some(gesture) = self.gesture.take() {
+            if gesture.original.board != self.now.board {
+                self.remember(gesture.original);
+            }
+        }
+    }
+
     fn commit(&mut self, next: Revision) {
+        self.finish_gesture();
+        let previous = std::mem::replace(&mut self.now, next);
+        self.remember(previous);
+    }
+
+    fn remember(&mut self, previous: Revision) {
         if self.past.len() == 64 {
             self.past.pop_front();
         }
-        self.past.push_back(std::mem::replace(&mut self.now, next));
+        self.past.push_back(previous);
         self.future.clear();
     }
 }
@@ -110,6 +147,14 @@ pub struct Session {
     transport: Transport,
     monitor: Option<Monitor>,
     format: Format,
+}
+
+// Only infer a factory source for an exact match in a legacy or unlabelled snapshot.
+fn factory_source(board: &Preset) -> Option<Entry> {
+    let index = crate::preset::FACTORY
+        .iter()
+        .position(|name| *name == board.name)?;
+    (crate::preset::factory(index) == *board).then_some(Entry::Factory(index))
 }
 
 impl Session {
@@ -146,7 +191,10 @@ impl Session {
             muted: false,
             trails: true,
             edits: Timeline::new(Revision {
-                saved: Arc::new(board.clone()),
+                saved: Arc::new(SavePoint {
+                    board: board.clone(),
+                    source: factory_source(&board),
+                }),
                 board,
             }),
             alternate: None,
@@ -170,30 +218,64 @@ impl Session {
         &self.edits.now.board
     }
     pub fn saved(&self) -> &Preset {
-        &self.edits.now.saved
+        &self.edits.now.saved.board
+    }
+    pub fn source(&self) -> Option<&Entry> {
+        self.edits.now.saved.source.as_ref()
     }
     pub fn dirty(&self) -> bool {
         self.board() != self.saved()
     }
-    fn mark_saved(&mut self, name: String) {
-        self.edits
-            .mark_saved(name, self.monitor.as_mut().map(|m| &mut m.controller));
+    fn mark_saved(&mut self, name: String, source: Entry) {
+        self.edits.mark_saved(
+            name,
+            source,
+            self.monitor.as_mut().map(|m| &mut m.controller),
+        );
     }
     /// Resume an edited snapshot without modifying its source file or
     /// adding the initial program to the undo stack.
     pub fn resume(&mut self, board: Preset, saved: Preset) -> Result<()> {
+        self.resume_from(board, saved, None)
+    }
+    pub(crate) fn resume_from(
+        &mut self,
+        board: Preset,
+        saved: Preset,
+        source: Option<Entry>,
+    ) -> Result<()> {
         saved.validate()?;
         self.publish(&board)?;
+        let source = source.or_else(|| factory_source(&saved));
         self.edits = Timeline::new(Revision {
             board,
-            saved: Arc::new(saved),
+            saved: Arc::new(SavePoint {
+                board: saved,
+                source,
+            }),
         });
         Ok(())
     }
+    /// Publish each change immediately. A drag occupies one undo step only
+    /// after the value has changed. Returning to the start preserves redo.
+    pub fn begin_parameter_edit(&mut self, slot: Slot, parameter: usize) {
+        self.finish_parameter_edit();
+        self.edits.gesture = Some(Gesture {
+            slot,
+            parameter,
+            original: self.edits.now.clone(),
+        });
+    }
+
+    pub fn finish_parameter_edit(&mut self) {
+        self.edits.finish_gesture();
+    }
+
     pub fn history(&self) -> (usize, usize) {
         (self.edits.past.len(), self.edits.future.len())
     }
     pub fn undo(&mut self) -> Result<()> {
+        self.finish_parameter_edit();
         if let Some(next) = self.edits.past.back().cloned() {
             self.publish(&next.board)?;
             self.edits.past.pop_back();
@@ -204,6 +286,7 @@ impl Session {
         Ok(())
     }
     pub fn redo(&mut self) -> Result<()> {
+        self.finish_parameter_edit();
         if let Some(next) = self.edits.future.last().cloned() {
             self.publish(&next.board)?;
             self.edits.future.pop();
@@ -223,6 +306,7 @@ impl Session {
     /// The first switch pins the current sound as A and selects a copy for B.
     /// The transport, monitor and master never change ownership.
     fn switch_side(&mut self, trim_db: f32) -> Result<()> {
+        self.finish_parameter_edit();
         if let Some(other) = &self.alternate {
             let next = other.now.board.clone();
             let gain = monitor_gain(trim_db);
@@ -265,6 +349,24 @@ impl Session {
     }
     /// Commit one control-thread edit through the normal live publication path.
     pub fn edit(&mut self, edit: Edit) -> Result<Feedback> {
+        if let (
+            Some(g),
+            Edit::Parameter {
+                slot, parameter, ..
+            },
+        ) = (&self.edits.gesture, &edit)
+        {
+            if g.slot == *slot && g.parameter == *parameter {
+                let mut next = self.board().clone();
+                let feedback = edit.apply_to(&mut next, self.format.rate)?;
+                if next == *self.board() {
+                    return Ok(Feedback::Unchanged);
+                }
+                self.publish(&next)?;
+                self.edits.now.board = next;
+                return Ok(feedback);
+            }
+        }
         self.edit_many([edit])
     }
 
@@ -272,6 +374,7 @@ impl Session {
     /// Publish and record one undo step only after all operations succeed.
     /// Return the last non-empty feedback, including a learned CC before its value.
     pub fn edit_many(&mut self, edits: impl IntoIterator<Item = Edit>) -> Result<Feedback> {
+        self.finish_parameter_edit();
         let mut edits = edits.into_iter().peekable();
         if edits.peek().is_none() {
             return Ok(Feedback::Unchanged);
@@ -319,6 +422,7 @@ impl Session {
     /// Recall only the parameters of a scene. A failed preparation leaves
     /// both the working revision and the saved scenes unchanged.
     pub fn recall_scene(&mut self, slot: usize) -> Result<()> {
+        self.finish_parameter_edit();
         let mut next = self.board().clone();
         next.recall_scene(slot)?;
         if &next != self.board() {
@@ -340,10 +444,23 @@ impl Session {
         Ok(())
     }
     pub fn recall(&mut self, next: Preset) -> Result<()> {
-        if &next != self.board() || self.dirty() {
-            self.switch_tone(&next)?;
+        let source = factory_source(&next);
+        self.recall_from(next, source)
+    }
+
+    /// A local file may have the same name and contents as a factory preset.
+    pub fn recall_from(&mut self, next: Preset, source: Option<Entry>) -> Result<()> {
+        self.finish_parameter_edit();
+        let changed = &next != self.board();
+        if changed || self.dirty() || self.source() != source.as_ref() {
+            if changed {
+                self.switch_tone(&next)?;
+            }
             self.edits.commit(Revision {
-                saved: Arc::new(next.clone()),
+                saved: Arc::new(SavePoint {
+                    board: next.clone(),
+                    source,
+                }),
                 board: next,
             });
         }

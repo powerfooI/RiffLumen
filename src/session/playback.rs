@@ -74,6 +74,11 @@ impl Session {
     }
 
     pub fn toggle_tuner(&mut self) {
+        if !self.transport.mix.tuner {
+            if let Some(monitor) = &mut self.monitor {
+                monitor.practice.tuner.reset();
+            }
+        }
         self.transport.mix.tuner = !self.transport.mix.tuner;
         self.sync_practice();
     }

@@ -1,6 +1,6 @@
 # Architecture
 
-The public API lives in the rifflumen library. Its default executable is a terminal client. The DAW adapter is a separate workspace member. The library can be built with no terminal, MIDI or device dependencies.
+The public API lives in the rifflumen library. Its default executable is a terminal client. The DAW adapter is a separate workspace member. The [macOS GPUI client](../desktop/README.md) has its own Cargo workspace and lockfile. The library can be built with no terminal, MIDI or device dependencies.
 
 ```sh
 bash tools/check-headless.sh
@@ -38,6 +38,9 @@ The macOS workflow runs [the headless checks](../tools/check-headless.sh) with d
 | tui/view, tui/display | Rendering, mouse targets and incremental redraws |
 | tui/recovery | Show the recovery prompt and apply restored preferences to the panel |
 | terminal_text | CLI help, key hints and layout-specific labels |
+| desktop/src/rig | Desktop selection, library browsing and dispatch to the shared session and store |
+| desktop/src/view, desktop/src/art | GPUI layout, event dispatch, localized labels and mapping preset kinds to visual categories |
+| [desktop/crates/rifflumen-ui](../desktop/crates/rifflumen-ui/README.md) | Reusable theme, controls, pedal graphics, meters, tuner display, waveform and standalone gallery. Depends only on GPUI. |
 | plugin | Host parameters, preloaded program bank and variable-to-fixed buffer adapter |
 | [crates/rifflumen-ampero](ampero-conversion.md) | Optional offline reader and CLI. Depends on the library with only `sharing` enabled. All Ampero export parsing and effect mappings stay here. |
 
@@ -55,7 +58,7 @@ Use [Lab](lab.md) to check the preset bank against a saved release baseline. Per
 
 ## Adding a frontend
 
-A desktop frontend can enable `devices` and `media` with `default-features = false`. Enable `sharing` for portable preset folders. Keep UI cursors and view state private to the frontend. Construct a session on the control thread, then drive the same public API used by the TUI.
+The GPUI client enables `audio-devices` for audio I/O and session commands, plus `media` and `sharing`, with `default-features = false`. The broader `devices` feature also enables hardware MIDI via midir. GPUI 0.2.2 and the current macOS MIDI backend require incompatible versions of core-foundation, so this client leaves MIDI input to the terminal app. Enable `sharing` for portable preset folders. Keep UI cursors and view state private to the frontend. Construct a session on the control thread, then drive the same public API used by the TUI.
 
 ```rust
 use rifflumen::{Format, Result, preset::factory, session::Session};
@@ -70,10 +73,10 @@ fn setup() -> Result<Session> {
 ```
 
 1. Inspect the endpoints and current board. Start monitoring only on explicit user action. Use Session::start and Session::stop.
-2. Use `Session::change` for performance dials, `Session::edit` for a single change and `Session::edit_many` for a batch. Use `Session::recall` for complete preset changes and `Session::recall_scene` for scene changes with tail handling. Only show the new state after success.
+2. Use `Session::change` for performance dials, `Session::edit` for a single change and `Session::edit_many` for a batch. Use `Session::recall_from` with the library entry when opening a preset, `Session::recall` for an unlabelled preset and `Session::recall_scene` for scene changes with tail handling. Only show the new state after success.
 3. Use `set_master_db`, `set_muted`, `set_bypassed` and `set_trails` on the session. Commands publish changes directly. Use `select_input` and `select_output` with a zero-based device index and an optional channel or stereo pair. A pending selection keeps the previous live channel until handoff. Persist only `Selection::committed()`. Call `Session::poll` periodically, even when the UI is idle, to complete handoffs, report errors and collect retired data.
 4. Read `Session::monitor_status` for playback and recording indicators. Call `Session::take_levels` once per meter refresh to drain the input, pre-limiter and protected peaks and read gain reduction. Request `Session::performance` only when displaying diagnostics. The reader calculates callback percentiles from fixed 256-sample windows.
-5. Use `Session::save_as` for named presets and plugin slots. On `NeedsConfirmation`, ask the user before retrying with replacement enabled. A named save synchronizes the controller name and related undo revisions without publishing an audio edit. A slot export leaves the current save point alone.
+5. Use `Session::save_as` for named presets and plugin slots. On `NeedsConfirmation`, ask the user before retrying with replacement enabled. A named save synchronizes the controller name and related undo revisions without publishing an audio edit. A slot export leaves the current save point alone. Save points carry the library entry through history and session restore. `rename_preset` updates file references and preserves unsaved changes. `overwrite_preset` checks the file against the save point before replacing it.
 6. Read the transport through `Session::transport()`. Start a decode with `Session::load_track`, then call `Session::poll_track` until the request completes. A successful load invalidates source-dependent loudness estimates. Use the playback and loop commands to apply practice controls. Use `Session::toggle_recording` to start or finish a take.
 7. Use `Session::swap_sides` and `Session::set_matching` for A/B comparison. Call `Session::poll_comparison` with the visibility of the comparison view. A single worker measures when matching is enabled or levels are requested.
 8. Keep one `session::Shelf` per library. Use `visit` and `toggle_favorite` for the browser. Pass the `recent()` or `favorites()` slice to the catalog when the corresponding filter is active. Use `append_song`, `move_song` and `remove_song` to edit the setlist. Use `Session::recall_song` with `shelf.setlist()` and update the selection on success.
@@ -100,6 +103,8 @@ fn move_to_post(session: &mut Session) -> Result<()> {
 ```
 
 Slots are zero-based. A move targets a gap on the original board. Use `Slot::destination` for the preview. The entire pedal moves, including file references, scene snapshots and MIDI mappings. Shortening A caps the shared count at the remaining length. Reordering within A preserves the split position.
+
+Pair `Session::begin_parameter_edit` and `Session::finish_parameter_edit` around a continuous drag. Each matching edit reaches the monitor immediately. The final value consumes one undo entry only if the parameter changed. A drag back to the original value preserves redo.
 
 `Session::edit_many` applies commands in order to one working copy. It validates the result and prepares any required graph before committing one undo step. An error leaves the current sound and both history stacks intact. `MidiController` batches continuous MIDI values and flushes them before recalling a scene. A batch with no net change skips publication and preserves redo.
 

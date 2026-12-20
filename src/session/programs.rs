@@ -1,5 +1,5 @@
 //! Program numbering and save policy shared by interactive frontends.
-use super::Session;
+use super::{Session, Shelf};
 use crate::{
     library::{self, Category, Entry, PLUGIN_SLOTS},
     preset::{factory, Preset, FACTORY},
@@ -81,9 +81,85 @@ impl Session {
         fs::create_dir_all(path.parent().unwrap())?;
         library::save(&next, &path, replace)?;
         if matches!(target, SaveTarget::Preset) {
-            self.mark_saved(next.name);
+            self.mark_saved(next.name, Entry::File(path.clone()));
         }
         Ok(SaveOutcome::Written(path))
+    }
+    /// Only a regular preset belonging to this library can be changed in place.
+    /// Never replace an external file or a file changed since it was opened.
+    fn local_source(&self, root: &Path) -> Result<PathBuf> {
+        let Some(Entry::File(path)) = self.source() else {
+            return Err("Select a local preset".into());
+        };
+        if !library::scan(root, Category::Preset)?.contains(path)
+            || library::load(path)? != *self.saved()
+        {
+            return Err(crate::Diagnostic::PresetChanged.into());
+        }
+        Ok(path.clone())
+    }
+
+    pub fn overwrite_preset(&mut self, root: &Path) -> Result<PathBuf> {
+        let path = self.local_source(root)?;
+        library::save(self.board(), &path, true)?;
+        self.mark_saved(self.board().name.clone(), Entry::File(path.clone()));
+        Ok(path)
+    }
+
+    /// Rename the saved version in the same folder. Working edits remain unsaved.
+    pub fn rename_preset(&mut self, root: &Path, name: &str, shelf: &mut Shelf) -> Result<PathBuf> {
+        let name = name.trim();
+        if name.is_empty() || !name.chars().all(SaveTarget::allows_name_char) {
+            return Err("Invalid preset filename".into());
+        }
+        let path = self.local_source(root)?;
+        let target = path.with_file_name(format!("{name}.json"));
+        let mut saved = self.saved().clone();
+        saved.name = name.to_owned();
+        saved.validate()?;
+        if target != path {
+            if target.try_exists()? {
+                return Err(crate::Diagnostic::PresetNameTaken.into());
+            }
+            library::save(&saved, &target, false)?;
+            // Commit the new file before retiring the old one. On failure leave
+            // both copies on disk so an external modification cannot be lost.
+            if library::load(&path)? != *self.saved() {
+                return Err("Preset changed during rename".into());
+            }
+            fs::remove_file(&path)?;
+        } else if saved != *self.saved() {
+            library::save(&saved, &path, true)?;
+        }
+        self.finish_parameter_edit();
+        let old = Entry::File(path.clone());
+        let source = Entry::File(target.clone());
+        let point = std::sync::Arc::new(super::SavePoint {
+            board: saved,
+            source: Some(source.clone()),
+        });
+        for timeline in std::iter::once(&mut self.edits).chain(self.alternate.iter_mut()) {
+            for revision in std::iter::once(&mut timeline.now)
+                .chain(timeline.past.iter_mut())
+                .chain(&mut timeline.future)
+            {
+                if revision.saved.source.as_ref() == Some(&old) {
+                    revision.board.name = name.to_owned();
+                    revision.saved = point.clone();
+                }
+            }
+        }
+        if let Some(monitor) = &mut self.monitor {
+            monitor.controller.rename(name);
+        }
+        shelf.files(|p| {
+            if p == path {
+                target.clone()
+            } else {
+                p.to_owned()
+            }
+        });
+        Ok(target)
     }
 }
 

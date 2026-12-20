@@ -406,3 +406,64 @@ fn batch_edits_publish_once_and_fail_without_disturbing_redo_or_audio() -> Resul
     assert_eq!(s.board(), &edited);
     Ok(())
 }
+
+#[test]
+fn muted_tuner_follows_the_dry_input_and_clears_after_silence() -> Result<()> {
+    let (mut session, mut driver) = start(
+        crate::preset::factory(4),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    session.set_muted(true);
+    session.toggle_tuner();
+    let mut play = |hz: f32| {
+        for i in 0..72 {
+            let mono: [f32; 128] = std::array::from_fn(|j| {
+                (std::f32::consts::TAU * hz * (i * 128 + j) as f32 / 48000.).sin() * 0.1
+            });
+            let output = driver.block(&mono);
+            if i >= 24 {
+                assert!(output.iter().all(|s| *s == [0.; 2]));
+            }
+        }
+    };
+    for (midi, offset) in [
+        (23, 0.),
+        (28, -14.),
+        (40, 0.),
+        (45, 12.),
+        (57, 0.),
+        (64, -10.),
+    ] {
+        let hz = 440. * 2f32.powf((midi as f32 - 69. + offset / 100.) / 12.);
+        play(hz);
+        let note = session
+            .tuner_note()
+            .expect("detect a single note while muted");
+        assert_eq!(note.midi, midi);
+        assert!(
+            (note.cents - offset).abs() < 4.,
+            "{note:?}, expected {offset} cents"
+        );
+    }
+
+    // Reopening must discard both the last reading and any unread audio.
+    session.toggle_tuner();
+    session.toggle_tuner();
+    assert!(session.tuner_note().is_none());
+    play(110.);
+    session.toggle_tuner();
+    session.toggle_tuner();
+    assert!(session.tuner_note().is_none());
+    play(110.);
+    assert_eq!(session.tuner_note().unwrap().midi, 45);
+    for _ in 0..72 {
+        driver.block(&[0.; 128]);
+    }
+    assert!(session.tuner_note().is_none());
+    session.toggle_tuner();
+    assert!(session.muted());
+    session.stop()
+}

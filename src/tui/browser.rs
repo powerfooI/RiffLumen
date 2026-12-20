@@ -202,7 +202,9 @@ impl Panel {
                 match kind {
                     Category::Preset => {
                         let next = library::load(&path)?;
-                        self.recall(next)?;
+                        self.session
+                            .recall_from(next, Some(library::Entry::File(path.clone())))?;
+                        self.after_recall();
                         self.tools.visit(library::Entry::File(path));
                         self.tools.page = self.tools.library_return;
                     }

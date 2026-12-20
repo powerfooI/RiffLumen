@@ -1,0 +1,384 @@
+//! Transient desktop UI. The rig rechecks editable targets on submission.
+use super::*;
+use gpui::{Entity, KeyDownEvent, Pixels, Point, Task, Timer};
+use std::time::Duration;
+
+#[derive(Clone, Copy)]
+enum Menu {
+    Save,
+    Effect(Slot, Point<Pixels>),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Form {
+    SaveAs,
+    Rename,
+    Overwrite,
+    Value(usize),
+}
+
+struct Prompt {
+    form: Form,
+    title: String,
+    hint: String,
+    input: Option<Entity<ui::TextInput>>,
+    error: String,
+}
+
+#[derive(Default)]
+pub(crate) struct Overlays {
+    menu: Option<Menu>,
+    pub(super) choice: Option<usize>,
+    prompt: Option<Prompt>,
+    toast: Option<Task<()>>,
+}
+impl Overlays {
+    pub(crate) fn close_menus(&mut self) {
+        self.choice = None;
+        self.menu = None;
+    }
+}
+
+impl Studio {
+    pub(crate) fn show_feedback(&mut self, error: bool, cx: &mut Context<Self>) {
+        self.overlays.toast = (!error && !self.rig.message.is_empty()).then(|| {
+            cx.spawn(async move |this, cx| {
+                Timer::after(Duration::from_secs(3)).await;
+                let _ = this.update(cx, |s, cx| {
+                    s.rig.message.clear();
+                    cx.notify()
+                });
+            })
+        });
+    }
+    pub(crate) fn overlay_keys(
+        &mut self,
+        e: &KeyDownEvent,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = e.keystroke.key.as_str();
+        if let Some(p) = &self.overlays.prompt {
+            if !p
+                .input
+                .as_ref()
+                .is_some_and(|input| input.read(cx).composing())
+            {
+                match key {
+                    "escape" => self.dismiss_prompt(w, cx),
+                    "enter" if !e.is_held => self.submit(w, cx),
+                    _ => {}
+                }
+            }
+            return true;
+        }
+        if self.overlays.menu.is_some() || self.overlays.choice.is_some() {
+            if key == "escape" {
+                self.overlays.close_menus();
+                cx.notify();
+            }
+            return true;
+        }
+        false
+    }
+    pub(super) fn show_hints(&self) -> bool {
+        self.overlays.menu.is_none()
+            && self.overlays.choice.is_none()
+            && self.overlays.prompt.is_none()
+            && self.routing.is_none()
+            && !self.rig.needs_recovery()
+    }
+    pub(super) fn save_controls(&self, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let expanded = matches!(self.overlays.menu, Some(Menu::Save));
+        row()
+            .relative()
+            .gap(px(2.))
+            .child(
+                button(
+                    "save",
+                    r.text("Save copy", "保存副本"),
+                    GOLD,
+                    Action::Save,
+                    cx,
+                )
+                .bg(rgb(WARM))
+                .when(self.show_hints(), |s| {
+                    s.tooltip(ui::tooltip(
+                        r.text("Save a numbered copy   ⌘S", "保存编号副本   ⌘S"),
+                    ))
+                }),
+            )
+            .child(
+                ui::button(
+                    "save-menu",
+                    "⌄",
+                    GOLD,
+                    true,
+                    cx.listener(move |s, _, _, cx| {
+                        s.overlays.menu = (!expanded).then_some(Menu::Save);
+                        cx.notify();
+                    }),
+                )
+                .px_2()
+                .bg(rgb(WARM))
+                .when(self.show_hints(), |s| {
+                    s.tooltip(ui::tooltip(r.text("More save options", "更多保存选项")))
+                }),
+            )
+            .when(expanded, |s| {
+                s.child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top(px(BUTTON_HEIGHT + 4.))
+                        .child(self.popup(Menu::Save, cx)),
+                )
+            })
+    }
+    pub(super) fn effect_menu(
+        &mut self,
+        slot: Slot,
+        position: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.apply(Action::Select(slot), cx);
+        self.overlays.menu = Some(Menu::Effect(slot, position));
+    }
+    fn popup(&self, menu: Menu, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let position = match menu {
+            Menu::Save => None,
+            Menu::Effect(_, point) => Some(point),
+        };
+        ui::context_menu(
+            position,
+            self.menu_items(menu, cx),
+            cx.listener(|s, _, _, cx| {
+                s.overlays.menu = None;
+                cx.notify()
+            }),
+        )
+        .into_any_element()
+    }
+    fn menu_items(&self, menu: Menu, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let mut items = col();
+        match menu {
+            Menu::Save => {
+                let local = matches!(r.entry(), Some(Entry::File(_)));
+                for (i, (title, hint, form, enabled)) in [
+                    (r.text("Save as…", "另存为…"), "⇧⌘S", Form::SaveAs, true),
+                    (r.text("Rename…", "重命名…"), "", Form::Rename, local),
+                    (
+                        r.text("Overwrite…", "覆盖保存…"),
+                        "",
+                        Form::Overwrite,
+                        local && r.session.dirty(),
+                    ),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    items = items.child(ui::menu_item(
+                        ("save-option", i),
+                        title,
+                        hint,
+                        enabled,
+                        false,
+                        cx.listener(move |s, _, w, cx| s.open_prompt(form, w, cx)),
+                    ));
+                }
+            }
+            Menu::Effect(slot, _) => {
+                let Some(fx) = slot.pedal(r.session.board()) else {
+                    return items;
+                };
+                let toggle = if fx.enabled {
+                    r.text("Bypass", "旁通")
+                } else {
+                    r.text("Enable", "启用")
+                };
+                for (i, (title, hint, action)) in [
+                    (toggle, "↩", Action::Toggle(slot)),
+                    (
+                        r.text("Duplicate", "复制到后方"),
+                        "⌘D",
+                        Action::Duplicate(slot),
+                    ),
+                    (
+                        r.text("Replace…", "替换…"),
+                        "",
+                        Action::PickReplacement(slot),
+                    ),
+                    (r.text("Remove", "移除"), "⌫", Action::Remove),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let enabled = !matches!(action, Action::Duplicate(_))
+                        || slot.check_insert(r.session.board()).is_ok();
+                    items = items.child(ui::menu_item(
+                        ("effect-option", i),
+                        title,
+                        hint,
+                        enabled,
+                        matches!(action, Action::Remove),
+                        cx.listener(move |s, _, _, cx| s.apply(action, cx)),
+                    ));
+                }
+            }
+        }
+        items
+    }
+    pub(crate) fn open_prompt(&mut self, form: Form, w: &mut Window, cx: &mut Context<Self>) {
+        let r = &self.rig;
+        if r.needs_recovery() || self.routing.is_some() {
+            return;
+        }
+        let board = r.session.board();
+        let (title, hint, initial) = match form {
+            Form::SaveAs => (
+                r.text("Save preset as", "另存为新预设").into(),
+                r.text("Choose a new name for this sound.", "输入新的音色名称。")
+                    .into(),
+                Some(board.name.clone()),
+            ),
+            Form::Rename => (
+                r.text("Rename preset", "重命名预设").into(),
+                r.text(
+                    "Unsaved edits will stay unsaved.",
+                    "重命名会保留当前编辑，修改仍需单独保存。",
+                )
+                .into(),
+                Some(board.name.clone()),
+            ),
+            Form::Overwrite => {
+                let Some(Entry::File(path)) = r.entry() else {
+                    return;
+                };
+                let filename = path.file_name().unwrap_or_default().to_string_lossy();
+                (
+                    r.text("Overwrite saved preset?", "覆盖原有预设？").into(),
+                    format!(
+                        "{}  {}",
+                        r.text("Replace the saved settings in", "将当前设置写入"),
+                        filename
+                    ),
+                    None,
+                )
+            }
+            Form::Value(i) => {
+                let Some(fx) = r.selected.and_then(|s| s.pedal(board)) else {
+                    return;
+                };
+                let Some(spec) = fx.kind.parameters().get(i) else {
+                    return;
+                };
+                let off = fx.kind.off_value(i);
+                let min = spec.min + i16::from(off == Some(spec.min));
+                let max = spec.max - i16::from(off == Some(spec.max));
+                let hint = format!(
+                    "{min} – {max} {}{}",
+                    spec.unit,
+                    if off.is_some() { "   ·   OFF" } else { "" }
+                );
+                let current = fx.values[i];
+                (
+                    format!("{}   /   {}", fx.kind.name(), spec.name),
+                    hint,
+                    Some(if off == Some(current) {
+                        "OFF".into()
+                    } else {
+                        current.to_string()
+                    }),
+                )
+            }
+        };
+        self.overlays.close_menus();
+        let input = initial.map(|text| cx.new(|cx| ui::TextInput::new(text, w, cx)));
+        self.overlays.prompt = Some(Prompt {
+            form,
+            title,
+            hint,
+            input,
+            error: String::new(),
+        });
+        cx.notify();
+    }
+    fn dismiss_prompt(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.overlays.prompt = None;
+        self.focus.focus(w);
+        cx.notify();
+    }
+    fn submit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.overlays.prompt else {
+            return;
+        };
+        let text = p
+            .input
+            .as_ref()
+            .map(|input| input.read(cx).value())
+            .unwrap_or_default();
+        let result = match p.form {
+            Form::SaveAs => self.rig.save_named(text, false),
+            Form::Rename => self.rig.save_named(text, true),
+            Form::Overwrite => self.rig.overwrite(),
+            Form::Value(i) => self.rig.set_exact(i, text),
+        };
+        if let Err(err) = result {
+            p.error = self.rig.language.describe(err.as_ref());
+            cx.notify();
+            return;
+        }
+        self.dismiss_prompt(w, cx);
+        self.show_feedback(false, cx);
+        self.sync(cx);
+    }
+    fn prompt_panel(&self, p: &Prompt, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let confirm = match p.form {
+            Form::SaveAs => r.text("Save", "保存"),
+            Form::Rename => r.text("Rename", "重命名"),
+            Form::Overwrite => r.text("Overwrite", "覆盖保存"),
+            Form::Value(_) => r.text("Apply", "应用"),
+        };
+        ui::Prompt {
+            title: &p.title,
+            hint: &p.hint,
+            input: p.input.clone(),
+            error: &p.error,
+            cancel: r.text("Cancel", "取消"),
+            confirm,
+            destructive: matches!(p.form, Form::Overwrite),
+        }
+        .panel(
+            cx.listener(|s, _, w, cx| s.dismiss_prompt(w, cx)),
+            cx.listener(|s, _, w, cx| s.submit(w, cx)),
+        )
+    }
+    pub(super) fn draw_overlays(&self, root: Div, cx: &mut Context<Self>) -> Div {
+        if self.rig.needs_recovery() || self.routing.is_some() {
+            return root;
+        }
+        if let Some(p) = &self.overlays.prompt {
+            return root.child(self.prompt_panel(p, cx));
+        }
+        root.when(!self.rig.message.is_empty(), |root| {
+            root.child(ui::toast(
+                self.rig.message.clone(),
+                self.overlays.toast.is_none(),
+                cx.listener(|s, _, _, cx| {
+                    s.rig.message.clear();
+                    s.overlays.toast = None;
+                    cx.notify()
+                }),
+            ))
+        })
+        .when_some(
+            self.overlays
+                .menu
+                .filter(|menu| matches!(menu, Menu::Effect(..))),
+            |root, menu| root.child(self.popup(menu, cx)),
+        )
+    }
+}

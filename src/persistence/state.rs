@@ -40,6 +40,8 @@ pub(super) struct State {
     output: Option<Route>,
     board: Preset,
     saved: Option<Preset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<library::Entry>,
     shelf: Shelf,
     matching: bool,
     #[serde(default)]
@@ -61,6 +63,13 @@ impl State {
                 .dirty()
                 .then(|| absolute_assets(ses.saved().clone()))
                 .transpose()?,
+            source: match ses.source() {
+                Some(library::Entry::File(path)) => path
+                    .strip_prefix(home)
+                    .ok()
+                    .map(|p| library::Entry::File(p.to_owned())),
+                other => other.cloned(),
+            },
             shelf: snapshot.shelf.clone(),
             matching: ses.comparison().enabled,
             trails_off: !ses.trails(),
@@ -106,7 +115,22 @@ impl State {
         // Validate every fallible part before replacing the current preferences.
         if !explicit.board {
             let saved = state.saved.unwrap_or_else(|| state.board.clone());
-            ses.resume(state.board, saved)?;
+            let source = match state.source {
+                Some(library::Entry::Factory(i)) if i < crate::preset::FACTORY.len() => {
+                    Some(library::Entry::Factory(i))
+                }
+                Some(library::Entry::File(p))
+                    if p.starts_with("presets")
+                        && p.components()
+                            .all(|c| matches!(c, std::path::Component::Normal(_)))
+                        && p.extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("json")) =>
+                {
+                    Some(library::Entry::File(home.join(p)))
+                }
+                _ => None,
+            };
+            ses.resume_from(state.board, saved, source)?;
         }
         ses.set_matching(state.matching);
         ses.set_trails(!state.trails_off);

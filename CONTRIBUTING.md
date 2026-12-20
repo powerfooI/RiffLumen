@@ -32,6 +32,8 @@ cargo build --release --locked
 python3 tools/bundle.py
 ```
 
+The [GPUI client](desktop/README.md#development) has a separate macOS build and test suite. Run its checks when changing desktop controls or shared session APIs.
+
 ## Audio changes
 
 - Run `cargo test --locked --lib session::offline` for the session-to-audio path. The [offline driver](src/audio/offline.rs) feeds mono input into the device callbacks and drains stereo output. Use [session commands](src/session/offline.rs) to make changes so a missing publication fails the test. Hardware scheduling and latency still require a real interface.

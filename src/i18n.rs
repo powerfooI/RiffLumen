@@ -54,6 +54,8 @@ impl Language {
         }
         if self == Self::Chinese {
             match error.downcast_ref::<crate::Diagnostic>() {
+                Some(PresetChanged) => return "原预设已被修改或移除，请另存副本。".into(),
+                Some(PresetNameTaken) => return "这个名称已被使用，请换一个名称。".into(),
                 Some(EmptySlot(n)) => return format!("User {n} 为空"),
                 Some(CalibrationMonitorRequired) => return "请先开启监听再校准".into(),
                 Some(PlaybackMonitorRequired) => return "请先开启监听再播放".into(),

@@ -1,0 +1,283 @@
+use super::*;
+use std::path::Path;
+use Action::*;
+
+fn open(home: &Path) -> Rig {
+    Rig::attach(
+        Session::new(factory(4), FORMAT, 0, vec![], vec![]),
+        home.to_owned(),
+        None,
+        false,
+    )
+}
+
+#[test]
+fn tuner_is_opt_in_and_keeps_monitoring_and_mute_independent() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    let before = rig.session.board().clone();
+    rig.act(Mute)?;
+    rig.act(Tuner)?;
+    assert!(rig.page == Page::Tuner && rig.session.transport().mix().tuner);
+    assert!(rig.session.tuner_note().is_none());
+    assert!(!rig.session.is_monitoring());
+    assert!(rig.act(Listen).is_err());
+    assert!(!rig.session.is_monitoring());
+    rig.act(Back)?;
+    assert!(rig.page == Page::Parameters && !rig.session.transport().mix().tuner);
+    rig.act(Tuner)?;
+    rig.act(Add(0))?;
+    assert!(!rig.session.transport().mix().tuner);
+    assert!(rig.session.muted());
+    assert_eq!(rig.session.board(), &before);
+    assert_eq!(rig.session.history(), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn edits_drag_between_paths_and_reset_in_single_undo_steps() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let amp = r.selected.unwrap();
+    let before = r.session.board().clone();
+    r.act(SetValue(0, 62))?;
+    r.act(SetValue(1, 50))?;
+    let changed = r.session.board().clone();
+    r.act(Reset)?;
+    assert_eq!(r.session.board(), &before);
+    r.act(Undo)?;
+    assert_eq!(r.session.board(), &changed);
+    let b = Slot { lane: 1, index: 0 };
+    r.act(Move(amp, b))?;
+    assert_eq!(amp.pedal(&changed), b.pedal(r.session.board()));
+    r.act(Toggle(b))?;
+    assert!(!b.pedal(r.session.board()).unwrap().enabled);
+    r.act(Insert(Kind::Chorus, b))?;
+    r.act(Remove)?;
+    r.act(Blend(5))?;
+    assert_eq!(r.session.board().blend, 55);
+    assert!(r.session.dirty());
+    let snapshot = r.session.board().clone();
+    assert!(r.act(Move(b, Slot { lane: 1, index: 99 })).is_err());
+    assert_eq!(r.session.board(), &snapshot);
+    Ok(())
+}
+
+#[test]
+fn saved_copies_are_distinct_and_reopen_with_preferences() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    rig.act(Open(9))?;
+    rig.act(Save)?;
+    rig.act(Favorite)?;
+    rig.act(Browse(Tab::Factory))?;
+    rig.act(Open(9))?;
+    rig.act(Language)?;
+    rig.act(Save)?;
+    assert_eq!(rig.entries.len(), 2);
+    assert!(!rig.session.dirty());
+    rig.act(SetValue(0, 1))?;
+    let edited = rig.session.board().clone();
+    rig.finish()?;
+    let mut resumed = open(tmp.path());
+    assert_eq!(resumed.session.board(), &edited);
+    assert!(resumed.session.dirty());
+    assert_eq!(resumed.language, rifflumen::i18n::Language::Chinese);
+    resumed.act(Browse(Tab::Favorites))?;
+    assert_eq!(resumed.entries.len(), 1);
+    resumed.act(Open(0))?;
+    assert_eq!(resumed.session.board().name, "DUAL 01");
+    resumed.finish()
+}
+
+#[test]
+fn favorites_only_show_available_presets_without_changing_the_shared_shelf() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    rig.shelf.toggle_favorite(Entry::Factory(2));
+    rig.shelf
+        .toggle_favorite(Entry::File(tmp.path().join("model.nam")));
+    rig.shelf.toggle_favorite(Entry::Factory(usize::MAX));
+    rig.act(Browse(Tab::Favorites))?;
+    assert_eq!(rig.entries, [Entry::Factory(2)]);
+    assert_eq!(rig.shelf.favorites().len(), 3);
+    Ok(())
+}
+
+#[test]
+fn a_local_preset_can_share_a_factory_title_and_a_failed_load_keeps_it_selected() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    let path = tmp.path().join("presets/imported.json");
+    library::save(&factory(4), &path, false)?;
+    rig.act(Browse(Tab::Local))?;
+    rig.act(Open(0))?;
+    rig.act(Favorite)?;
+    std::fs::remove_file(&path)?;
+    assert!(rig.act(Open(0)).is_err());
+    assert_eq!(rig.entry(), Some(Entry::File(path.clone())));
+    assert_eq!(rig.shelf.favorites(), [Entry::File(path)]);
+    rig.act(Browse(Tab::Factory))?;
+    rig.act(Open(4))?;
+    assert_eq!(rig.entry(), Some(Entry::Factory(4)));
+    Ok(())
+}
+
+#[test]
+fn saving_copies_reuses_the_base_name_and_skips_taken_numbers() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    for n in 1..=3 {
+        r.act(Save)?;
+        assert_eq!(r.session.board().name, format!("STRIKE {n:02}"));
+    }
+    r.act(Browse(Tab::Factory))?;
+    r.act(Open(4))?;
+    r.act(Save)?;
+    assert_eq!(r.session.board().name, "STRIKE 04");
+    Ok(())
+}
+
+#[test]
+fn same_title_source_survives_history_and_restart() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let path = tmp.path().join("presets/imported.json");
+    let file = Entry::File(path.clone());
+    library::save(&factory(4), &path, false)?;
+    r.act(Browse(Tab::Local))?;
+    r.act(Open(0))?;
+    r.act(Favorite)?;
+    r.act(Browse(Tab::Factory))?;
+    r.act(Open(4))?;
+    r.act(Undo)?;
+    assert_eq!(r.entry(), Some(file.clone()));
+    r.act(Redo)?;
+    assert_eq!(r.entry(), Some(Entry::Factory(4)));
+    r.act(Undo)?;
+    r.act(SetValue(0, 63))?;
+    let edited = r.session.board().clone();
+    r.finish()?;
+    let mut restored = open(tmp.path());
+    assert!(restored.tab == Tab::Local);
+    assert_eq!(restored.entry(), Some(file));
+    assert_eq!(restored.session.board(), &edited);
+    restored.act(Favorite)?;
+    assert!(restored.shelf.favorites().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_drag_previews_live_and_commits_one_revision_even_with_many_updates() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let initial = r.session.board().clone();
+    let slot = r.selected.unwrap();
+    r.act(Gesture(0, true))?;
+    for v in 51..=74 {
+        r.act(SetValue(0, v))?;
+        assert_eq!(slot.pedal(r.session.board()).unwrap().values[0], v);
+    }
+    r.act(Gesture(0, false))?;
+    assert_eq!(r.session.history(), (1, 0));
+    r.act(Undo)?;
+    assert_eq!(r.session.board(), &initial);
+    r.act(Gesture(0, true))?;
+    r.act(SetValue(0, 61))?;
+    r.act(SetValue(0, 50))?;
+    r.act(Gesture(0, false))?;
+    assert_eq!(r.session.history(), (0, 1));
+    r.act(Redo)?;
+    assert_eq!(slot.pedal(r.session.board()).unwrap().values[0], 74);
+    Ok(())
+}
+
+#[test]
+fn named_save_rename_and_overwrite_are_distinct_and_preserve_favorites() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    assert!(r.overwrite().is_err());
+    assert!(r.save_named("../bad", false).is_err());
+    r.save_named("练琴 01", false)?;
+    assert!(r.save_named("练琴 01", false).is_err());
+    r.act(Favorite)?;
+    r.act(SetValue(0, 64))?;
+    r.save_named("练琴 02", true)?;
+    let path = tmp.path().join("presets/练琴 02.json");
+    assert!(!tmp.path().join("presets/练琴 01.json").exists());
+    assert!(r.session.dirty());
+    assert_eq!(r.shelf.favorites(), [Entry::File(path.clone())]);
+    assert_eq!(library::load(&path)?, *r.session.saved());
+    r.overwrite()?;
+    assert!(!r.session.dirty());
+    assert_eq!(library::load(&path)?, *r.session.board());
+    library::save(&factory(2), &path, true)?;
+    assert!(r.overwrite().is_err());
+    assert!(r.save_named("other", true).is_err());
+    assert_eq!(library::load(&path)?, factory(2));
+    Ok(())
+}
+
+#[test]
+fn duplicate_and_replace_are_atomic_and_undoable() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let slot = r.selected.unwrap();
+    let before = r.session.board().clone();
+    r.act(Duplicate(slot))?;
+    let copy = r.selected.unwrap();
+    assert_eq!(copy.index, slot.index + 1);
+    assert_eq!(copy.pedal(r.session.board()), slot.pedal(&before));
+    r.act(PickReplacement(copy))?;
+    assert!(r.act(Replace(Kind::Nam, copy)).is_err());
+    r.act(Replace(Kind::Chorus, copy))?;
+    assert_eq!(copy.pedal(r.session.board()).unwrap().kind, Kind::Chorus);
+    r.act(Undo)?;
+    r.act(Undo)?;
+    assert_eq!(*r.session.board(), before);
+    Ok(())
+}
+
+#[test]
+fn exact_values_validate_without_clamping_and_filter_off_is_explicit() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let amp = r.selected.unwrap();
+    for bad in ["-1", "101", "32768", "23.5", "", "OFF"] {
+        assert!(r.set_exact(0, bad).is_err());
+    }
+    assert_eq!(r.session.history(), (0, 0));
+    r.set_exact(0, " 75 ")?;
+    assert_eq!(amp.pedal(r.session.board()).unwrap().values[0], 75);
+    r.act(Undo)?;
+    let cab = Slot { lane: 0, index: 4 };
+    r.act(Select(cab))?;
+    for (i, sentinel, value) in [(1, 19, "80"), (2, 20001, "4200")] {
+        assert!(r.set_exact(i, &sentinel.to_string()).is_err());
+        r.set_exact(i, value)?;
+        r.set_exact(i, "off")?;
+        assert_eq!(cab.pedal(r.session.board()).unwrap().values[i], sentinel);
+    }
+    assert!(!r.session.dirty());
+    Ok(())
+}
+
+#[test]
+fn a_name_collision_or_missing_file_cannot_consume_a_different_preset() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.save_named("First", false)?;
+    r.act(SetValue(0, 61))?;
+    r.save_named("Second", false)?;
+    let first = tmp.path().join("presets/First.json");
+    let second = tmp.path().join("presets/Second.json");
+    let original = library::load(&first)?;
+    assert!(r.save_named("First", true).is_err());
+    assert_eq!(r.entry(), Some(Entry::File(second.clone())));
+    assert_eq!(library::load(&first)?, original);
+    std::fs::remove_file(&second)?;
+    assert!(r.overwrite().is_err());
+    assert!(!second.exists());
+    assert_eq!(library::load(&first)?, original);
+    Ok(())
+}

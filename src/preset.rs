@@ -182,6 +182,14 @@ impl Kind {
             _ => &[],
         }
     }
+    /// Some filter endpoints explicitly disable the filter.
+    pub fn off_value(self, param: usize) -> Option<i16> {
+        match (self, param) {
+            (Self::Speaker | Self::V30, 1) => Some(self.parameters()[param].min),
+            (Self::Speaker | Self::V30, 2) => Some(self.parameters()[param].max),
+            _ => None,
+        }
+    }
     pub fn needs_file(self) -> bool {
         matches!(self, Self::Nam | Self::Ir)
     }

@@ -16,6 +16,7 @@ const MAX_WAIT: Duration = Duration::from_secs(10);
 pub(super) struct Writer {
     board: Preset,
     saved: Preset,
+    source: Option<crate::library::Entry>,
     shelf: Shelf,
     due: Option<(Instant, Instant)>,
     worker: Option<JoinHandle<Result<()>>>,
@@ -26,6 +27,7 @@ impl Writer {
         Self {
             board: session.board().clone(),
             saved: session.saved().clone(),
+            source: session.source().cloned(),
             shelf: shelf.cloned().unwrap_or_default(),
             due: None,
             worker: None,
@@ -46,6 +48,10 @@ impl Writer {
         }
         if &self.saved != session.saved() {
             self.saved.clone_from(session.saved());
+            changed = true;
+        }
+        if self.source.as_ref() != session.source() {
+            self.source = session.source().cloned();
             changed = true;
         }
         if &self.shelf != shelf {
