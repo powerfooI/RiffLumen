@@ -1,8 +1,10 @@
 //! GPUI layout and navigation. Audio work is delegated to the shared Session.
 mod chain;
+pub(crate) mod diagnostics;
 mod monitor;
 pub(crate) mod overlays;
 mod parameters;
+pub(crate) mod practice;
 use super::{
     art,
     rig::{Action, Page, Tab},
@@ -365,9 +367,34 @@ impl Render for Studio {
         let short = size.height < px(790.);
         let narrow = size.width < px(1190.);
         let inspector = match self.rig.page {
-            Page::Parameters => self.inspector(cx),
-            Page::Add(lane) | Page::Replace(Slot { lane, .. }) => self.palette(lane, cx),
-            Page::Tuner => col().size_full().child(self.tuner.clone()),
+            Page::Practice | Page::Diagnostics => None,
+            Page::Parameters => Some(self.inspector(cx)),
+            Page::Add(lane) | Page::Replace(Slot { lane, .. }) => Some(self.palette(lane, cx)),
+            Page::Tuner => Some(col().size_full().child(self.tuner.clone())),
+        };
+        let content = if let Some(inspector) = inspector {
+            col()
+                .flex_1()
+                .min_h_0()
+                .child(self.board(short, narrow, cx))
+                .child(
+                    col()
+                        .flex_shrink_0()
+                        .h(px(if short { 208. } else { 224. }))
+                        .mx_5()
+                        .mb_4()
+                        .mt_2()
+                        .overflow_hidden()
+                        .bg(rgb(SURFACE))
+                        .rounded_xl()
+                        .border_1()
+                        .border_color(rgb(EDGE))
+                        .child(inspector),
+                )
+        } else if self.rig.page == Page::Practice {
+            self.practice_page(short, narrow, cx)
+        } else {
+            self.diagnostics_page(short, cx)
         };
         col()
             .relative()
@@ -391,21 +418,7 @@ impl Render for Studio {
                             .flex_1()
                             .min_w_0()
                             .child(self.heading(cx))
-                            .child(self.board(short, narrow, cx))
-                            .child(
-                                col()
-                                    .flex_shrink_0()
-                                    .h(px(if short { 208. } else { 224. }))
-                                    .mx_5()
-                                    .mb_4()
-                                    .mt_2()
-                                    .overflow_hidden()
-                                    .bg(rgb(SURFACE))
-                                    .rounded_xl()
-                                    .border_1()
-                                    .border_color(rgb(EDGE))
-                                    .child(inspector),
-                            ),
+                            .child(content),
                     ),
             )
             .child(self.footer(cx))

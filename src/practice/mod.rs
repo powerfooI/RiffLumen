@@ -106,6 +106,10 @@ impl Track {
     pub fn waveform(&self) -> &[f32] {
         &self.peaks
     }
+    /// Share the decoded envelope with a renderer without copying it per frame.
+    pub fn shared_waveform(&self) -> Arc<[f32]> {
+        self.peaks.clone()
+    }
     pub fn duration(&self) -> f32 {
         self.len as f32 / self.rate as f32
     }

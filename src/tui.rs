@@ -133,7 +133,7 @@ impl Deck {
         let decay = (-3.5 * (now - self.last).as_secs_f32()).exp();
         self.last = now;
         if let Some(peaks) = peaks {
-            let values = [peaks.input, peaks.output, peaks.protected];
+            let values = peaks.peaks();
             for (meter, value) in self.meters.iter_mut().zip(values) {
                 meter.tick(value, now, decay);
             }

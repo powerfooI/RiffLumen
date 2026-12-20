@@ -281,3 +281,91 @@ fn a_name_collision_or_missing_file_cannot_consume_a_different_preset() -> Resul
     assert_eq!(library::load(&first)?, original);
     Ok(())
 }
+
+#[test]
+fn gain_gestures_are_undoable_and_calibration_is_explicit() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Diagnostics)?;
+    let before = r.session.board().clone();
+    r.act(GainGesture(Global::Level, true))?;
+    for level in [-10, -6, -3] {
+        r.act(Gain(Global::Level, level))?;
+    }
+    r.act(GainGesture(Global::Level, false))?;
+    assert_eq!(r.session.history(), (1, 0));
+    r.act(Undo)?;
+    assert_eq!(r.session.board(), &before);
+    assert!(r.act(Calibrate).is_err());
+    r.calibration = Calibration::Ready(rifflumen::audio::calibration::Report {
+        dry_peak: -18.,
+        wet_peak: -6.,
+        wet_rms: -24.,
+    });
+    assert_eq!(r.suggested_gain(Global::Input), Some(6));
+    assert_eq!(r.suggested_gain(Global::Level), Some(before.level_db + 3));
+    r.act(ApplyGain(Global::Input))?;
+    r.act(ApplyGain(Global::Level))?;
+    assert_eq!(r.session.board().input_db, 6);
+    assert_eq!(r.session.board().level_db, before.level_db);
+    assert_eq!(r.session.master_db(), 0);
+    Ok(())
+}
+
+#[test]
+fn practice_navigation_keeps_click_settings_and_preset_selection_independent() -> Result<()> {
+    use rifflumen::session::PracticeControl::*;
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Practice)?;
+    r.act(PracticeCommand(Jam::Set(Click, 45)))?;
+    r.act(PracticeCommand(Jam::Click))?;
+    r.set_tempo("300")?;
+    for invalid in ["", "3.5", "301", "29", "k"] {
+        assert!(r.set_tempo(invalid).is_err());
+    }
+    r.act(PracticeCommand(Jam::Set(Beats, 20)))?;
+    r.act(PracticeCommand(Jam::Set(Speed, 2)))?;
+    r.act(PracticeCommand(Jam::Set(Pitch, -18)))?;
+    r.act(Tuner)?;
+    r.act(Practice)?;
+    r.act(Open(0))?;
+    assert!(r.page == Page::Practice);
+    r.act(PracticeCommand(Jam::Click))?;
+    let t = r.session.transport();
+    let m = t.mix();
+    assert_eq!(
+        (m.bpm, m.beats, m.click, m.speed, t.semitones()),
+        (300, 16, 45, 25, -12)
+    );
+    assert!(!m.tuner);
+    assert!(!r.session.is_monitoring());
+    assert!(r.act(PracticeCommand(Jam::Record)).is_err());
+    assert!(r.act(PracticeCommand(Jam::Reamp)).is_err());
+    assert!(r
+        .act(PracticeCommand(Jam::Play(
+            rifflumen::session::Playback::Toggle
+        )))
+        .is_err());
+    assert!(!r.recording() && !r.playing());
+    Ok(())
+}
+
+#[test]
+fn decoding_finishes_even_after_leaving_practice() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let missing = tmp.path().join("absent.wav");
+    r.load_audio(&missing, false)?;
+    assert!(r.pending() && r.page == Page::Practice);
+    r.act(Back)?;
+    r.act(SetValue(0, 62))?;
+    let start = Instant::now();
+    while r.session.poll_track().is_ok() {
+        assert!(start.elapsed().as_secs() < 5);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(r.session.dirty());
+    assert!(r.page == Page::Parameters && !r.session.transport().decoding());
+    Ok(())
+}

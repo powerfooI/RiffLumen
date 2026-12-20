@@ -23,6 +23,7 @@ pub struct Transport {
     pub(super) loop_options: looper::Options,
     pub(super) drums: u8,
     pub(super) semitones: i8,
+    pub(super) cue: f32,
     pub(super) region_start: f32,
     pub(super) region_end: f32,
     pub(super) last_take: Option<PathBuf>,
@@ -124,6 +125,7 @@ impl Session {
         }
         self.comparison.reset_source();
         t.source = Some(next);
+        t.cue = 0.;
         t.region_start = 0.;
         t.region_end = 0.;
         Ok(true)

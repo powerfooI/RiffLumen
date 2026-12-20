@@ -28,6 +28,13 @@ pub struct Levels {
     pub limiting: bool,
 }
 
+impl Levels {
+    /// Raw input, master output before protection, then the protected output.
+    pub fn peaks(self) -> [f32; 3] {
+        [self.input, self.output, self.protected]
+    }
+}
+
 impl Session {
     /// Reclaim retired graphs and complete delayed route changes. Only the
     /// control thread can wait for device handoff or finalize a recording.
@@ -110,6 +117,8 @@ impl Session {
     pub(super) fn attach(&mut self, mut monitor: Monitor) -> Result<()> {
         if let Some(track) = self.transport.audio() {
             monitor.practice.load(track.clone())?;
+            monitor.practice.seek(self.transport.cue);
+            self.transport.cue = 0.;
             monitor
                 .practice
                 .region(self.transport.region_start, self.transport.region_end);

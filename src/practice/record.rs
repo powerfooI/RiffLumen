@@ -161,3 +161,25 @@ impl Drop for Recorder {
         let _ = self.stop();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overflow_reports_dropped_frames_and_finalizes_both_files() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let (mut recorder, mut capture) = pair(8000);
+        let take = recorder.start(tmp.path())?;
+        let oversized = vec![[0.; 2]; 16001];
+        capture.send(&oversized, &oversized);
+        capture.send(&[[0.1; 2]; 64], &[[0.2; 2]; 64]);
+        let error = recorder.stop().unwrap_err().to_string();
+        assert!(error.contains("16001 frames dropped"));
+        assert!(!recorder.running());
+        for path in [take.dry, take.wet] {
+            assert_eq!(hound::WavReader::open(path)?.duration(), 64);
+        }
+        Ok(())
+    }
+}

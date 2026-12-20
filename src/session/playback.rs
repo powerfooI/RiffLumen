@@ -1,7 +1,7 @@
 //! Shared practice actions. The frontend chooses controls and supplies the clock.
-use super::Session;
+use super::{Session, Transport};
 use crate::{Diagnostic, Result};
-use std::time::Instant;
+use std::{ops::RangeInclusive, time::Instant};
 
 #[derive(Clone, Copy)]
 pub enum PracticeControl {
@@ -11,6 +11,36 @@ pub enum PracticeControl {
     Track,
     Speed,
     Pitch,
+}
+
+impl PracticeControl {
+    pub fn range(self) -> RangeInclusive<i16> {
+        match self {
+            Self::Tempo => 30..=300,
+            Self::Beats => 1..=16,
+            Self::Click | Self::Track => 0..=100,
+            Self::Speed => 25..=200,
+            Self::Pitch => -12..=12,
+        }
+    }
+
+    pub fn step(self) -> i16 {
+        match self {
+            Self::Click | Self::Track | Self::Speed => 5,
+            _ => 1,
+        }
+    }
+
+    pub fn value(self, t: &Transport) -> i16 {
+        match self {
+            Self::Tempo => t.mix.bpm as i16,
+            Self::Beats => t.mix.beats.into(),
+            Self::Click => t.mix.click.into(),
+            Self::Track => t.mix.track.into(),
+            Self::Speed => t.mix.speed.into(),
+            Self::Pitch => t.semitones.into(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -31,22 +61,30 @@ impl Session {
 
     /// One step is one BPM, beat or semitone, or five percentage points.
     pub fn adjust_practice(&mut self, control: PracticeControl, steps: i8) {
+        self.set_practice(
+            control,
+            control.value(&self.transport) + i16::from(steps) * control.step(),
+        );
+    }
+
+    /// Absolute values from graphical controls and numeric entry.
+    pub fn set_practice(&mut self, control: PracticeControl, value: i16) {
         use PracticeControl::*;
+        let range = control.range();
+        let value = value.clamp(*range.start(), *range.end());
         let t = &mut self.transport;
-        let d = i16::from(steps);
-        let m = &mut t.mix;
         match control {
-            Tempo => m.bpm = (m.bpm as i16 + d).clamp(30, 300) as u16,
-            Beats => m.beats = (i16::from(m.beats) + d).clamp(1, 16) as u8,
+            Tempo => t.mix.bpm = value as u16,
+            Beats => t.mix.beats = value as u8,
             Click => {
-                m.click = (i16::from(m.click) + d * 5).clamp(0, 100) as u8;
-                if m.click > 0 {
-                    t.last_click = m.click;
+                t.mix.click = value as u8;
+                if value > 0 {
+                    t.last_click = t.mix.click;
                 }
             }
-            Track => m.track = (i16::from(m.track) + d * 5).clamp(0, 100) as u8,
-            Speed => m.speed = (i16::from(m.speed) + d * 5).clamp(25, 200) as u8,
-            Pitch => t.semitones = t.semitones.saturating_add(steps).clamp(-12, 12),
+            Track => t.mix.track = value as u8,
+            Speed => t.mix.speed = value as u8,
+            Pitch => t.semitones = value as i8,
         }
         self.sync_practice();
     }
@@ -99,19 +137,37 @@ impl Session {
         self.transport.load(take, true)
     }
 
-    pub fn seek(&self, seconds: f32) -> Result<()> {
-        let m = self
-            .monitor
+    pub fn playback_position(&self) -> f32 {
+        self.monitor
             .as_ref()
-            .ok_or(Diagnostic::PlaybackMonitorRequired)?;
+            .map_or(self.transport.cue, |m| m.practice.position())
+    }
+
+    fn checked_position(&self, seconds: f32) -> Result<f32> {
         if self.transport.audio().is_none() {
             return Err(Diagnostic::TrackRequired.into());
         }
         if !seconds.is_finite() {
             return Err("Invalid playback position".into());
         }
-        m.practice
-            .seek(seconds.clamp(0., self.transport.duration()));
+        Ok(seconds.clamp(0., self.transport.duration()))
+    }
+
+    pub fn seek(&self, seconds: f32) -> Result<()> {
+        let m = self
+            .monitor
+            .as_ref()
+            .ok_or(Diagnostic::PlaybackMonitorRequired)?;
+        m.practice.seek(self.checked_position(seconds)?);
+        Ok(())
+    }
+
+    /// Prepare a cue and A–B loop silently before starting the monitor.
+    pub fn cue(&mut self, seconds: f32) -> Result<()> {
+        if self.monitor.is_some() {
+            return self.seek(seconds);
+        }
+        self.transport.cue = self.checked_position(seconds)?;
         Ok(())
     }
 
@@ -139,18 +195,20 @@ impl Session {
     }
 
     pub fn playback(&mut self, command: Playback) -> Result<()> {
-        let player = &self
-            .monitor
-            .as_ref()
-            .ok_or(Diagnostic::PlaybackMonitorRequired)?
-            .practice;
         let t = &self.transport;
         if t.audio().is_none() {
             return Err(Diagnostic::TrackRequired.into());
         }
-        let now = player.position();
+        let now = self.playback_position();
         match command {
-            Playback::Toggle => player.play(!player.playing()),
+            Playback::Toggle => {
+                let player = &self
+                    .monitor
+                    .as_ref()
+                    .ok_or(Diagnostic::PlaybackMonitorRequired)?
+                    .practice;
+                player.play(!player.playing());
+            }
             Playback::MarkStart => self.set_region(now, 0.)?,
             Playback::MarkEnd if now > t.region_start => self.set_region(t.region_start, now)?,
             Playback::MarkEnd => {}
@@ -158,7 +216,7 @@ impl Session {
                 self.transport.mix.repeat = false;
                 self.set_region(0., 0.)?;
             }
-            Playback::SeekBy(seconds) => self.seek(now + seconds)?,
+            Playback::SeekBy(seconds) => self.cue(now + seconds)?,
         }
         Ok(())
     }
