@@ -21,14 +21,14 @@ pub fn level_meter(name: impl Into<SharedString>, linear: f32, limiting: bool) -
     let f = ((db + 60.) / 60.).clamp(0., 1.);
     let warning = limiting || db > -3.;
     let value = if db < -60. {
-        "−∞ dB".into()
+        "−∞ dBFS".into()
     } else {
-        format!("{db:.1} dB")
+        format!("{db:.1} dBFS")
     };
     row()
         .gap(px(GAP))
         .w_full()
-        .child(mono(name, CAPTION, DIM).w(px(26.)))
+        .child(mono(name, CAPTION, DIM).w(px(31.)))
         .child(
             div()
                 .flex_1()
@@ -44,7 +44,7 @@ pub fn level_meter(name: impl Into<SharedString>, linear: f32, limiting: bool) -
         )
         .child(
             mono(value, CAPTION, if warning { GOLD } else { DIM })
-                .w(px(63.))
+                .w(px(76.))
                 .text_right(),
         )
 }

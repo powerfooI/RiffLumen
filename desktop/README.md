@@ -1,6 +1,6 @@
 # RiffLumen for macOS
 
-The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio currently runs at 48 kHz with a 128-frame buffer. The terminal build remains available for hardware MIDI input, external model and IR import, backing tracks, recording and looping.
+The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio currently runs at 48 kHz with a 128-frame buffer. The terminal build remains available for hardware MIDI input, external model and IR import, phrase looping and drums.
 
 ## Launch
 
@@ -28,6 +28,26 @@ Use `--lang zh` for Simplified Chinese. Factory numbers run from 1 to 10. A fres
 3. Press **T** to open the chromatic tuner. Mute the other strings and let one note ring. The tuner measures the dry input against A4 at 440 Hz. Negative cents mean flat and positive cents mean sharp. The center turns green within ±3 cents.
 4. Press **M** to silence the app output while tuning. Direct monitoring on an audio interface can still be audible. Press **T** to return to the selected effect. Mute stays in its previous state.
 
+## Check levels and performance
+
+Click the meters or press **F9**. The footer shows raw **IN**, **OUT** before the limiter, **POST** after it and **GR** for gain reduction. The performance panel shows the processing budget per block, recent and maximum DSP time, both callback P99 times, queue fill and XRUN counts. The three counts distinguish queue overflows, underflows and device events. Callback percentiles are sampled only while the panel is open.
+
+**Input trim** changes the signal driving the pedals. **Preset output** changes the level saved with the preset. **Master** adjusts listening volume independently. With monitoring on and bypass off, press **G** and play at your usual strength for three seconds. Review the suggestions, apply one and measure again. Input trim can change the tone. Each slider drag or applied suggestion uses one undo step.
+
+## Practice with a track
+
+1. Press **J**. Select **Tracks** to browse the library’s `tracks` folder or press **L** to open a file in place. WAV, MP3, FLAC, Ogg, M4A and AAC are supported. Loading a track while monitoring starts playback when decoding finishes. A failed load leaves the previous track and its loop in place.
+2. Click the waveform to cue a passage. Press **A**, move to a later point and press **B**. This enables repeat. **O** switches repeat on or off. **C** clears the boundaries and repeat. You can prepare a passage with monitoring off, then press **Space** and **Return** to play.
+3. Drag **Speed** from 25% to 200% and adjust **Pitch** up or down by up to 12 semitones. **Backing** adjusts the track volume.
+4. Press **K** to turn the metronome on or off. Tap **H** in time or click the BPM number to enter a tempo from 30 to 300. Set 1 to 16 beats per bar. The click remembers its last nonzero volume. Start monitoring and unmute to hear it.
+5. Press **J** to edit the sound, or **T** to tune. Switching panels or presets keeps playback and tempo settings. **F9** opens diagnostics even during practice.
+
+## Record and reamp
+
+Press **R** while monitoring to record. A red **REC** control remains visible across panels. Press **R** again to finish. Stopping the monitor also closes both WAV files. Each take in the library’s `takes` folder contains a mono dry recording and a stereo processed recording. The click, backing track and monitor volume are outside the recording path.
+
+In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take, open **Takes** and choose a `-dry.wav` file. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Selecting a `-wet.wav` file plays the recorded sound as backing audio. Use **Refresh** after adding files outside the app.
+
 ## Edit a sound
 
 Click a preset in **Factory**, **Saved** or **Stars**. Use the star beside the title to change favorites. Path A and path B run in parallel when B contains effects. Adjust their blend above the chain. POST processes the merged result.
@@ -54,14 +74,25 @@ Factory presets support **Save copy** and **Save as**. Press Return to confirm a
 | --- | --- |
 | Space | Start or stop monitoring |
 | T | Toggle the tuner |
-| M / B | Toggle mute / bypass |
+| J | Show or hide Practice |
+| L | Open a backing track |
+| F9 / H outside Practice | Show or hide diagnostics |
+| G in diagnostics | Measure input and preset levels |
+| R | Start or finish recording |
+| K / H in Practice | Toggle the metronome / tap tempo |
+| Return / Y in Practice | Play or pause / reamp the latest take |
+| [ / ] in Practice | Jump back or forward five seconds |
+| A / B in Practice | Set loop start or end |
+| O / C in Practice | Toggle repeat / clear the region |
+| M | Toggle mute |
+| B outside Practice | Toggle bypass |
 | − / + | Adjust monitor gain by 1 dB |
 | Return / Delete | Toggle / remove the selected effect |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌘D | Duplicate the selected effect |
 | ⌘S | Save a new numbered copy |
 | ⇧⌘S | Save under a new name |
-| Esc | Dismiss a menu or dialog, close the effect bank or return from the tuner |
+| Esc | Dismiss a menu or dialog, close the effect bank or return to the pedalboard |
 | F6 | Switch between English and Simplified Chinese |
 
 ## Component gallery

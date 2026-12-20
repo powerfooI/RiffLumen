@@ -1,4 +1,6 @@
 //! Desktop selections and actions. Session owns the board and all audio changes.
+mod practice;
+pub use practice::Jam;
 use rifflumen::{
     editor::{Change, Edit, Global, Slot},
     i18n::Language,
@@ -21,6 +23,8 @@ pub enum Page {
     Add(usize),
     Replace(Slot),
     Tuner,
+    Diagnostics,
+    Practice,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -38,6 +42,13 @@ pub enum Action {
     Master(i32),
     Language,
     Tuner,
+    Diagnostics,
+    Practice,
+    PracticeCommand(Jam),
+    Calibrate,
+    ApplyGain(Global),
+    Gain(Global, i16),
+    GainGesture(Global, bool),
     Route(bool, usize, usize),
     Select(Slot),
     Toggle(Slot),
@@ -71,12 +82,46 @@ pub struct Rig {
     pub entries: Vec<Entry>,
     pub shelf: Shelf,
     pub message: String,
+    pub calibration: Calibration,
     home: PathBuf,
     compact: bool,
     store: Option<Store>,
 }
 
+#[derive(Clone, Copy, Default)]
+pub enum Calibration {
+    #[default]
+    Idle,
+    Measuring,
+    Ready(rifflumen::audio::calibration::Report),
+}
+
 impl Rig {
+    pub fn poll_calibration(&mut self) -> bool {
+        if matches!(self.calibration, Calibration::Measuring) {
+            if let Some(report) = self.session.calibration_report() {
+                self.calibration = Calibration::Ready(report);
+                return true;
+            }
+            if !self.session.is_monitoring() {
+                self.calibration = Calibration::Idle;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn suggested_gain(&self, gain: Global) -> Option<i16> {
+        let Calibration::Ready(report) = self.calibration else {
+            return None;
+        };
+        match gain {
+            Global::Input => report.input_db(),
+            Global::Level => report.level_db(self.session.board().level_db),
+            Global::Blend => None,
+        }
+    }
+
     pub fn open(home: PathBuf, language: Option<Language>, preset: Option<usize>) -> Self {
         let board = factory(preset.unwrap_or(4));
         let (session, error) = match Session::discover(board.clone(), FORMAT, 0) {
@@ -117,6 +162,7 @@ impl Rig {
             shelf: Shelf::default(),
             compact: false,
             message: String::new(),
+            calibration: Calibration::Idle,
         };
         match loaded {
             Ok(Some(state)) => rig.restore(state),
@@ -160,7 +206,7 @@ impl Rig {
         self.store.as_ref().is_some_and(Store::needs_recovery)
     }
     pub fn pending(&self) -> bool {
-        self.store.as_ref().is_some_and(Store::pending)
+        self.session.transport().decoding() || self.store.as_ref().is_some_and(Store::pending)
     }
 
     pub fn checkpoint(&mut self, edited: bool) -> Result<()> {
@@ -234,6 +280,9 @@ impl Rig {
     fn set_page(&mut self, page: Page) {
         if (page == Page::Tuner) != self.session.transport().mix().tuner {
             self.session.toggle_tuner();
+        }
+        if page != Page::Diagnostics {
+            self.calibration = Calibration::Idle;
         }
         self.page = page;
     }
@@ -354,8 +403,17 @@ impl Rig {
             return Ok(());
         }
         self.message.clear();
+        if matches!(
+            action,
+            Listen | Bypass | Route(..) | Undo | Redo | Gain(..) | Toggle(_) | Move(..)
+        ) {
+            self.calibration = Calibration::Idle;
+        }
         let session = &mut self.session;
-        if !matches!(action, SetValue(..) | Gesture(..)) {
+        if !matches!(
+            action,
+            SetValue(..) | Gesture(..) | GainGesture(..) | Gain(..)
+        ) {
             session.finish_parameter_edit();
         }
         match action {
@@ -375,6 +433,32 @@ impl Rig {
             } else {
                 Page::Tuner
             }),
+            Practice => self.set_page(if self.page == Page::Practice {
+                Page::Parameters
+            } else {
+                Page::Practice
+            }),
+            PracticeCommand(cmd) => return self.jam(cmd),
+            Diagnostics => self.set_page(if self.page == Page::Diagnostics {
+                Page::Parameters
+            } else {
+                Page::Diagnostics
+            }),
+            Calibrate => {
+                session.begin_calibration()?;
+                self.calibration = Calibration::Measuring;
+            }
+            ApplyGain(gain) => {
+                if let Some(value) = self.suggested_gain(gain) {
+                    self.session.edit(Edit::Global(gain, Change::Set(value)))?;
+                    self.calibration = Calibration::Idle;
+                }
+            }
+            GainGesture(gain, true) => session.begin_global_edit(gain),
+            GainGesture(_, false) => session.finish_parameter_edit(),
+            Gain(gain, value) => {
+                session.edit(Edit::Global(gain, Change::Set(value)))?;
+            }
             Route(input, device, channel) => {
                 if input {
                     session.select_input(device, Some(channel))?
@@ -395,7 +479,9 @@ impl Rig {
                 session.recall_from(board, Some(entry.clone()))?;
                 self.shelf.visit(entry);
                 self.select_first();
-                self.set_page(Page::Parameters);
+                if self.page != Page::Practice {
+                    self.set_page(Page::Parameters);
+                }
             }
             Favorite => {
                 if let Some(entry) = self.entry() {

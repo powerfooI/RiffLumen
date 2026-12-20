@@ -27,7 +27,7 @@ pub use transport::Transport;
 use crate::{
     audio::{self, Endpoint, Monitor},
     dsp::db,
-    editor::{Dials, Edit, Feedback, Macro, Slot},
+    editor::{Dials, Edit, Feedback, Global, Macro, Slot},
     library::Entry,
     preset::Preset,
     Format, Rack, Result,
@@ -58,9 +58,14 @@ struct SavePoint {
     source: Option<Entry>,
 }
 
+#[derive(PartialEq)]
+enum Target {
+    Pedal(Slot, usize),
+    Global(Global),
+}
+
 struct Gesture {
-    slot: Slot,
-    parameter: usize,
+    target: Target,
     original: Revision,
 }
 
@@ -259,10 +264,17 @@ impl Session {
     /// Publish each change immediately. A drag occupies one undo step only
     /// after the value has changed. Returning to the start preserves redo.
     pub fn begin_parameter_edit(&mut self, slot: Slot, parameter: usize) {
+        self.begin_gesture(Target::Pedal(slot, parameter));
+    }
+
+    pub fn begin_global_edit(&mut self, global: Global) {
+        self.begin_gesture(Target::Global(global));
+    }
+
+    fn begin_gesture(&mut self, target: Target) {
         self.finish_parameter_edit();
         self.edits.gesture = Some(Gesture {
-            slot,
-            parameter,
+            target,
             original: self.edits.now.clone(),
         });
     }
@@ -349,14 +361,15 @@ impl Session {
     }
     /// Commit one control-thread edit through the normal live publication path.
     pub fn edit(&mut self, edit: Edit) -> Result<Feedback> {
-        if let (
-            Some(g),
-            Edit::Parameter {
-                slot, parameter, ..
-            },
-        ) = (&self.edits.gesture, &edit)
-        {
-            if g.slot == *slot && g.parameter == *parameter {
+        if let Some(g) = &self.edits.gesture {
+            let same = match &edit {
+                Edit::Parameter {
+                    slot, parameter, ..
+                } => g.target == Target::Pedal(*slot, *parameter),
+                Edit::Global(global, _) => g.target == Target::Global(*global),
+                _ => false,
+            };
+            if same {
                 let mut next = self.board().clone();
                 let feedback = edit.apply_to(&mut next, self.format.rate)?;
                 if next == *self.board() {

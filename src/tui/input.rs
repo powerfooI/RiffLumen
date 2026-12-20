@@ -44,7 +44,7 @@ impl Panel {
                     (Hit::Timeline, MouseEventKind::Down(MouseButton::Left)) => {
                         let progress = f32::from(m.column - area.x) / f32::from(area.width);
                         self.session
-                            .seek(progress * self.session.transport().duration())
+                            .cue(progress * self.session.transport().duration())
                             .ok()?;
                         Some(KeyCode::Null.into())
                     }

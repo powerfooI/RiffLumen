@@ -489,3 +489,24 @@ fn peak_decays_and_clip_indicator_expires() {
     meter.tick(0., now + Duration::from_secs(1), 0.1);
     assert!(meter.clip_until.is_none());
 }
+
+#[test]
+fn meters_keep_pre_and_post_limiter_peaks_separate() {
+    let mut deck = Deck::new();
+    deck.tick(Some(Levels {
+        input: 0.5,
+        output: 2.,
+        protected: 0.8912509,
+        reduction_db: 7.0206,
+        limiting: true,
+    }));
+    assert_eq!(
+        deck.meters.each_ref().map(|m| m.level),
+        [0.5, 2., 0.8912509]
+    );
+    assert_eq!(deck.reduction_db, 7.0206);
+    assert!(deck.limiting);
+    deck.tick(None);
+    assert_eq!(deck.meters.each_ref().map(|m| m.level), [0.; 3]);
+    assert!(!deck.limiting);
+}

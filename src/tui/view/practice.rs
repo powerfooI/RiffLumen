@@ -74,7 +74,7 @@ impl Screen<'_> {
                 &rows[i],
             );
         }
-        let pos = player.map_or(0., |v| v.position);
+        let pos = p.session.playback_position();
         if h >= 16 {
             let timeline = Rect::new(x, y + 10, w, (h - 13).min(12));
             self.waveform(t, timeline, pos);

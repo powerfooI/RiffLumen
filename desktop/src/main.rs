@@ -8,20 +8,31 @@ use gpui::{
     Timer, Window, WindowBounds, WindowOptions,
 };
 use rifflumen::{i18n::Language, library, practice::Note, session::Levels, Result};
-use rig::{Action, Page, Rig};
-use std::{path::PathBuf, time::Duration};
+use rig::{Action, Jam, Page, Rig};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 #[derive(Default)]
 struct Meters {
-    input: f32,
-    output: f32,
+    peaks: [f32; 3],
+    last: Option<Instant>,
+    reduction: f32,
     limiting: bool,
 }
 impl Meters {
     fn update(&mut self, levels: Option<Levels>) {
         if let Some(levels) = levels {
-            self.input = levels.input.max(self.input * 0.86);
-            self.output = levels.protected.max(self.output * 0.86);
+            let now = Instant::now();
+            let decay = self
+                .last
+                .replace(now)
+                .map_or(0., |last| (-3.5 * (now - last).as_secs_f32()).exp());
+            for (peak, current) in self.peaks.iter_mut().zip(levels.peaks()) {
+                *peak = current.max(*peak * decay);
+            }
+            self.reduction = levels.reduction_db;
             self.limiting = levels.limiting;
         } else {
             *self = Self::default();
@@ -41,6 +52,8 @@ struct Studio {
     focus: FocusHandle,
     meters: Entity<Meters>,
     tuner: Entity<Tuner>,
+    diagnostics: Entity<view::diagnostics::Stats>,
+    practice: view::practice::Practice,
     polling: bool,
     routing: Option<bool>,
     overlays: view::overlays::Overlays,
@@ -61,6 +74,8 @@ impl Studio {
             rig,
             meters: cx.new(|_| Meters::default()),
             tuner: cx.new(|_| Tuner::default()),
+            diagnostics: cx.new(|_| Default::default()),
+            practice: view::practice::Practice::new(cx),
             polling: false,
             routing: None,
             overlays: Default::default(),
@@ -94,6 +109,8 @@ impl Studio {
         self.sync(cx);
     }
     fn sync(&mut self, cx: &mut Context<Self>) {
+        self.refresh_practice(cx);
+        self.refresh_stats(cx);
         if self.rig.page == Page::Tuner {
             self.refresh_tuner(cx);
         }
@@ -124,6 +141,15 @@ impl Studio {
         if let Err(e) = self.rig.session.poll() {
             self.report(e.as_ref(), cx);
         }
+        match self.rig.session.poll_track() {
+            Ok(true) => {
+                self.rig.calibration = rig::Calibration::Idle;
+                cx.notify();
+            }
+            Err(e) => self.report(e.as_ref(), cx),
+            Ok(false) => {}
+        }
+        self.refresh_practice(cx);
         if switching {
             cx.notify();
         }
@@ -131,7 +157,11 @@ impl Studio {
             self.report(e.as_ref(), cx);
         }
         let live = self.rig.session.is_monitoring();
-        if live || self.meters.read(cx).input > 0. || self.meters.read(cx).output > 0. {
+        if self.rig.poll_calibration() {
+            cx.notify();
+        }
+        self.refresh_stats(cx);
+        if live || self.meters.read(cx).last.is_some() {
             let levels = self.rig.session.take_levels();
             self.meters.update(cx, |m, cx| {
                 m.update(levels);
@@ -171,6 +201,12 @@ impl Studio {
         if e.is_held && !matches!(k.key.as_str(), "-" | "=" | "+") {
             return;
         }
+        if !k.modifiers.platform && !k.modifiers.control && self.rig.page == Page::Practice {
+            if let Some(cmd) = Jam::key(k.key.as_str()) {
+                self.apply(PracticeCommand(cmd), cx);
+                return;
+            }
+        }
         let action = match k.key.as_str() {
             "z" if k.modifiers.platform && k.modifiers.shift => Redo,
             "z" if k.modifiers.platform => Undo,
@@ -186,10 +222,18 @@ impl Studio {
                 }
             }
             _ if k.modifiers.platform || k.modifiers.control => return,
+            "j" => Practice,
+            "r" => PracticeCommand(Jam::Record),
+            "l" if !self.rig.needs_recovery() => {
+                self.choose_track(cx);
+                return;
+            }
             "space" => Listen,
             "b" => Bypass,
             "m" => Mute,
             "t" => Tuner,
+            "h" | "f9" => Diagnostics,
+            "g" if self.rig.page == Page::Diagnostics => Calibrate,
             "f6" => Language,
             "escape" => Back,
             "-" => Master(-1),
@@ -255,4 +299,22 @@ fn main() -> Result<()> {
         cx.activate(true);
     });
     Ok(())
+}
+
+#[test]
+fn meters_keep_pre_and_post_limiter_peaks_separate() {
+    let mut meters = Meters::default();
+    meters.update(Some(Levels {
+        input: 0.5,
+        output: 2.,
+        protected: 0.8912509,
+        reduction_db: 7.0206,
+        limiting: true,
+    }));
+    assert_eq!(meters.peaks, [0.5, 2., 0.8912509]);
+    assert_eq!(meters.reduction, 7.0206);
+    assert!(meters.limiting);
+    meters.update(None);
+    assert_eq!(meters.peaks, [0.; 3]);
+    assert!(!meters.limiting);
 }

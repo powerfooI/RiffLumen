@@ -15,6 +15,7 @@ pub(crate) enum Form {
     Rename,
     Overwrite,
     Value(usize),
+    Tempo,
 }
 
 struct Prompt {
@@ -267,6 +268,11 @@ impl Studio {
                     None,
                 )
             }
+            Form::Tempo => (
+                r.text("Tempo", "节拍速度").into(),
+                "30 – 300 BPM".into(),
+                Some(r.session.transport().mix().bpm.to_string()),
+            ),
             Form::Value(i) => {
                 let Some(fx) = r.selected.and_then(|s| s.pedal(board)) else {
                     return;
@@ -323,6 +329,7 @@ impl Studio {
             Form::SaveAs => self.rig.save_named(text, false),
             Form::Rename => self.rig.save_named(text, true),
             Form::Overwrite => self.rig.overwrite(),
+            Form::Tempo => self.rig.set_tempo(text),
             Form::Value(i) => self.rig.set_exact(i, text),
         };
         if let Err(err) = result {
@@ -340,7 +347,7 @@ impl Studio {
             Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
             Form::Overwrite => r.text("Overwrite", "覆盖保存"),
-            Form::Value(_) => r.text("Apply", "应用"),
+            Form::Tempo | Form::Value(_) => r.text("Apply", "应用"),
         };
         ui::Prompt {
             title: &p.title,

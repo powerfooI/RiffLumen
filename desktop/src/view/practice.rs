@@ -1,0 +1,412 @@
+//! Only the playhead and beat cells redraw during normal playback.
+mod files;
+mod timeline;
+
+use super::*;
+use crate::rig::Jam;
+use gpui::Entity;
+use rifflumen::session::{Playback, PracticeControl};
+use timeline::Timeline;
+
+pub(crate) struct Practice {
+    timeline: Entity<Timeline>,
+    beats: Entity<Beats>,
+    files: files::Files,
+    open: bool,
+    recording: bool,
+    playing: bool,
+}
+
+impl Practice {
+    pub(crate) fn new(cx: &mut Context<Studio>) -> Self {
+        let timeline = cx.new(|_| Timeline::default());
+        cx.subscribe(&timeline, |studio, _, &seconds, cx| {
+            studio.apply(Action::PracticeCommand(Jam::Seek(seconds)), cx)
+        })
+        .detach();
+        Self {
+            timeline,
+            beats: cx.new(|_| Beats::default()),
+            files: Default::default(),
+            open: false,
+            recording: false,
+            playing: false,
+        }
+    }
+}
+
+#[derive(Default, PartialEq)]
+struct Beats {
+    count: u8,
+    beat: u8,
+    enabled: bool,
+}
+
+impl Render for Beats {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let mut bar = row().w_full().gap_1();
+        for n in 1..=self.count {
+            let color = match (self.enabled, n == self.beat, n == 1) {
+                (true, true, true) => GOLD,
+                (true, true, _) => MINT,
+                (true, _, true) => WARM,
+                _ => TILE,
+            };
+            bar = bar.child(
+                row()
+                    .flex_1()
+                    .h(px(24.))
+                    .bg(rgb(color))
+                    .justify_center()
+                    .rounded_sm()
+                    .child(mono(
+                        n.to_string(),
+                        11.,
+                        if self.enabled && n == self.beat {
+                            BG
+                        } else if self.enabled && n == 1 {
+                            GOLD
+                        } else {
+                            DIM
+                        },
+                    )),
+            );
+        }
+        bar
+    }
+}
+
+fn panel(short: bool) -> Div {
+    col()
+        .min_w_0()
+        .p(px(if short { 14. } else { 20. }))
+        .bg(rgb(SURFACE))
+        .rounded_xl()
+        .border_1()
+        .border_color(rgb(EDGE))
+}
+
+impl Studio {
+    pub(crate) fn refresh_practice(&mut self, cx: &mut Context<Self>) {
+        let open = self.rig.page == Page::Practice;
+        let status = self.rig.session.monitor_status();
+        let recording = status.is_some_and(|p| p.recording);
+        let playing = status.is_some_and(|p| p.playing);
+        let finished = self.practice.recording && !recording;
+        let scan = open && (!self.practice.open || finished);
+        if recording != self.practice.recording || playing != self.practice.playing {
+            self.practice.recording = recording;
+            self.practice.playing = playing;
+            cx.notify();
+        }
+        self.practice.open = open;
+        if finished {
+            self.practice.files.takes = true;
+        }
+        if !open {
+            return;
+        }
+        if scan {
+            self.scan_audio(cx);
+        }
+        let session = &self.rig.session;
+        let mix = session.transport().mix();
+        let beats = Beats {
+            count: mix.beats,
+            beat: status.map_or(0, |p| p.beat),
+            enabled: mix.click > 0,
+        };
+        if *self.practice.beats.read(cx) != beats {
+            self.practice.beats.update(cx, |b, cx| {
+                *b = beats;
+                cx.notify()
+            });
+        }
+        let next = Timeline::read(session);
+        if !self.practice.timeline.read(cx).matches(&next) {
+            self.practice.timeline.update(cx, |t, cx| {
+                *t = next;
+                cx.notify()
+            });
+        }
+    }
+
+    pub(super) fn practice_page(&self, short: bool, narrow: bool, cx: &mut Context<Self>) -> Div {
+        row()
+            .flex_1()
+            .min_h_0()
+            .mx_5()
+            .mb_4()
+            .gap_3()
+            .child(
+                col()
+                    .h_full()
+                    .min_w_0()
+                    .flex_1()
+                    .gap_3()
+                    .child(self.player(short, cx))
+                    .child(self.metronome(short, cx)),
+            )
+            .child(self.audio_library(short, narrow, cx))
+    }
+
+    fn practice_slider(&self, control: PracticeControl, cx: &mut Context<Self>) -> Div {
+        use PracticeControl::*;
+        let r = &self.rig;
+        let t = r.session.transport();
+        let v = control.value(t);
+        let (id, title, value, default, color) = match control {
+            Tempo => (
+                "bpm",
+                r.text("Tempo", "速度"),
+                format!("{v} BPM"),
+                100,
+                GOLD,
+            ),
+            Beats => (
+                "beats",
+                r.text("Beats / bar", "每小节拍数"),
+                v.to_string(),
+                4,
+                GOLD,
+            ),
+            Click => (
+                "click",
+                r.text("Click", "节拍音量"),
+                format!("{v}%"),
+                25,
+                GOLD,
+            ),
+            Track => (
+                "track",
+                r.text("Backing", "伴奏音量"),
+                format!("{v}%"),
+                55,
+                MINT,
+            ),
+            Speed => ("speed", r.text("Speed", "变速"), format!("{v}%"), 100, BLUE),
+            Pitch => (
+                "pitch",
+                r.text("Pitch", "移调"),
+                format!("{v:+} {}", r.text("st", "半音")),
+                0,
+                LILAC,
+            ),
+        };
+        let mut slider = ui::slider(id)
+            .label(title)
+            .range(control.range())
+            .step(control.step())
+            .default_value(default)
+            .value(v)
+            .display(value)
+            .accent(color)
+            .disabled(matches!(control, Track) && t.reamp())
+            .on_change(cx.listener(move |s, &n, _, cx| {
+                s.apply(Action::PracticeCommand(Jam::Set(control, n)), cx)
+            }));
+        if matches!(control, Tempo) {
+            slider = slider
+                .on_edit(cx.listener(|s, _, w, cx| s.open_prompt(overlays::Form::Tempo, w, cx)));
+        }
+        col().min_w_0().flex_1().child(slider)
+    }
+
+    fn metronome(&self, short: bool, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let m = r.session.transport().mix();
+        let on = m.click > 0;
+        panel(short)
+            .h(px(if short { 156. } else { 195. }))
+            .flex_shrink_0()
+            .justify_between()
+            .child(
+                row()
+                    .gap_3()
+                    .child(strong(r.text("Metronome", "节拍器"), 16., FG))
+                    .child(ui::switch(
+                        "click-toggle",
+                        on,
+                        GOLD,
+                        cx.listener(|s, _, _, cx| s.apply(Action::PracticeCommand(Jam::Click), cx)),
+                    ))
+                    .child(mono(
+                        if on {
+                            r.text("K  ON", "K  开")
+                        } else {
+                            r.text("K  OFF", "K  关")
+                        },
+                        11.,
+                        if on { GOLD } else { DIM },
+                    ))
+                    .child(div().flex_1())
+                    .when(on && !r.session.is_monitoring(), |v| {
+                        v.child(label(
+                            r.text("Space to hear click", "按空格听节拍"),
+                            12.,
+                            DIM,
+                        ))
+                    })
+                    .when(on && r.session.is_monitoring() && r.session.muted(), |v| {
+                        v.child(label(r.text("M to unmute", "按 M 取消静音"), 12., RED))
+                    })
+                    .child(button(
+                        "tap",
+                        r.text("H   Tap", "H   拍速"),
+                        FG,
+                        Action::PracticeCommand(Jam::Tap),
+                        cx,
+                    )),
+            )
+            .child(self.practice.beats.clone())
+            .child(
+                row()
+                    .gap_5()
+                    .child(self.practice_slider(PracticeControl::Tempo, cx))
+                    .child(self.practice_slider(PracticeControl::Beats, cx))
+                    .child(self.practice_slider(PracticeControl::Click, cx)),
+            )
+    }
+
+    fn player(&self, short: bool, cx: &mut Context<Self>) -> Div {
+        use Playback::*;
+        let r = &self.rig;
+        let t = r.session.transport();
+        let loaded = t.audio().is_some();
+        let live = r.session.is_monitoring();
+        let playing = r.playing();
+        let repeat = t.mix().repeat;
+        let name = t.path().and_then(|p| p.file_name()).map_or_else(
+            || r.text("Backing track", "伴奏").to_owned(),
+            |s| s.to_string_lossy().into_owned(),
+        );
+        let status = if t.decoding() {
+            r.text("Decoding…", "正在解码…")
+        } else if t.reamp() && playing {
+            r.text("Reamp replaces live input", "正在重放干声，已替代现场输入")
+        } else if t.reamp() {
+            r.text("Reamp will replace live input", "干声重放将替代现场输入")
+        } else if !live {
+            r.text("Space to monitor", "按空格开启监听")
+        } else if r.session.muted() {
+            r.text("Muted", "已静音")
+        } else if playing {
+            r.text("Playing", "播放中")
+        } else {
+            r.text("Ready", "就绪")
+        };
+        let play = |id: &'static str, text: &'static str, cmd, color, cx: &mut Context<Self>| {
+            action_button(
+                id,
+                text,
+                color,
+                Action::PracticeCommand(Jam::Play(cmd)),
+                loaded && (!matches!(cmd, Toggle) || live),
+                cx,
+            )
+            .px_2()
+        };
+        panel(short)
+            .flex_1()
+            .min_h_0()
+            .justify_between()
+            .child(
+                row()
+                    .gap_2()
+                    .child(strong(name, 16., FG).min_w_0().truncate())
+                    .child(div().flex_1())
+                    .child(
+                        label(status, 12., if t.reamp() || playing { MINT } else { DIM })
+                            .flex_shrink_0(),
+                    )
+                    .child(
+                        ui::button(
+                            "open-audio",
+                            r.text("L   Open…", "L   打开…"),
+                            BLUE,
+                            !t.decoding(),
+                            cx.listener(|s, _, _, cx| s.choose_track(cx)),
+                        )
+                        .px_2(),
+                    ),
+            )
+            .child(
+                col()
+                    .flex_1()
+                    .min_h_0()
+                    .py_2()
+                    .justify_center()
+                    .when(loaded, |v| v.child(self.practice.timeline.clone()))
+                    .when(!loaded, |v| {
+                        v.child(
+                            col()
+                                .h_full()
+                                .bg(rgb(RECESSED))
+                                .rounded_lg()
+                                .justify_center()
+                                .items_center()
+                                .gap_1()
+                                .child(strong(
+                                    r.text(
+                                        "Choose a track or open an audio file",
+                                        "从右侧选择伴奏，或打开音频文件",
+                                    ),
+                                    14.,
+                                    DIM,
+                                ))
+                                .child(mono("WAV   MP3   FLAC   OGG   M4A   AAC", 11., SOFT)),
+                        )
+                    }),
+            )
+            .child(
+                row()
+                    .gap_1()
+                    .child(
+                        play(
+                            "play",
+                            if playing {
+                                r.text("Ⅱ  Pause", "Ⅱ  暂停")
+                            } else {
+                                r.text("▶  Play", "▶  播放")
+                            },
+                            Toggle,
+                            MINT,
+                            cx,
+                        )
+                        .w(px(76.)),
+                    )
+                    .child(play("rewind", "−5 s", SeekBy(-5.), FG, cx))
+                    .child(play("forward", "+5 s", SeekBy(5.), FG, cx))
+                    .child(div().flex_1())
+                    .child(play(
+                        "point-a",
+                        r.text("Set A", "设 A"),
+                        MarkStart,
+                        BLUE,
+                        cx,
+                    ))
+                    .child(play("point-b", r.text("Set B", "设 B"), MarkEnd, LILAC, cx))
+                    .child(
+                        action_button(
+                            "repeat",
+                            r.text("↻  Loop", "↻  循环"),
+                            if repeat { GOLD } else { FG },
+                            Action::PracticeCommand(Jam::Repeat),
+                            loaded,
+                            cx,
+                        )
+                        .px_2()
+                        .when(repeat, |v| v.bg(rgb(WARM))),
+                    )
+                    .child(play("clear", r.text("Clear", "清除"), ClearRegion, DIM, cx)),
+            )
+            .child(
+                row()
+                    .gap_5()
+                    .mt(px(if short { 10. } else { 20. }))
+                    .child(self.practice_slider(PracticeControl::Track, cx))
+                    .child(self.practice_slider(PracticeControl::Speed, cx))
+                    .child(self.practice_slider(PracticeControl::Pitch, cx)),
+            )
+    }
+}

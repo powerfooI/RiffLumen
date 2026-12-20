@@ -58,6 +58,8 @@ impl Studio {
         let r = &self.rig;
         let live = r.session.is_monitoring();
         let tune = r.page == Page::Tuner;
+        let practice = r.page == Page::Practice;
+        let reamp = r.session.transport().reamp() && r.playing();
         let name = if live {
             r.text("■   Stop", "■   停止监听")
         } else {
@@ -86,6 +88,39 @@ impl Studio {
                 row()
                     .gap_3()
                     .ml_4()
+                    .when(r.recording(), |v| {
+                        v.child(
+                            button(
+                                "rec-stop",
+                                "■   REC",
+                                RED,
+                                Action::PracticeCommand(crate::rig::Jam::Record),
+                                cx,
+                            )
+                            .bg(rgb(DANGER_BG)),
+                        )
+                    })
+                    .child(
+                        button(
+                            "practice",
+                            if reamp {
+                                r.text("J   Reamp", "J   干声重放")
+                            } else {
+                                r.text("J   Practice", "J   练习")
+                            },
+                            if reamp {
+                                MINT
+                            } else if practice {
+                                GOLD
+                            } else {
+                                FG
+                            },
+                            Action::Practice,
+                            cx,
+                        )
+                        .h(px(36.))
+                        .bg(rgb(if practice { WARM } else { TILE })),
+                    )
                     .child(
                         button(
                             "tuner",
@@ -144,11 +179,38 @@ impl Studio {
                             DIM,
                         )),
                 )
-                .child(self.meters.clone())
+                .child(
+                    row()
+                        .id("diagnostics")
+                        .cursor_pointer()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_3()
+                        .child(self.meters.clone())
+                        .child(mono(
+                            if r.page == Page::Diagnostics {
+                                "F9  ⌄"
+                            } else {
+                                "F9  ⌃"
+                            },
+                            11.,
+                            if r.page == Page::Diagnostics {
+                                GOLD
+                            } else {
+                                DIM
+                            },
+                        ))
+                        .hover(|s| s.bg(rgb(TILE)))
+                        .on_click(cx.listener(|s, _, _, cx| s.apply(Action::Diagnostics, cx))),
+                )
                 .child(
                     button(
                         "bypass",
-                        r.text("B   Bypass", "B   旁通"),
+                        if r.page == Page::Practice {
+                            r.text("Bypass", "旁通")
+                        } else {
+                            r.text("B   Bypass", "B   旁通")
+                        },
                         if session.bypassed() { GOLD } else { DIM },
                         Action::Bypass,
                         cx,
@@ -202,12 +264,34 @@ impl Studio {
 
 impl Render for Meters {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        col()
+        let [input, output, post] = self.peaks;
+        row()
             .flex_1()
             .min_w_0()
-            .gap_1()
-            .child(level_meter("IN", self.input, false))
-            .child(level_meter("OUT", self.output, self.limiting))
+            .gap_2()
+            .child(
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(level_meter("IN", input, false))
+                    .child(level_meter("OUT", output, self.limiting))
+                    .child(level_meter("POST", post, self.limiting)),
+            )
+            .child(
+                col()
+                    .items_center()
+                    .w(px(54.))
+                    .child(mono("GR", 11., DIM))
+                    .child(mono(
+                        if self.last.is_some() {
+                            format!("{:.1} dB", self.reduction)
+                        } else {
+                            "—".into()
+                        },
+                        11.,
+                        if self.limiting { GOLD } else { DIM },
+                    )),
+            )
     }
 }
 

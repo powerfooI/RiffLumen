@@ -467,3 +467,94 @@ fn muted_tuner_follows_the_dry_input_and_clears_after_silence() -> Result<()> {
     assert!(session.muted());
     session.stop()
 }
+
+#[test]
+fn pre_and_post_peaks_and_calibration_survive_real_processing() -> Result<()> {
+    let (s, mut driver) = start(
+        Preset::empty("Meter"),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    s.begin_calibration()?;
+    for _ in 0..1124 {
+        driver.block(&[0.25; 128]);
+    }
+    assert!(s.calibration_report().is_none());
+    driver.block(&[0.25; 128]);
+    let report = s.calibration_report().unwrap();
+    assert_eq!(report.input_db(), Some(0));
+    assert_eq!(report.level_db(0), Some(-6));
+    s.take_levels();
+    for _ in 0..188 {
+        driver.block(&[2.; 128]);
+    }
+    let levels = s.take_levels().unwrap();
+    let [input, output, post] = levels.peaks();
+    assert_eq!((input, output), (2., 2.));
+    assert!((post - 0.8912509).abs() < 1e-6);
+    assert!((levels.reduction_db - 7.0206).abs() < 0.001 && levels.limiting);
+    assert_eq!(s.take_levels().unwrap().peaks(), [0.; 3]);
+    Ok(())
+}
+
+#[test]
+fn cue_while_stopped_then_reamp_through_two_presets_without_changing_the_take() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let (mut s, mut driver) = start(Preset::empty("Unity"), format);
+    let invalid = dir.path().join("file");
+    std::fs::write(&invalid, [])?;
+    assert!(s.toggle_recording(&invalid).is_err());
+    assert!(!s.monitor_status().unwrap().recording);
+    s.toggle_recording(dir.path())?;
+    for value in [0.1, 0.2, 0.3, 0.4] {
+        driver.block(&[value; 128]);
+    }
+    s.stop()?;
+    let file = s.transport().last_take().unwrap().to_owned();
+    let original = std::fs::read(&file)?;
+    s.reamp_last_take()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !s.poll_track()? {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(s.transport().reamp());
+    assert!(s.playback(Playback::Toggle).is_err());
+    let block = 128. / 48000.;
+    s.cue(block)?;
+    s.playback(Playback::MarkStart)?;
+    s.playback(Playback::SeekBy(block * 2.))?;
+    s.playback(Playback::MarkEnd)?;
+    assert_eq!(s.transport().region(), (block, 3. * block));
+    assert!(s.transport().mix().repeat);
+    s.cue(2. * block)?;
+    let (monitor, mut driver) = open(format, s.board(), s.initial_controls())?;
+    s.attach(monitor)?;
+    driver.block(&[0.; 128]);
+    assert!(!s.monitor_status().unwrap().playing);
+    assert_eq!(s.playback_position(), 2. * block);
+    s.playback(Playback::Toggle)?;
+    assert_eq!(driver.block(&[0.8; 128])[64], [0.3; 2]);
+    let mut second = Preset::empty("Quiet");
+    second.level_db = -6;
+    s.recall(second)?;
+    for _ in 0..40 {
+        driver.block(&[0.8; 128]);
+        s.poll()?;
+    }
+    assert!(s.monitor_status().unwrap().playing);
+    s.seek(block)?;
+    let sample = driver.block(&[0.8; 128])[64][0];
+    assert!((sample - 0.2 * db(-6.)).abs() < 1e-5, "{sample}");
+    s.playback(Playback::Toggle)?;
+    assert!((driver.block(&[0.8; 128])[64][0] - 0.8 * db(-6.)).abs() < 1e-5);
+    s.stop()?;
+    assert_eq!(std::fs::read(file)?, original);
+    Ok(())
+}
