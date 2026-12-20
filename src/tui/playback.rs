@@ -1,5 +1,6 @@
 //! Map terminal gestures to session playback and recording commands.
 use super::{cycle, KeyCode, Page::*, Panel, Settings};
+use crate::terminal_text::TerminalText;
 use rifflumen::{
     session::{Playback, PracticeControl},
     Result,

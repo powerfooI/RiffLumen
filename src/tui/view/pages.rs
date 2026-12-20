@@ -70,7 +70,7 @@ impl Screen<'_> {
         }
         let (help, detail) = match t.page {
             Page::Setlist => {
-                let list = &t.shelf.setlist;
+                let list = t.shelf.setlist();
                 if list.is_empty() {
                     self.text(x, area.y, width, self.lang.list_empty(), DIM);
                 }

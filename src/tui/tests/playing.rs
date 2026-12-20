@@ -1,5 +1,6 @@
 use super::*;
 use library::Entry;
+use rifflumen::persistence::Access;
 use std::fs;
 
 pub(super) struct Fixture(pub(super) Settings);
@@ -101,14 +102,15 @@ fn favorites_and_recents_survive_restore_and_only_show_indexed_files() {
     let file = s.home.join("presets/A07-2 Dual.json");
     library::save(&factory(9), &file, false).unwrap();
     let mut p = panel();
+    let store = p.open_store(s);
     keys(&mut p, s, "5l/dual*");
     assert_eq!(p.tools.catalog.len(), 2);
     p.dispatch(KeyCode::Enter.into(), s).unwrap();
     assert_eq!(p.session.board(), &factory(9));
     keys(&mut p, s, "5");
-    p.remember(s).unwrap();
+    store.finish(p.snapshot()).unwrap();
     let mut p = panel();
-    p.restore(s).unwrap();
+    assert!(matches!(p.open_store(s).access(), Access::Writable));
     keys(&mut p, s, "lf");
     assert_eq!(p.tools.catalog.len(), 1);
     assert_eq!(p.tools.catalog.get(0), Some(&Entry::File(file.clone())));
@@ -126,11 +128,15 @@ fn favorites_and_recents_survive_restore_and_only_show_indexed_files() {
 fn resume_restores_unsaved_board_and_explicit_overrides_win() {
     let mut f = Fixture::new("restore");
     let mut p = panel();
+    let store = p.open_store(&f.0);
     keys(&mut p, &f.0, "5]n-f");
     p.lang = Language::Chinese;
-    p.remember(&f.0).unwrap();
+    store.finish(p.snapshot()).unwrap();
     let mut resumed = panel();
-    resumed.restore(&f.0).unwrap();
+    assert!(matches!(
+        resumed.open_store(&f.0).access(),
+        Access::Writable
+    ));
     assert_eq!(resumed.lang, Language::Chinese);
     assert_eq!(resumed.session.board(), p.session.board());
     assert_eq!(resumed.session.saved(), &factory(4));
@@ -145,12 +151,12 @@ fn resume_restores_unsaved_board_and_explicit_overrides_win() {
         language: true,
         gain: true,
     };
-    cli.restore(&f.0).unwrap();
+    assert!(matches!(cli.open_store(&f.0).access(), Access::Writable));
     assert_eq!(cli.session.board(), &factory(1));
     assert_eq!(cli.session.master_db(), 0);
     assert_eq!(cli.lang, Language::English);
     fs::write(f.0.home.join("session.json"), "{").unwrap();
-    assert!(cli.restore(&f.0).is_err());
+    assert!(matches!(cli.open_store(&f.0).access(), Access::Protected));
     assert!(!cli.session.is_monitoring());
 }
 
@@ -158,14 +164,18 @@ fn resume_restores_unsaved_board_and_explicit_overrides_win() {
 fn unavailable_devices_and_models_do_not_start_or_boost_a_fallback_monitor() {
     let f = Fixture::new("unavailable");
     let mut p = panel();
+    let store = p.open_store(&f.0);
     p.session.set_master_db(23);
-    p.remember(&f.0).unwrap();
+    store.finish(p.snapshot()).unwrap();
     let path = f.0.home.join("session.json");
     let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     state["output"] = serde_json::json!({"id":"unplugged","channel":3});
     fs::write(&path, state.to_string()).unwrap();
     let mut fallback = panel();
-    fallback.restore(&f.0).unwrap();
+    assert!(matches!(
+        fallback.open_store(&f.0).access(),
+        Access::Writable
+    ));
     assert_eq!(fallback.session.master_db(), 0);
     assert!(!fallback.session.is_monitoring());
 
@@ -174,27 +184,30 @@ fn unavailable_devices_and_models_do_not_start_or_boost_a_fallback_monitor() {
     state["board"] = serde_json::to_value(missing).unwrap();
     fs::write(&path, state.to_string()).unwrap();
     let mut p = panel();
-    assert!(p.restore(&f.0).is_err());
+    let store = p.open_store(&f.0);
+    assert!(matches!(store.access(), Access::Protected));
     assert_eq!(p.session.master_db(), 0);
     assert_eq!(p.session.board(), &factory(1));
     assert!(!p.session.is_monitoring());
-    p.remember(&f.0).unwrap();
+    store.finish(p.snapshot()).unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), state.to_string());
 }
 
 #[test]
 fn an_unsupported_session_survives_a_normal_quit() {
     let f = Fixture::new("future");
-    panel().remember(&f.0).unwrap();
+    let mut seed = panel();
+    seed.open_store(&f.0).finish(seed.snapshot()).unwrap();
     let path = f.0.home.join("session.json");
     let mut state: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     state["version"] = 2.into();
     let original = state.to_string();
     fs::write(&path, &original).unwrap();
     let mut p = panel();
-    assert!(p.restore(&f.0).is_err());
+    let store = p.open_store(&f.0);
+    assert!(matches!(store.access(), Access::Protected));
     keys(&mut p, &f.0, "5]");
-    p.remember(&f.0).unwrap();
+    store.finish(p.snapshot()).unwrap();
     let actual = fs::read_to_string(path).unwrap();
     assert!(actual == original, "the newer session was overwritten");
 }
@@ -343,6 +356,7 @@ fn navigating_history_or_swapping_to_a_missing_asset_is_transactional() {
 fn scenes_store_recall_undo_and_reload_without_changing_monitor_state() {
     let f = Fixture::new("scene");
     let mut p = panel();
+    let store = p.open_store(&f.0);
     p.session.set_master_db(-11);
     p.session.set_muted(true);
     keys(&mut p, &f.0, "5vd");
@@ -364,9 +378,9 @@ fn scenes_store_recall_undo_and_reload_without_changing_monitor_state() {
     p.dispatch(KeyCode::Delete.into(), &f.0).unwrap();
     assert!(p.session.board().scenes[2].is_none());
     keys(&mut p, &f.0, "w");
-    p.remember(&f.0).unwrap();
+    store.finish(p.snapshot()).unwrap();
     let mut other = panel();
-    other.restore(&f.0).unwrap();
+    assert!(matches!(other.open_store(&f.0).access(), Access::Writable));
     assert!(!other.session.trails());
     other.dispatch(KeyCode::F(10).into(), &f.0).unwrap();
     assert_eq!(other.session.board(), &clean);
@@ -531,6 +545,7 @@ fn routing_edits_and_setlist_snapshots_survive_restore_and_midi() {
     use rifflumen::midi::Message;
     let s = Fixture::new("setlist");
     let mut p = panel();
+    let store = p.open_store(&s.0);
     keys(&mut p, &s.0, "6w]");
     assert_eq!(p.session.board().routing.prefix, 1);
     p.dispatch(KeyCode::Down.into(), &s.0).unwrap();
@@ -542,10 +557,10 @@ fn routing_edits_and_setlist_snapshots_survive_restore_and_midi() {
     ctrl(&mut p, &s.0, 'y');
     keys(&mut p, &s.0, "wdw5w");
     p.dispatch(KeyCode::Left.into(), &s.0).unwrap();
-    assert_eq!(p.tools.shelf.setlist, [factory(4), saved.clone()]);
-    p.remember(&s.0).unwrap();
+    assert_eq!(p.tools.shelf.setlist(), [factory(4), saved.clone()]);
+    store.finish(p.snapshot()).unwrap();
     let mut q = panel();
-    q.restore(&s.0).unwrap();
+    assert!(matches!(q.open_store(&s.0).access(), Access::Writable));
     keys(&mut q, &s.0, "d");
     let next = Message::Control {
         number: 94,
@@ -556,7 +571,7 @@ fn routing_edits_and_setlist_snapshots_survive_restore_and_midi() {
     q.dispatch(KeyCode::Delete.into(), &s.0).unwrap();
     q.dispatch(KeyCode::Enter.into(), &s.0).unwrap();
     assert_eq!(q.session.board(), &factory(4));
-    assert_eq!(q.tools.shelf.setlist.len(), 1);
+    assert_eq!(q.tools.shelf.setlist().len(), 1);
 }
 
 #[test]
@@ -574,7 +589,7 @@ fn models_and_cabinets_have_independent_favorite_views() {
         keys(&mut p, &f.0, "ff*f");
         assert_eq!(p.tools.catalog.len(), 1);
     }
-    assert_eq!(p.tools.shelf.favorites.len(), 2);
+    assert_eq!(p.tools.shelf.favorites().len(), 2);
 }
 
 #[test]
@@ -630,7 +645,7 @@ fn midi_and_keyboard_apply_the_same_looper_and_song_rules() {
                 Some(Diagnostic::MonitorRequired)
             ));
             assert_eq!(
-                Language::Chinese.describe(error.as_ref()),
+                crate::terminal_text::describe(Language::Chinese, error.as_ref()),
                 Language::Chinese.monitor_record()
             );
         }

@@ -1,25 +1,19 @@
 mod doctor;
-mod i18n;
+mod terminal_text;
 mod tui;
-
-use i18n::Language;
 
 use rifflumen::{
     audio,
     dsp::db,
+    i18n::Language,
     library, midi,
+    persistence::Overrides,
     preset::{factory, Kind, Preset, FACTORY},
     session::MASTER_LIMIT_DB,
     wav, Format, Rack, Result,
 };
 use std::{env, path::PathBuf};
-
-#[derive(Default)]
-struct Overrides {
-    board: bool,
-    language: bool,
-    gain: bool,
-}
+use terminal_text::TerminalText;
 
 struct Settings {
     explicit: Overrides,
@@ -87,11 +81,11 @@ fn run() -> Result<()> {
             Some("--seconds") => seconds = Some(next()?.to_string_lossy().parse::<usize>()?),
             Some("-h" | "--help") => help = true,
             Some("--lang") => {
-                lang = Language::parse(&next()?.to_string_lossy())?;
+                lang = terminal_text::cli_language(&next()?.to_string_lossy())?;
                 settings.explicit.language = true;
             }
             Some(flag) if flag.starts_with("--lang=") => {
-                lang = Language::parse(&flag[7..])?;
+                lang = terminal_text::cli_language(&flag[7..])?;
                 settings.explicit.language = true;
             }
             Some("-V" | "--version") => {
@@ -209,7 +203,7 @@ fn run() -> Result<()> {
         }
     }
     if help {
-        print!("{}", lang.help());
+        print!("{}", terminal_text::help(lang));
         return Ok(());
     }
     if !matches!(settings.rate, 44100 | 48000 | 96000) {

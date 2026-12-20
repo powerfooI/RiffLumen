@@ -12,11 +12,11 @@ mod playback;
 mod recovery;
 mod scenes;
 mod stage;
-mod state;
 mod view;
 
 mod workbench;
 use super::{Language, Settings};
+use crate::terminal_text::TerminalText;
 use crossterm::{
     cursor::{Hide, Show},
     event::{
@@ -192,11 +192,15 @@ impl Panel {
 
     fn recall(&mut self, next: Preset) -> Result<()> {
         self.session.recall(next)?;
+        self.after_recall();
+        Ok(())
+    }
+
+    fn after_recall(&mut self) {
         if self.tools.page == Page::Calibrate {
             self.tools.back();
         }
         self.tools.reset_cursor();
-        Ok(())
     }
 }
 pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
@@ -222,10 +226,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         tools: Tools::default(),
         message: String::new(),
     };
-    let mut backup = recovery::Recovery::open(&mut p, &settings).unwrap_or_else(|err| {
-        p.message = p.lang.home_readonly(err);
-        None
-    });
+    let mut store = p.open_store(&settings);
     // Resolve a crash copy before accepting transport, MIDI or editor actions.
     while p.deck.recovering {
         display.refresh(&mut backend, &mut p, &settings, true, false)?;
@@ -239,8 +240,8 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         let action = match key.code {
             KeyCode::Char('q' | 'Q') => return Ok(()),
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return Ok(()),
-            KeyCode::Char('r' | 'R') => p.recover(&settings),
-            KeyCode::Char('d' | 'D') => recovery::discard(&settings),
+            KeyCode::Char('r' | 'R') => p.recover(&mut store),
+            KeyCode::Char('d' | 'D') => store.discard(),
             KeyCode::F(6) => {
                 p.lang.toggle();
                 continue;
@@ -249,7 +250,11 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         };
         match action {
             Ok(()) => p.deck.recovering = false,
-            Err(e) => p.message = p.lang.resume_error(p.lang.describe(e.as_ref())),
+            Err(e) => {
+                p.message = p
+                    .lang
+                    .resume_error(crate::terminal_text::describe(p.lang, e.as_ref()))
+            }
         }
     }
     let mut midi = settings
@@ -266,7 +271,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             || p.session.output().pending();
         let decoding = p.session.transport().decoding();
         if let Err(e) = p.session.poll_track() {
-            p.message = p.lang.describe(e.as_ref());
+            p.message = crate::terminal_text::describe(p.lang, e.as_ref());
         }
         dirty |= decoding != p.session.transport().decoding();
         if let Some(input) = &mut midi {
@@ -276,7 +281,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
                     .chain(std::iter::from_fn(|| input.poll()))
                     .take(512);
                 if let Err(e) = p.midi_events(messages, &settings) {
-                    p.message = p.lang.describe(e.as_ref());
+                    p.message = crate::terminal_text::describe(p.lang, e.as_ref());
                 }
             }
         }
@@ -285,18 +290,16 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
             if p.tools.page == Page::Calibrate {
                 p.tools.back();
             }
-            p.message = p.lang.describe(e.as_ref());
+            p.message = crate::terminal_text::describe(p.lang, e.as_ref());
         }
         p.tools.note = p.session.tuner_note();
         if let Err(e) = p.poll_match() {
             dirty = true;
-            p.message = p.lang.describe(e.as_ref());
+            p.message = crate::terminal_text::describe(p.lang, e.as_ref());
         }
-        if let Some(copy) = &mut backup {
-            if copy.poll(&p, &settings, dirty, Instant::now()).is_err() {
-                p.message = p.lang.recovery_failed().into();
-                dirty = true;
-            }
+        if store.poll(p.snapshot(), dirty, Instant::now()).is_err() {
+            p.message = p.lang.recovery_failed().into();
+            dirty = true;
         }
         let levels_changed = p.deck.tick(p.session.take_levels());
         display.refresh(&mut backend, &mut p, &settings, dirty, levels_changed)?;
@@ -305,7 +308,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         let action = loop {
             if (p.session.is_monitoring()
                 || midi.is_some()
-                || backup.as_ref().is_some_and(recovery::Recovery::pending)
+                || store.pending()
                 || p.session.transport().decoding()
                 || p.session.comparison().pending())
                 && (Instant::now() >= deadline
@@ -327,14 +330,13 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         match action {
             Ok(true) => break,
             Ok(false) => {}
-            Err(e) => p.message = p.lang.describe(e.as_ref()),
+            Err(e) => p.message = crate::terminal_text::describe(p.lang, e.as_ref()),
         }
     }
     let stopped = p.session.stop();
-    if let Some(mut copy) = backup {
-        copy.finish(&p, &settings)
-            .map_err(|e| p.lang.home_readonly(e))?;
-    }
+    store
+        .finish(p.snapshot())
+        .map_err(|e| p.lang.home_readonly(e))?;
     stopped
 }
 

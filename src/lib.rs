@@ -11,6 +11,7 @@ pub mod wav;
 
 pub use dsp::{Format, Frame, Rack};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+pub mod i18n;
 pub mod library;
 pub mod live;
 pub mod practice;
@@ -24,3 +25,6 @@ pub mod midi;
 
 #[cfg(feature = "devices")]
 pub mod session;
+
+#[cfg(feature = "devices")]
+pub mod persistence;

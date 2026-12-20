@@ -1,5 +1,6 @@
 //! Keyboard and pointer dispatch. Modal input takes precedence over shortcuts.
 use super::*;
+use crate::terminal_text::TerminalText;
 use rifflumen::editor::{Change, Global};
 
 impl Panel {
@@ -61,7 +62,7 @@ impl Panel {
                         Some(KeyCode::Null.into())
                     }
                     (Hit::Collection(i), MouseEventKind::Down(MouseButton::Left)) => {
-                        t.shelf.filter = i;
+                        t.collection = i;
                         t.index = 0;
                         t.refilter();
                         Some(KeyCode::Null.into())

@@ -31,11 +31,10 @@ impl Panel {
 
     pub(super) fn song_key(&mut self, key: KeyCode) -> Result<()> {
         let t = &mut self.tools;
-        let list = &mut t.shelf.setlist;
-        let n = list.len();
+        let n = t.shelf.setlist().len();
         let i = t.song;
         match key {
-            KeyCode::Char('w' | 'W') => t.song = self.session.append_song(list)?,
+            KeyCode::Char('w' | 'W') => t.song = t.shelf.append_song(&self.session)?,
             _ if n == 0 => {}
             KeyCode::Down | KeyCode::Up => t.song = cycle(i, n, key == KeyCode::Down),
             KeyCode::Left | KeyCode::Right => {
@@ -44,12 +43,10 @@ impl Panel {
                 } else {
                     (i + 1).min(n - 1)
                 };
-                list.swap(i, j);
-                t.song = j;
+                t.song = t.shelf.move_song(i, j)?;
             }
             KeyCode::Delete | KeyCode::Backspace => {
-                list.remove(i);
-                t.song = i.min(list.len().saturating_sub(1));
+                t.song = t.shelf.remove_song(i)?;
             }
             KeyCode::Enter => self.recall_song(Song::Current)?,
             KeyCode::PageDown => self.recall_song(Song::Next)?,
@@ -61,7 +58,7 @@ impl Panel {
 
     pub(super) fn recall_song(&mut self, song: Song) -> Result<()> {
         let t = &mut self.tools;
-        t.song = self.session.recall_song(&t.shelf.setlist, t.song, song)?;
+        t.song = self.session.recall_song(t.shelf.setlist(), t.song, song)?;
         t.reset_cursor();
         Ok(())
     }

@@ -1,4 +1,4 @@
-//! Setlists are frontend-owned snapshots. Recall publishes the selected rig
+//! Setlists contain snapshots of complete rigs. Recall publishes the selected rig
 //! before returning a new cursor, so a failed prepare leaves selection intact.
 use super::Session;
 use crate::{preset::Preset, Diagnostic, Result};

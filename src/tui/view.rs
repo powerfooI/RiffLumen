@@ -7,6 +7,7 @@ mod performance;
 mod practice;
 mod scenes;
 use super::{dial, is_stomp, Hit, KeyCode, Language, Meter, Page, Panel, Settings, FACTORY};
+use crate::terminal_text::TerminalText;
 use ratatui_core::{
     buffer::Buffer,
     layout::Rect,

@@ -1,4 +1,5 @@
 use super::{cycle, KeyCode, Page, Panel, Result, Settings};
+use crate::terminal_text::TerminalText;
 use rifflumen::{
     editor::{Binding, Edit, SceneEdit},
     preset::SCENES,
@@ -6,16 +7,21 @@ use rifflumen::{
 
 impl Panel {
     pub(super) fn choose_scene(&mut self, i: usize) -> Result<()> {
-        self.tools.scene = i;
         if self.session.board().scenes[i].is_none() {
+            self.tools.scene = i;
             self.message = self.lang.scene_empty().into();
             return Ok(());
         }
         self.session.recall_scene(i)?;
+        self.after_scene(i);
+        Ok(())
+    }
+
+    pub(super) fn after_scene(&mut self, i: usize) {
+        self.tools.scene = i;
         if self.tools.page == Page::Calibrate {
             self.tools.back();
         }
-        Ok(())
     }
 
     pub(super) fn scene_key(&mut self, key: KeyCode, s: &Settings) -> Result<()> {

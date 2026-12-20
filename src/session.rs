@@ -2,6 +2,7 @@
 //! polls device handoffs, and renders its own view of the committed preset.
 mod comparison;
 mod looper;
+mod midi;
 mod monitoring;
 #[cfg(test)]
 mod offline;
@@ -9,15 +10,18 @@ mod playback;
 mod programs;
 mod routes;
 mod setlist;
+mod shelf;
 mod transport;
 
 pub use comparison::Comparison;
 pub use looper::LoopControl;
+pub use midi::{MidiChange, MidiController, MidiMode};
 pub use monitoring::{Levels, MonitorStatus};
 pub use playback::{Playback, PracticeControl};
 pub use programs::{Program, SaveOutcome, SaveTarget};
 pub use routes::{default_channel, is_stomp, Selection};
 pub use setlist::{absolute_assets, Song, MAX_SONGS};
+pub use shelf::Shelf;
 pub use transport::Transport;
 
 use crate::{
