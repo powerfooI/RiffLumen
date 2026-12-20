@@ -262,6 +262,7 @@ fn deleting_a_shared_slot_keeps_the_first_routing_step_and_undo_in_sync() {
     let f = Fixture::new("shared-slots");
     let s = &f.0;
     let mut p = panel();
+    let store = p.open_store(s);
     keys(&mut p, s, "6w]]wx");
     key(&mut p, s, KeyCode::Down);
     let original = p.session.board().clone();
@@ -271,9 +272,9 @@ fn deleting_a_shared_slot_keeps_the_first_routing_step_and_undo_in_sync() {
     assert_eq!(p.session.board().lanes[0].len(), 1);
     assert_eq!(p.session.board().routing.prefix, 1);
     assert_eq!(p.session.history().0, before + 1);
-    p.remember(s).unwrap();
+    store.finish(p.snapshot()).unwrap();
     let mut restored = panel();
-    restored.restore(s).unwrap();
+    let _store = restored.open_store(s);
     assert_eq!(restored.session.board(), p.session.board());
     keys(&mut p, s, "xw[");
     assert_eq!(p.session.board().routing.prefix, 0);

@@ -34,14 +34,14 @@ pub(super) struct Tools {
     pub category: usize,
     pub asset_target: AssetTarget,
     pub catalog: library::Catalog,
-    pub shelf: super::state::Shelf,
-    pub protect_session: bool,
+    pub shelf: rifflumen::session::Shelf,
+    pub collection: usize,
     pub library_return: Page,
     pub query: Option<String>,
     pub save: super::browser::SaveForm,
     pub note: Option<Note>,
     pub jam: usize,
-    pub midi: super::midi::Bindings,
+    pub midi: rifflumen::session::MidiController,
 }
 impl Tools {
     pub fn typing(&self) -> bool {
@@ -55,7 +55,7 @@ impl Tools {
         }
         self.category = category;
         self.query = None;
-        self.shelf.filter = 0;
+        self.collection = 0;
     }
 
     pub fn reset_cursor(&mut self) {

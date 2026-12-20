@@ -41,13 +41,17 @@ impl Tools {
     }
     pub fn visit(&mut self, entry: library::Entry) {
         self.shelf.visit(entry);
-        if self.page == Library && self.shelf.filter == 2 {
+        if self.page == Library && self.collection == 2 {
             self.refilter();
         }
     }
     pub fn refilter(&mut self) {
         let section = if self.category <= 2 {
-            self.shelf.section()
+            match self.collection {
+                1 => Some(self.shelf.favorites()),
+                2 => Some(self.shelf.recent()),
+                _ => None,
+            }
         } else {
             None
         };
@@ -167,13 +171,13 @@ impl Panel {
                 t.param = 0;
             }
             KeyCode::Char('f' | 'F') if t.category <= 2 => {
-                t.shelf.filter = cycle(t.shelf.filter, 3, true);
+                t.collection = cycle(t.collection, 3, true);
                 t.index = 0;
                 t.refilter();
             }
             KeyCode::Char('*') if t.category <= 2 => {
                 if let Some(entry) = t.catalog.get(t.index).cloned() {
-                    t.shelf.toggle(entry);
+                    t.shelf.toggle_favorite(entry);
                     t.refilter();
                 }
             }

@@ -3,10 +3,11 @@
 The public API lives in the rifflumen library. Its default executable is a terminal client. The DAW adapter is a separate workspace member. The library can be built with no terminal, MIDI or device dependencies.
 
 ```sh
-cargo check --locked --lib --no-default-features
-cargo check --locked --lib --no-default-features --features devices,media
+bash tools/check-headless.sh
 cargo doc --locked --no-deps --open
 ```
+
+The macOS workflow runs [the headless checks](../tools/check-headless.sh) with default features disabled. Both the processor and the desktop library run their own tests. A normal dependency on Crossterm, Ratatui or GPUI, including a transitive one, fails the check.
 
 ## Data and processing
 
@@ -24,7 +25,10 @@ cargo doc --locked --no-deps --open
 | session/monitoring, session/routes | Stream lifecycle, master controls, meters, calibration and validated route changes |
 | session/programs | MIDI program order, save destinations and save-point updates |
 | session/comparison | A/B measurement worker, cache and monitor correction |
-| session/setlist | Rig snapshots, setlist limits and transactional recall |
+| session/shelf, session/setlist | Favorites, recent entries, rig snapshots, setlist edits and transactional recall |
+| session/midi | Controller learning, switch edges, shortcut priorities, batched edits and program changes |
+| persistence | Per-library lock, v1 session files, recovery checkpoints, safe restore and clean shutdown |
+| i18n | Language tags, shared bilingual labels, messages and diagnostics |
 | session/playback, session/looper | Shared practice, playback, loop and export commands |
 | session/transport | Track decoding, loop region, practice controls and recording across monitor restarts |
 | practice | Transport, re-amping, tempo, pitch, click, tuner and recording |
@@ -32,7 +36,8 @@ cargo doc --locked --no-deps --open
 | tui/input, tui/workbench | Global shortcuts, pointer dispatch, navigation and page-specific actions |
 | tui/browser, tui/chain_keys, tui/midi, tui/playback | Map terminal controls to shared session commands |
 | tui/view, tui/display | Rendering, mouse targets and incremental redraws |
-| tui/state, tui/recovery | Session schema, isolated crash snapshots and recovery prompt |
+| tui/recovery | Show the recovery prompt and apply restored preferences to the panel |
+| terminal_text | CLI help, key hints and layout-specific labels |
 | plugin | Host parameters, preloaded program bank and variable-to-fixed buffer adapter |
 | [crates/rifflumen-ampero](ampero-conversion.md) | Optional offline reader and CLI. Depends on the library with only `sharing` enabled. All Ampero export parsing and effect mappings stay here. |
 
@@ -50,7 +55,7 @@ Use [Lab](lab.md) to check the preset bank against a saved release baseline. Per
 
 ## Adding a frontend
 
-A desktop frontend can enable the devices and media features without terminal. Keep UI cursors and view state private to the frontend. Construct a session on the control thread, then drive the same public API used by the TUI.
+A desktop frontend can enable `devices` and `media` with `default-features = false`. Enable `sharing` for portable preset folders. Keep UI cursors and view state private to the frontend. Construct a session on the control thread, then drive the same public API used by the TUI.
 
 ```rust
 use rifflumen::{Format, Result, preset::factory, session::Session};
@@ -71,7 +76,9 @@ fn setup() -> Result<Session> {
 5. Use `Session::save_as` for named presets and plugin slots. On `NeedsConfirmation`, ask the user before retrying with replacement enabled. A named save synchronizes the controller name and related undo revisions without publishing an audio edit. A slot export leaves the current save point alone.
 6. Read the transport through `Session::transport()`. Start a decode with `Session::load_track`, then call `Session::poll_track` until the request completes. A successful load invalidates source-dependent loudness estimates. Use the playback and loop commands to apply practice controls. Use `Session::toggle_recording` to start or finish a take.
 7. Use `Session::swap_sides` and `Session::set_matching` for A/B comparison. Call `Session::poll_comparison` with the visibility of the comparison view. A single worker measures when matching is enabled or levels are requested.
-8. Keyboard and MIDI handlers map gestures to `Session::loop_action` and `Session::recall_song`. Keep key codes, page context, press detection and cursors in the frontend.
+8. Keep one `session::Shelf` per library. Use `visit` and `toggle_favorite` for the browser. Pass the `recent()` or `favorites()` slice to the catalog when the corresponding filter is active. Use `append_song`, `move_song` and `remove_song` to edit the setlist. Use `Session::recall_song` with `shelf.setlist()` and update the selection on success.
+9. Keep a `session::MidiController` across polls. Call `dispatch` with the active `MidiMode` and incoming messages. Use `Suspended` during a modal save so held switches remain held. An explicit binding wins over a looper or setlist shortcut. Apply each `MidiChange` notification to the view, even if a later event in the batch fails. Only the client knows which page and cursor are visible.
+10. Use `i18n::Language` for common labels and `Language::describe` for diagnostics. Keep keyboard shortcuts, window layout and CLI help in the respective frontend.
 
 Keep file preparation, device enumeration and UI work on the control side. The live audio callbacks never wait on them.
 
@@ -94,7 +101,7 @@ fn move_to_post(session: &mut Session) -> Result<()> {
 
 Slots are zero-based. A move targets a gap on the original board. Use `Slot::destination` for the preview. The entire pedal moves, including file references, scene snapshots and MIDI mappings. Shortening A caps the shared count at the remaining length. Reordering within A preserves the split position.
 
-`Session::edit_many` applies commands in order to one working copy. It validates the result and prepares any required graph before committing one undo step. An error leaves the current sound and both history stacks intact. The terminal batches continuous MIDI values and flushes them before recalling a scene. A batch with no net change skips publication and preserves redo.
+`Session::edit_many` applies commands in order to one working copy. It validates the result and prepares any required graph before committing one undo step. An error leaves the current sound and both history stacks intact. `MidiController` batches continuous MIDI values and flushes them before recalling a scene. A batch with no net change skips publication and preserves redo.
 
 Use `Edit::apply_to` for offline work on a private copy. The caller owns final validation and graph preparation. `Session::apply` remains available for a complete candidate that should keep the current save point.
 
@@ -118,9 +125,15 @@ The terminal continues polling the session, MIDI and background work independent
 
 ## Session persistence
 
-The terminal owns per-library preferences. The session writer holds an advisory lock on `.session.lock` for its lifetime. Board and collection edits schedule an independent recovery snapshot after two quiet seconds, with a ten-second deadline for continuous edits. Only one background writer runs at a time. It serializes the same bounded schema used on clean exit and atomically replaces `recovery.json`. The input loop keeps polling while work is pending, including with monitoring off. On quit it joins the worker, atomically replaces `session.json`, then retires the crash copy.
+Open [`persistence::Store`](../src/persistence/mod.rs) once before starting monitoring, MIDI or playback. Pass explicit startup choices in `Overrides`. Opening returns both a store and the outcome of reading the previous session. The store acquires the advisory lock on `.session.lock` before reading. Another instance may load the last clean session while the owner holds the lock.
 
-Recovery runs before MIDI or playback can act. Invalid copies remain available for another attempt. See [recovery behavior](manual.md#recover-after-an-interruption) for explicit preset overrides and saved gain handling.
+1. Apply any returned `Restored` preferences and shelf. Check `Store::access` even after a load error. A valid crash copy can still be recovered in read-only mode.
+2. When `needs_recovery()` is true, offer `recover`, `discard` or exit. A failed attempt leaves the copy available. Explicit preset selection defers recovery. A failed normal load protects the original session from later saves.
+3. Call `Store::poll` with a borrowed `Snapshot` and an edit flag. Keep polling while `pending()` is true, even with monitoring off. On normal exit stop monitoring and call `finish`. Dropping the store drains a running write before releasing the lock.
+
+The writer tracks the active board, save point and shelf. Search filters and cursors stay local to each view. Board and collection edits schedule an independent recovery snapshot after two quiet seconds, with a ten-second deadline for continuous edits. Only one background writer runs at a time. It serializes the same bounded schema used on clean exit and atomically replaces `recovery.json`. A successful final save atomically replaces `session.json` before retiring the crash copy.
+
+See [recovery behavior](manual.md#recover-after-an-interruption) for explicit preset overrides and saved gain handling.
 
 ## Preset schema
 

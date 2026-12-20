@@ -85,7 +85,7 @@ impl Screen<'_> {
             ];
             for (i, label) in labels.iter().enumerate() {
                 let item = Rect::new(x + i as u16 * (w / 3), y + 2, w / 3 - 1, 1);
-                let selected = t.shelf.filter == i;
+                let selected = t.collection == i;
                 self.paint(item, if selected { AMBER } else { TILE });
                 self.center(item, label, bold(if selected { BG } else { DIM }));
                 self.hits.push((item, Hit::Collection(i)));
@@ -98,9 +98,9 @@ impl Screen<'_> {
                 w,
                 if t.query.is_some() {
                     self.lang.no_results()
-                } else if collections && t.shelf.filter == 1 {
+                } else if collections && t.collection == 1 {
                     self.lang.no_favorites()
-                } else if collections && t.shelf.filter == 2 {
+                } else if collections && t.collection == 2 {
                     self.lang.no_recent()
                 } else {
                     self.lang.empty_dir()
@@ -117,7 +117,7 @@ impl Screen<'_> {
                 let marked = t
                     .catalog
                     .get(i)
-                    .is_some_and(|entry| t.shelf.favorites.contains(entry));
+                    .is_some_and(|entry| t.shelf.favorites().contains(entry));
                 self.paint(star, if i == t.index { KEY } else { BAR });
                 self.center(
                     star,

@@ -11,12 +11,13 @@ Read [the architecture notes](docs/architecture.md) before changing device owner
 | Preset edits, MIDI mappings and routing | [Editor](src/editor/mod.rs), [preset schema](src/preset.rs) | `cargo test --locked --lib --no-default-features editor::` and [offline session tests](src/session/offline.rs) |
 | History, saving and program changes | [Session](src/session.rs), [programs](src/session/programs.rs), [library](src/library.rs) | Save points, undo, rejected files and A/B isolation |
 | Backing tracks and recording | [Transport](src/session/transport.rs), [practice engine](src/practice/mod.rs) | Decode failure, loop boundaries and dry/wet capture |
-| Keyboard, mouse and MIDI | [Input](src/tui/input.rs), [workbench](src/tui/workbench.rs), [MIDI](src/tui/midi.rs) | [Terminal tests](src/tui/tests.rs) and focused cases under [tests](src/tui/tests) |
-| Terminal rendering | [Views](src/tui/view.rs), [translations](src/i18n/catalog.rs) | Both languages and layouts, following [visual evidence](.agents/skills/visual-evidence/SKILL.md) |
-| Crash recovery and desktop preferences | [Recovery](src/tui/recovery.rs), [state](src/tui/state.rs) | [Recovery tests](src/tui/tests/recovery.rs) with a temporary library |
+| Collections and MIDI dispatch | [Shelf](src/session/shelf.rs), [MIDI controller](src/session/midi.rs) | Run `bash tools/check-headless.sh` for session tests |
+| Keyboard, mouse and terminal focus | [Input](src/tui/input.rs), [workbench](src/tui/workbench.rs), [MIDI focus](src/tui/midi.rs) | [Terminal tests](src/tui/tests.rs) and focused cases under [tests](src/tui/tests) |
+| Terminal rendering | [Views](src/tui/view.rs), [terminal labels](src/terminal_text.rs) | Both languages and layouts, following [visual evidence](.agents/skills/visual-evidence/SKILL.md) |
+| Crash recovery and desktop preferences | [Store](src/persistence/mod.rs), [schema](src/persistence/state.rs) | [Store tests](src/persistence/tests.rs) and [prompt tests](src/tui/tests/recovery.rs) with a temporary library |
 | Host integration, Ampero conversion or benchmarks | [Plugin](plugin), [converter](crates/rifflumen-ampero), [lab](crates/rifflumen-lab) | Run the affected package tests and the full workspace checks |
 
-Put shared user actions in the library so another frontend can call them without terminal events. Keep key bindings, translated messages and drawing in the client. Add unit tests beside the implementation and public API integration tests in the package's `tests/` directory. For a bug, include a reproduction that fails on the original revision. Separate behavior changes from file moves so reviewers can verify each step.
+Put shared user actions in the library so another frontend can call them without terminal events. Keep key bindings, layout-specific text and drawing in the client. Add unit tests beside the implementation and public API integration tests in the package's `tests/` directory. For a bug, include a reproduction that fails on the original revision. Separate behavior changes from file moves so reviewers can verify each step.
 
 ## Local checks
 
@@ -24,8 +25,7 @@ Use the toolchain in rust-toolchain.toml. Linux builds require ALSA development 
 
 ```sh
 cargo fmt --all --check
-cargo check --lib --no-default-features --locked
-cargo check --lib --no-default-features --features devices,media --locked
+bash tools/check-headless.sh
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo build --release --locked
@@ -43,9 +43,9 @@ python3 tools/bundle.py
 
 ## Interface languages
 
-Keep English and Simplified Chinese labels together in [the message catalog](src/i18n/catalog.rs). Use the paired format strings for dynamic text so the compiler checks arguments in both languages. Update [English help](src/i18n/help.en.txt) and [Chinese help](src/i18n/help.zh.txt) together when changing CLI options.
+Pair English and Simplified Chinese labels in [the shared catalog](src/i18n/catalog.rs). Put shortcuts, terminal layouts and CLI prompts in [terminal text](src/terminal_text.rs). Use the paired format strings for dynamic text so the compiler checks arguments in both languages. Update [English help](src/i18n/help.en.txt) and [Chinese help](src/i18n/help.zh.txt) together when changing CLI options.
 
-The terminal owns the language choice. Keep translated text out of audio callbacks, preset data and host parameter identifiers. Test both languages at 40 × 13 and at a full terminal size. Check that **F6** and the header button switch languages without interrupting text entry.
+Each frontend owns its language choice and can use [shared diagnostics](src/i18n.rs). Keep translated text out of audio callbacks, preset data and host parameter identifiers. Test both languages at 40 × 13 and at a full terminal size. Check that **F6** and the header button switch languages without interrupting text entry.
 
 ## Reporting a problem
 

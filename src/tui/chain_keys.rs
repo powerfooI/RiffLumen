@@ -1,5 +1,6 @@
 //! Keyboard editing of the selected chain and effect bank.
 use super::{cycle, KeyCode, KeyEvent, KeyModifiers, Page::*, Panel, Settings};
+use crate::terminal_text::TerminalText;
 use rifflumen::{
     editor::{AssetTarget, Binding, Change, Edit, ExpressionEnd, Global, Slot},
     preset::Kind,
@@ -112,7 +113,7 @@ impl Panel {
             KeyCode::Char('i' | 'I') => {
                 let (target, kind) = AssetTarget::for_selection(board, (row > 0).then_some(slot));
                 t.asset_target = target;
-                t.shelf.filter = 0;
+                t.collection = 0;
                 t.category = if kind == Kind::Ir { 2 } else { 1 };
                 t.library_return = Chain;
                 t.page = Library;

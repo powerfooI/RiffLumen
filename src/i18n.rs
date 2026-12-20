@@ -1,10 +1,10 @@
-//! The CLI and each terminal session own their language. Audio processing,
+//! Shared frontend labels and diagnostics. Audio processing,
 //! asset names, serialized presets and plug-in identifiers are locale independent.
 mod catalog;
-use rifflumen::{session::MASTER_LIMIT_DB, Result};
+use crate::Result;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Language {
+pub enum Language {
     #[default]
     English,
     Chinese,
@@ -16,7 +16,7 @@ impl Language {
         match primary.to_ascii_lowercase().as_str() {
             "en" => Ok(Self::English),
             "zh" => Ok(Self::Chinese),
-            _ => Err(format!("Unsupported language {tag:?}. Use --lang en or --lang zh.").into()),
+            _ => Err(format!("Unsupported language {tag:?}.").into()),
         }
     }
 
@@ -27,44 +27,43 @@ impl Language {
         }
     }
 
-    pub fn help(self) -> String {
+    /// Stable tag used by the session file, independent of the system locale.
+    pub const fn code(self) -> &'static str {
         match self {
-            Self::English => format!(include_str!("i18n/help.en.txt"), limit = MASTER_LIMIT_DB),
-            Self::Chinese => format!(include_str!("i18n/help.zh.txt"), limit = MASTER_LIMIT_DB),
+            Self::English => "en",
+            Self::Chinese => "zh",
         }
     }
 
     /// Preserve native device, file and decoder diagnostics verbatim.
     pub fn describe(self, error: &(dyn std::error::Error + 'static)) -> String {
-        use rifflumen::Diagnostic::*;
-        match error.downcast_ref::<rifflumen::Diagnostic>() {
+        use crate::Diagnostic::*;
+        match error.downcast_ref::<crate::Diagnostic>() {
             Some(DecoderBusy) => return self.busy_loading().into(),
             Some(DecoderStopped) => return self.decoder_error().into(),
             Some(AnalysisFailed) => return self.match_failed().into(),
-            Some(EmptySlot(n)) if self == Self::English => {
-                return format!("User {n} is empty. Press S, then Tab to select a slot.")
-            }
+            Some(InvalidSession) => return self.session_invalid().into(),
             Some(CalibrationBypassed) => return self.turn_off_bypass().into(),
-            Some(CalibrationMonitorRequired) => return self.monitor_calibrate().into(),
-            Some(PlaybackMonitorRequired) => return self.monitor_first().into(),
-            Some(TrackRequired) => return self.choose_track().into(),
-            Some(TakeRequired) => return self.record_first().into(),
-            Some(RecordingActive) => return self.finish_take().into(),
             Some(LoopNotEmpty) => return self.loop_delete().into(),
-            Some(LoopNotStopped) => return self.loop_save().into(),
             Some(LoopDirection) => return self.loop_normal().into(),
             Some(PedalLimit) => return self.pedal_limit().into(),
-            Some(BindingRequired) => return self.cc_first().into(),
             Some(ControllerConflict) => return self.cc_conflict().into(),
-            Some(EmptyScene) => return self.scene_empty().into(),
             Some(ScenesInUse) => return self.scene_keep().into(),
             Some(SetlistFull) => return self.list_full().into(),
-            Some(MonitorRequired) => return self.monitor_record().into(),
             _ => {}
         }
         if self == Self::Chinese {
-            match error.downcast_ref::<rifflumen::Diagnostic>() {
-                Some(EmptySlot(n)) => return format!("User {n} 为空，按 S 再用 Tab 选择槽位"),
+            match error.downcast_ref::<crate::Diagnostic>() {
+                Some(EmptySlot(n)) => return format!("User {n} 为空"),
+                Some(CalibrationMonitorRequired) => return "请先开启监听再校准".into(),
+                Some(PlaybackMonitorRequired) => return "请先开启监听再播放".into(),
+                Some(TrackRequired) => return "请选择伴奏或录音".into(),
+                Some(TakeRequired) => return "请先录音再重放干声".into(),
+                Some(RecordingActive) => return "请先完成录音".into(),
+                Some(LoopNotStopped) => return "请先停止循环再导出".into(),
+                Some(BindingRequired) => return "请先绑定控制器再设置表情范围".into(),
+                Some(EmptyScene) => return "空场景".into(),
+                Some(MonitorRequired) => return "请先开启监听再录音".into(),
                 Some(TrackRead) => return "曲目读取失败，播放已停止。请重新加载曲目。".into(),
                 Some(StreamFailed) => return "设备音频流异常".into(),
                 Some(CallbackTimeout) => return "等待设备回调超时".into(),
@@ -89,7 +88,26 @@ impl Language {
 #[cfg(test)]
 mod tests {
     use super::Language;
-    use rifflumen::Diagnostic;
+    use crate::Diagnostic;
+
+    #[test]
+    fn locale_tags_and_diagnostics_work_without_a_terminal() {
+        assert_eq!(Language::parse("zh_CN.UTF-8").unwrap().code(), "zh");
+        assert_eq!(Language::parse("en-GB").unwrap().code(), "en");
+        assert!(Language::parse("fr").is_err());
+        assert_eq!(
+            Language::English.describe(&Diagnostic::MonitorRequired),
+            "Start monitoring before recording."
+        );
+        assert_eq!(
+            Language::Chinese.describe(&Diagnostic::MonitorRequired),
+            "请先开启监听再录音"
+        );
+        assert_eq!(
+            Language::Chinese.describe(&Diagnostic::InvalidSession),
+            "会话文件无效"
+        );
+    }
 
     #[test]
     fn device_errors_keep_their_underlying_details() {
