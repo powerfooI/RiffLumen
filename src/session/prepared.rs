@@ -1,0 +1,148 @@
+//! Build an immutable preset and its DSP graph together on a worker. Only the
+//! control thread can publish the result to the monitor or change the timeline.
+use super::{monitor_gain, Revision, Session};
+use crate::{library::Entry, preset::Preset, Format, Rack, Result};
+
+/// Which end of the timeline to prepare before moving its cursor.
+#[derive(Clone, Copy)]
+pub enum HistoryStep {
+    Undo,
+    Redo,
+}
+
+pub struct PreparedTone {
+    board: Preset,
+    rack: Rack,
+}
+
+impl PreparedTone {
+    pub fn new(board: Preset, format: Format) -> Result<Self> {
+        let rack = Rack::prepare(&board, format)?;
+        Ok(Self { board, rack })
+    }
+}
+
+/// A temporary sound with a prebuilt return path. No history or save point is
+/// touched until the listener accepts. The frontend keeps edits modal meanwhile.
+#[must_use]
+pub struct Audition {
+    original: PreparedTone,
+    candidate: Preset,
+}
+
+impl Session {
+    fn install(&mut self, tone: PreparedTone, recall: bool) -> Result<Preset> {
+        if tone.rack.format() != self.format {
+            return Err("Audio format changed".into());
+        }
+        if let Some(m) = &mut self.monitor {
+            m.controller.install(
+                &tone.board,
+                tone.rack,
+                monitor_gain(self.comparison.trim),
+                recall && self.trails && self.alternate.is_none(),
+            );
+        }
+        Ok(tone.board)
+    }
+
+    pub(super) fn remember_edit(&mut self, board: Preset) {
+        if &board != self.board() {
+            self.edits.commit(Revision {
+                board,
+                saved: self.edits.now.saved.clone(),
+            });
+        }
+    }
+
+    pub fn apply_prepared(&mut self, tone: PreparedTone) -> Result<()> {
+        self.finish_parameter_edit();
+        let board = self.install(tone, false)?;
+        self.remember_edit(board);
+        Ok(())
+    }
+
+    pub fn recall_prepared(&mut self, tone: PreparedTone, source: Option<Entry>) -> Result<()> {
+        self.finish_parameter_edit();
+        let board = if &tone.board == self.board() {
+            tone.board
+        } else {
+            self.install(tone, true)?
+        };
+        self.remember_recall(board, source);
+        Ok(())
+    }
+
+    /// Ordinary knob updates reuse the current graph, even on a board with
+    /// external files. Only a graph rebuild can require disk access.
+    pub fn needs_asset_reload(&self, next: &Preset) -> bool {
+        next.pedals().any(|fx| fx.file.is_some())
+            && (!next.same_topology(self.board()) || next.name != self.board().name)
+    }
+
+    pub fn history_target(&self, step: HistoryStep) -> Option<&Preset> {
+        match step {
+            HistoryStep::Undo => self.edits.past.back(),
+            HistoryStep::Redo => self.edits.future.last(),
+        }
+        .map(|rev| &rev.board)
+    }
+
+    /// Recheck a worker's target before publishing. A failed load must never
+    /// consume the history entry or lose its original save point.
+    pub fn step_history(
+        &mut self,
+        step: HistoryStep,
+        prepared: Option<PreparedTone>,
+    ) -> Result<()> {
+        self.finish_parameter_edit();
+        if let Some(tone) = prepared {
+            if self.history_target(step) != Some(&tone.board) {
+                return Err("History changed during preparation".into());
+            }
+            self.install(tone, false)?;
+        } else if let Some(next) = self.history_target(step).cloned() {
+            self.publish(&next)?;
+        } else {
+            return Ok(());
+        }
+        let edits = &mut self.edits;
+        match step {
+            HistoryStep::Undo => {
+                let next = edits.past.pop_back().unwrap();
+                edits.future.push(std::mem::replace(&mut edits.now, next));
+            }
+            HistoryStep::Redo => {
+                let next = edits.future.pop().unwrap();
+                edits
+                    .past
+                    .push_back(std::mem::replace(&mut edits.now, next));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn audition(&mut self, original: PreparedTone, preview: PreparedTone) -> Result<Audition> {
+        if &original.board != self.board() || original.rack.format() != self.format {
+            return Err("Preset changed before audition".into());
+        }
+        self.finish_parameter_edit();
+        let candidate = self.install(preview, false)?;
+        Ok(Audition {
+            original,
+            candidate,
+        })
+    }
+
+    pub fn finish_audition(&mut self, preview: Audition, keep: bool) -> Result<()> {
+        if &preview.original.board != self.board() {
+            return Err("Preset changed during audition".into());
+        }
+        if keep {
+            self.remember_edit(preview.candidate);
+        } else if self.is_monitoring() {
+            self.install(preview.original, false)?;
+        }
+        Ok(())
+    }
+}

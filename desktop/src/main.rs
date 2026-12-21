@@ -54,6 +54,8 @@ struct Studio {
     tuner: Entity<Tuner>,
     diagnostics: Entity<view::diagnostics::Stats>,
     practice: view::practice::Practice,
+    search: view::library::Search,
+    help: bool,
     polling: bool,
     routing: Option<bool>,
     overlays: view::overlays::Overlays,
@@ -69,17 +71,23 @@ impl Studio {
         })
         .detach();
         cx.on_release(|this, _| this.shutdown()).detach();
-        Self {
+        let mut studio = Self {
             focus,
             rig,
             meters: cx.new(|_| Meters::default()),
             tuner: cx.new(|_| Tuner::default()),
             diagnostics: cx.new(|_| Default::default()),
             practice: view::practice::Practice::new(cx),
+            search: Default::default(),
+            help: false,
             polling: false,
             routing: None,
             overlays: Default::default(),
+        };
+        if studio.rig.pending() {
+            studio.sync(cx);
         }
+        studio
     }
     fn shutdown(&mut self) {
         if let Err(e) = self.rig.finish() {
@@ -102,6 +110,17 @@ impl Studio {
     }
     fn apply(&mut self, action: Action, cx: &mut Context<Self>) {
         self.overlays.close_menus();
+        if matches!(action, Action::Help) {
+            if self.rig.loading() || self.rig.audition.is_some() {
+                return;
+            }
+            self.help = !self.help;
+            cx.notify();
+            return;
+        }
+        if matches!(action, Action::Category(..) | Action::Browse(..)) {
+            self.search.top();
+        }
         match self.rig.act(action) {
             Ok(()) => self.show_feedback(false, cx),
             Err(e) => self.report(e.as_ref(), cx),
@@ -138,12 +157,43 @@ impl Studio {
     }
     fn poll(&mut self, cx: &mut Context<Self>) -> Option<u64> {
         let switching = self.rig.session.input().pending() || self.rig.session.output().pending();
-        if let Err(e) = self.rig.session.poll() {
+        let monitor_status = self.rig.session.poll();
+        if self.rig.audition.is_some() && !self.rig.session.is_monitoring() {
+            if let Err(e) = self.rig.act(Action::EndAudition(false)) {
+                self.report(e.as_ref(), cx);
+            }
+            cx.notify();
+        }
+        if let Err(e) = monitor_status {
             self.report(e.as_ref(), cx);
+        }
+        let preparing = self.rig.loading();
+        match self.rig.poll_library() {
+            Ok(true) => {
+                if preparing && !self.rig.loading() {
+                    self.show_feedback(false, cx);
+                }
+                cx.notify();
+            }
+            Ok(false) => {}
+            Err(e) => self.report(e.as_ref(), cx),
         }
         match self.rig.session.poll_track() {
             Ok(true) => {
                 self.rig.calibration = rig::Calibration::Idle;
+                if let Some(path) = self.rig.session.transport().path() {
+                    let home = self.rig.practice_home();
+                    if path.starts_with(home.join("tracks")) || path.starts_with(home.join("takes"))
+                    {
+                        self.rig
+                            .shelf
+                            .visit(library::Entry::File(path.to_path_buf()));
+                        self.rig.refilter();
+                        if let Err(e) = self.rig.checkpoint(true) {
+                            self.report(e.as_ref(), cx);
+                        }
+                    }
+                }
                 cx.notify();
             }
             Err(e) => self.report(e.as_ref(), cx),
@@ -188,7 +238,31 @@ impl Studio {
             window.remove_window();
             return;
         }
-        if self.overlay_keys(e, window, cx) {
+        if self.rig.needs_recovery() {
+            if k.key == "f6" && !e.is_held {
+                self.apply(Language, cx);
+            }
+            return;
+        }
+        if self.help {
+            if matches!(k.key.as_str(), "escape" | "f1" | "?" | "/") {
+                self.apply(Help, cx);
+            }
+            return;
+        }
+        if self.rig.audition.is_some() {
+            match k.key.as_str() {
+                "escape" => self.apply(EndAudition(false), cx),
+                "enter" if !e.is_held => self.apply(EndAudition(true), cx),
+                "m" if !e.is_held => self.apply(Mute, cx),
+                "space" if !e.is_held => self.apply(Listen, cx),
+                "-" => self.apply(Master(-1), cx),
+                "=" | "+" => self.apply(Master(1), cx),
+                _ => {}
+            }
+            return;
+        }
+        if self.search_keys(e, window, cx) || self.overlay_keys(e, window, cx) {
             return;
         }
         if self.routing.is_some() {
@@ -208,6 +282,11 @@ impl Studio {
             }
         }
         let action = match k.key.as_str() {
+            "p" if k.modifiers.platform => Slots,
+            "f" if k.modifiers.platform => {
+                self.start_search(window, cx);
+                return;
+            }
             "z" if k.modifiers.platform && k.modifiers.shift => Redo,
             "z" if k.modifiers.platform => Undo,
             "s" if k.modifiers.platform && k.modifiers.shift => {
@@ -222,6 +301,9 @@ impl Studio {
                 }
             }
             _ if k.modifiers.platform || k.modifiers.control => return,
+            "f1" | "?" => Help,
+            "/" if k.modifiers.shift => Help,
+            "w" => Routing,
             "j" => Practice,
             "r" => PracticeCommand(Jam::Record),
             "l" if !self.rig.needs_recovery() => {

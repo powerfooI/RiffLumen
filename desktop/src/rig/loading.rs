@@ -1,0 +1,134 @@
+//! Directory scans are independent of this single background preparation job.
+//! A job owns copies of its inputs. The UI can invalidate it while it runs.
+use super::*;
+use rifflumen::session::PreparedTone;
+use std::thread::{self, JoinHandle};
+
+type Completion = Box<dyn FnOnce(&mut Rig) -> Result<()> + Send>;
+
+pub(super) struct Job {
+    task: JoinHandle<Result<Completion>>,
+    stale: bool,
+}
+
+impl Rig {
+    pub fn loading(&self) -> bool {
+        self.job.is_some()
+    }
+    pub(super) fn cancel_load(&mut self) {
+        if let Some(job) = &mut self.job {
+            job.stale = true;
+        }
+    }
+    pub(super) fn prepare<T: Send + 'static>(
+        &mut self,
+        work: impl FnOnce() -> Result<T> + Send + 'static,
+        apply: impl FnOnce(&mut Self, T) -> Result<()> + Send + 'static,
+    ) -> Result<()> {
+        if self.loading() {
+            return Err(self.text("Still preparing audio.", "正在准备音频。").into());
+        }
+        let task = thread::Builder::new()
+            .name("desktop-prepare".into())
+            .spawn(move || {
+                let value = work()?;
+                Ok(Box::new(move |r: &mut Rig| apply(r, value)) as Completion)
+            })?;
+        self.job = Some(Job { task, stale: false });
+        Ok(())
+    }
+    pub fn poll_library(&mut self) -> Result<bool> {
+        let scanned = self.poll_index()?;
+        if !self.job.as_ref().is_some_and(|job| job.task.is_finished()) {
+            return Ok(scanned);
+        }
+        let job = self.job.take().unwrap();
+        let result = job.task.join();
+        if !job.stale {
+            let finish = result.map_err(|_| "Audio preparation stopped")??;
+            finish(self)?;
+            self.checkpoint(true)?;
+        }
+        Ok(true)
+    }
+    pub(super) fn load_preset(&mut self, path: PathBuf) -> Result<()> {
+        self.prepare(
+            move || {
+                let tone = PreparedTone::new(library::load(&path)?, FORMAT)?;
+                Ok((tone, Entry::File(path)))
+            },
+            |r, (tone, entry)| {
+                r.session.recall_prepared(tone, Some(entry.clone()))?;
+                r.recall_entry(Some(entry));
+                Ok(())
+            },
+        )
+    }
+    fn restore_selection(&mut self) {
+        if self
+            .selected
+            .is_none_or(|slot| slot.pedal(self.session.board()).is_none())
+        {
+            self.select_first();
+        }
+        if matches!(
+            self.page,
+            Page::Replace(_) | Page::Asset(..) | Page::Routing
+        ) {
+            self.set_page(Page::Parameters);
+        }
+    }
+
+    pub(super) fn history_step(&mut self, step: HistoryStep) -> Result<()> {
+        let Some(next) = self.session.history_target(step) else {
+            return Ok(());
+        };
+        if self.session.needs_asset_reload(next) {
+            let board = next.clone();
+            self.prepare(
+                move || PreparedTone::new(board, FORMAT),
+                move |r, tone| {
+                    r.session.step_history(step, Some(tone))?;
+                    r.restore_selection();
+                    Ok(())
+                },
+            )
+        } else {
+            self.session.step_history(step, None)?;
+            self.restore_selection();
+            Ok(())
+        }
+    }
+
+    /// Move, duplicate, remove, reset or change a prepared parameter. Selection
+    /// follows a successful edit and stays put on failure or cancellation.
+    pub(super) fn alter_chain(
+        &mut self,
+        edits: impl IntoIterator<Item = Edit>,
+        selected: Slot,
+    ) -> Result<()> {
+        let mut next = self.session.board().clone();
+        for edit in edits {
+            edit.apply_to(&mut next, FORMAT.rate)?;
+        }
+        let select = move |r: &mut Self| {
+            r.selected = Some(selected);
+            r.set_page(Page::Parameters);
+            r.restore_selection();
+        };
+        if self.session.needs_asset_reload(&next) {
+            self.prepare(
+                move || PreparedTone::new(next, FORMAT),
+                move |r, tone| {
+                    r.session.apply_prepared(tone)?;
+                    select(r);
+                    Ok(())
+                },
+            )
+        } else {
+            self.session.apply(next)?;
+            select(self);
+            Ok(())
+        }
+    }
+}

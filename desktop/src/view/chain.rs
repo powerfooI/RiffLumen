@@ -30,14 +30,21 @@ fn destination(item: Stateful<Div>, at: Slot, cx: &mut Context<Studio>) -> State
     item.drag_over::<Drag>(|s, _, _, _| s.bg(rgb(WARM)).border_color(rgb(GOLD)))
         .on_drop(cx.listener(move |s, drag: &Drag, _, cx| s.apply(drag.place(at), cx)))
 }
-fn gap(at: Slot, narrow: bool, cx: &mut Context<Studio>) -> Stateful<Div> {
+fn gap(at: Slot, narrow: bool, page: Page, cx: &mut Context<Studio>) -> Stateful<Div> {
+    let target = matches!(page, Page::Asset(slot, false) if slot == at);
     row()
         .id(("gap", at.lane * 64 + at.index))
         .w(px(if narrow { 8. } else { 17. }))
         .flex_shrink_0()
         .h(px(45.))
         .rounded_sm()
-        .child(div().w_full().h(px(2.)).bg(rgb(WIRE)))
+        .justify_center()
+        .when(target, |gap| {
+            gap.child(div().w(px(3.)).h_full().rounded_full().bg(rgb(GOLD)))
+        })
+        .when(!target, |gap| {
+            gap.child(div().w_full().h(px(2.)).bg(rgb(WIRE)))
+        })
         .drag_over::<Drag>(|s, _, _, _| s.bg(rgb(GOLD)))
         .on_drop(cx.listener(move |s, drag: &Drag, _, cx| s.apply(drag.place(at), cx)))
 }
@@ -52,8 +59,8 @@ impl Studio {
     ) -> Stateful<Div> {
         let r = &self.rig;
         let key = slot.lane * 64 + slot.index;
-        let chosen =
-            r.selected == Some(slot) && matches!(r.page, Page::Parameters | Page::Replace(_));
+        let chosen = matches!(r.page,Page::Asset(target,true) if target==slot)
+            || r.selected == Some(slot) && matches!(r.page, Page::Parameters | Page::Replace(_));
         let k = pedal.kind;
         let (category, color) = art::family(k);
         let tile = Pedal {
@@ -99,7 +106,7 @@ impl Studio {
         for (index, pedal) in chain.iter().enumerate() {
             let slot = Slot { lane, index };
             list = list
-                .child(gap(slot, narrow, cx))
+                .child(gap(slot, narrow, r.page, cx))
                 .child(self.effect_slot(slot, pedal, short, narrow, cx));
         }
         let at = Slot {
@@ -134,7 +141,7 @@ impl Studio {
             })
             .on_click(cx.listener(move |s, _, _, cx| s.apply(Action::Add(lane), cx)));
         list = list
-            .child(gap(at, narrow, cx))
+            .child(gap(at, narrow, r.page, cx))
             .child(destination(add, at, cx))
             .child(div().min_w(px(14.)).flex_1().h(px(1.)).bg(rgb(EDGE)));
         row()
@@ -172,12 +179,22 @@ impl Studio {
                         row()
                             .gap_3()
                             .child(strong(r.text("Signal chain", "信号链"), 14., DIM))
+                            .child(
+                                button(
+                                    "routing",
+                                    r.text("W   Routing", "W   路由"),
+                                    BLUE,
+                                    Action::Routing,
+                                    cx,
+                                )
+                                .h(px(25.)),
+                            )
                             .child(mono(format!("{:02} FX", board.pedals().count()), 11., SOFT)),
                     )
                     .when(!parallel, |s| {
                         s.child(label(
                             r.text(
-                                "Drag to reorder  ·  Click a light to bypass  ·  Right-click for more",
+                                "Drag to reorder  ·  Right-click for actions",
                                 "拖动调整顺序  ·  点击指示灯旁通  ·  右键更多操作",
                             ),
                             12.,
@@ -239,11 +256,7 @@ impl Studio {
             .overflow_y_scroll()
             .min_h_0()
             .gap(px(5.));
-        for (i, &kind) in Kind::ALL
-            .iter()
-            .enumerate()
-            .filter(|(_, k)| !k.needs_file())
-        {
+        for (i, &kind) in Kind::ALL.iter().enumerate() {
             let (family, color) = art::family(kind);
             let action =
                 replace.map_or(Action::Insert(kind, at), |slot| Action::Replace(kind, slot));

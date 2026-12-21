@@ -1,6 +1,6 @@
 # RiffLumen for macOS
 
-The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio currently runs at 48 kHz with a 128-frame buffer. The terminal build remains available for hardware MIDI input, external model and IR import, phrase looping and drums.
+The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio currently runs at 48 kHz with a 128-frame buffer. The terminal build remains available for hardware MIDI input, phrase looping and drums.
 
 ## Launch
 
@@ -48,9 +48,15 @@ Press **R** while monitoring to record. A red **REC** control remains visible ac
 
 In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take, open **Takes** and choose a `-dry.wav` file. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Selecting a `-wet.wav` file plays the recorded sound as backing audio. Use **Refresh** after adding files outside the app.
 
+## Find a sound or recording
+
+Use the **Library** menu to choose **Presets**, **NAM models**, **Cabinet IRs**, **Backing tracks** or **Recordings**. **Factory** contains built-in presets. **Local** shows files in the selected category. Click the star on any row to add or remove a favorite without loading it. **★** and **Recent** are filtered by category.
+
+Press **⌘F** to search the current tab. Enter words from the filename or a subfolder in any order. Press Return to open the first result, or Esc to clear the search. The library indexes files in the background. Use **↻** after adding, moving or deleting files in Finder.
+
 ## Edit a sound
 
-Click a preset in **Factory**, **Saved** or **Stars**. Use the star beside the title to change favorites. Path A and path B run in parallel when B contains effects. Adjust their blend above the chain. POST processes the merged result.
+Click a preset in the library. The star beside its title toggles the current preset's favorite status. Path A and path B run in parallel when B contains effects. Adjust their blend above the chain. POST processes the merged result.
 
 Click **+** to open the effect bank. Click a choice to append it, or drag it onto a slot to insert it. Drag existing effects between paths. Drop on **+** to place one at the end. If a row extends beyond the window, scroll it horizontally.
 
@@ -58,9 +64,28 @@ Right-click an effect or use **•••** in the inspector. **Duplicate** inser
 
 Drag a knob vertically or scroll over it for small changes. Each drag takes one undo step. Double-click a knob to restore its default. **Reset** restores the selected effect's parameters. Click the number below a knob to enter an integer within the displayed range. Type **OFF** to disable a filter where offered. Select a cabinet, mic or mode from its menu. Binary parameters use switches.
 
+## Add a NAM model or cabinet IR
+
+1. Select a pedal on the path you want to edit. In **Library**, choose **NAM models** or **Cabinet IRs**. You can also choose a file effect from the **+** bank or the **Replace** menu. Click an existing file pedal's filename to change its file.
+2. Select a local entry or click **Import…** below the signal chain. Import validates a `.nam` model or a `.wav` impulse response and copies it to `models` or `cabs`. An existing file with the same name is protected. Importing or selecting a file leaves the playing sound unchanged.
+3. Check the path and position. The arrows move the target within that path. A gold bar marks an insertion point. An outlined pedal marks a replacement. Use **Insert instead** or **Replace instead** to change the operation. A replacement preserves the pedal's bypass state.
+4. To compare the candidate, start monitoring, enable the target pedal and turn off mute and bypass. Click **Audition**. Press Esc to restore the original sound, or Return to keep the new one. **M** toggles mute while listening. **Space** stops monitoring and cancels the audition.
+5. To skip the audition, click **Apply**. Both Apply and Keep create a single undo step when the sound changes. If preparation fails, the current preset and its history stay intact. Save the preset to keep the new file reference.
+
+## Route two paths
+
+Start with **DUAL** or add an effect to path B. Each path can use a different amp and cabinet. Press **W** to open **Parallel routing**.
+
+- **Shared from A** places the first few pedals of A before the split so they feed both paths. The diagram shows which pedals remain on A.
+- With **Crossover** off, both paths receive the full signal. Switch it on to send lows to A and highs to B. Drag the slider or click the number to enter a frequency in Hz.
+- **B mix** sets B's share. Adjust level, pan, delay and polarity separately for each return. Delay is entered in samples and displayed in milliseconds as well.
+- The left **Move merge** arrow moves the last unshared pedal on A to the start of POST. The right arrow moves the first POST pedal back to A. POST processes the combined sound.
+
+The diagram follows your edits. Press **Apply** to hear the entire change and **⌘Z** to undo it in one step. Esc or leaving the panel discards unapplied changes. Apply changes before saving a preset.
+
 ## Save a preset
 
-**Save copy** creates a numbered preset. For example, saving STRIKE 01 creates STRIKE 02 if that number is free. The arrow beside **Save copy** opens three commands.
+**Save copy** creates a numbered preset. For example, saving STRIKE 01 creates STRIKE 02 if that number is free. The arrow beside **Save copy** opens the save options and plugin slots.
 
 - **Save as** saves your current settings under a new name. Choose an unused name with letters, numbers, spaces, underscores or hyphens.
 - **Rename** changes a local preset's name and keeps its favorites and unsaved edits. Use **Overwrite** separately to write the edits.
@@ -68,10 +93,20 @@ Drag a knob vertically or scroll over it for small changes. Each drag takes one 
 
 Factory presets support **Save copy** and **Save as**. Press Return to confirm an entry or Esc to cancel. The preset's source is stored with the session so that two sounds with the same title can have different favorites.
 
+## Store a sound for the plugin
+
+Press **⌘P** or choose **Plugin slots…** from the arrow beside **Save copy**. Choose **Write here** for an empty slot from U01 to U04. Use **Replace…** and confirm before overwriting a slot. **Refresh** reads the slots again. An unreadable slot is locked until its preset and external files are available.
+
+Writing a slot leaves the current preset and its unsaved changes intact. **Load** recalls the slot into the desktop editor. Use **Save as** to make a separate library preset. The plugin and desktop app must use the same library to share slots.
+
 ## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
+| F1 or ? | Show the keyboard guide |
+| ⌘F | Search the current library tab |
+| W | Open parallel routing |
+| ⌘P | Open plugin user slots |
 | Space | Start or stop monitoring |
 | T | Toggle the tuner |
 | J | Show or hide Practice |

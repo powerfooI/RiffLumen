@@ -1,10 +1,15 @@
 //! GPUI layout and navigation. Audio work is delegated to the shared Session.
+mod assets;
 mod chain;
 pub(crate) mod diagnostics;
+mod keys;
+pub(crate) mod library;
 mod monitor;
 pub(crate) mod overlays;
 mod parameters;
 pub(crate) mod practice;
+mod programs;
+mod routing;
 use super::{
     art,
     rig::{Action, Page, Tab},
@@ -48,163 +53,6 @@ fn action_button(
 }
 
 impl Studio {
-    fn sidebar(&self, short: bool, cx: &mut Context<Self>) -> Div {
-        let r = &self.rig;
-        let lang = r.language;
-        let mut tabs = row().p_1().rounded_lg().bg(rgb(BG)).gap_1();
-        for (i, (tab, title)) in [
-            (Tab::Factory, r.text("Factory", "出厂")),
-            (Tab::Local, r.text("Saved", "本地")),
-            (Tab::Favorites, r.text("Stars", "收藏")),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let active = r.tab == tab;
-            tabs = tabs.child(
-                button(
-                    ("tab", i),
-                    title,
-                    if active { FG } else { DIM },
-                    Action::Browse(tab),
-                    cx,
-                )
-                .px_0()
-                .flex_1()
-                .h(px(28.))
-                .bg(rgb(if active { EDGE } else { BG })),
-            );
-        }
-        let mut list = col()
-            .id("presets")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .gap_1();
-        let current = r.entry();
-        let subs = [
-            lang.clean(),
-            lang.crunch(),
-            lang.lead(),
-            lang.space_preset(),
-            lang.strike(),
-            lang.bass(),
-            lang.glass(),
-            lang.heavy(),
-            lang.swell(),
-            lang.dual(),
-        ];
-        for (i, entry) in r.entries.iter().enumerate() {
-            let selected = current.as_ref() == Some(entry);
-            let (name, number, detail) = match entry {
-                Entry::Factory(n) => (
-                    FACTORY.get(*n).unwrap_or(&"—").to_string(),
-                    format!("{:02}", n + 1),
-                    *subs.get(*n).unwrap_or(&""),
-                ),
-                Entry::File(p) => (
-                    p.file_stem()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string(),
-                    format!("{:02}", i + 1),
-                    lang.local_library(),
-                ),
-            };
-            list = list.child(
-                row()
-                    .id(("preset", i))
-                    .h(px(if short { 32. } else { 44. }))
-                    .flex_shrink_0()
-                    .gap_3()
-                    .px_3()
-                    .cursor_pointer()
-                    .rounded_md()
-                    .when(selected, |s| s.bg(rgb(WARM)))
-                    .hover(|s| s.bg(rgb(EDGE)))
-                    .child(mono(number, 12., if selected { GOLD } else { SOFT }))
-                    .child(
-                        col()
-                            .min_w_0()
-                            .flex_1()
-                            .child(strong(name, 13., if selected { GOLD } else { FG }).truncate())
-                            .when(!short, |c| {
-                                c.child(
-                                    label(detail, 11., if selected { WARM_TEXT } else { DIM })
-                                        .truncate(),
-                                )
-                            }),
-                    )
-                    .when(r.shelf.favorites().contains(entry), |s| {
-                        s.child(label("★", 13., GOLD))
-                    })
-                    .on_click(cx.listener(move |s, _, _, cx| s.apply(Action::Open(i), cx))),
-            );
-        }
-        if r.entries.is_empty() {
-            let hint = if r.tab == Tab::Favorites {
-                r.text(
-                    "Star a preset to pin it here.",
-                    "点击音色旁的星标加入收藏。",
-                )
-            } else {
-                r.text(
-                    "Save a copy to start your library.",
-                    "保存副本后，音色会出现在这里。",
-                )
-            };
-            list = list.child(
-                div()
-                    .px_3()
-                    .py_4()
-                    .text_size(px(13.))
-                    .text_color(rgb(DIM))
-                    .child(hint),
-            );
-        }
-        col()
-            .w(px(214.))
-            .flex_shrink_0()
-            .h_full()
-            .border_r_1()
-            .border_color(rgb(EDGE))
-            .bg(rgb(SURFACE))
-            .child(
-                row()
-                    .justify_between()
-                    .px_5()
-                    .h(px(52.))
-                    .flex_shrink_0()
-                    .child(strong(lang.library(), 15., FG))
-                    .child(mono(format!("{:02}", r.entries.len()), 12., SOFT)),
-            )
-            .child(
-                col()
-                    .px_3()
-                    .gap_3()
-                    .flex_1()
-                    .min_h_0()
-                    .child(tabs)
-                    .child(list),
-            )
-            .child(
-                row()
-                    .justify_between()
-                    .p_4()
-                    .flex_shrink_0()
-                    .border_t_1()
-                    .border_color(rgb(EDGE))
-                    .child(mono(concat!("v", env!("CARGO_PKG_VERSION")), 11., SOFT))
-                    .child(button(
-                        "lang",
-                        r.text("中文", "English"),
-                        DIM,
-                        Action::Language,
-                        cx,
-                    )),
-            )
-    }
-
     fn heading(&self, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let board = r.session.board();
@@ -236,6 +84,9 @@ impl Studio {
                 v.child(label(r.text("• Edited", "• 已调整"), 12., GOLD))
             })
             .child(div().flex_1())
+            .when(r.loading(), |v| {
+                v.child(mono(r.text("Loading…", "加载中…"), 12., GOLD))
+            })
             .child(action_button(
                 "undo",
                 r.text("↶  Undo", "↶  撤销"),
@@ -368,6 +219,8 @@ impl Render for Studio {
         let narrow = size.width < px(1190.);
         let inspector = match self.rig.page {
             Page::Practice | Page::Diagnostics => None,
+            Page::Asset(slot, replace) => Some(self.asset_panel(slot, replace, cx)),
+            Page::Routing | Page::Slots => None,
             Page::Parameters => Some(self.inspector(cx)),
             Page::Add(lane) | Page::Replace(Slot { lane, .. }) => Some(self.palette(lane, cx)),
             Page::Tuner => Some(col().size_full().child(self.tuner.clone())),
@@ -391,6 +244,10 @@ impl Render for Studio {
                         .border_color(rgb(EDGE))
                         .child(inspector),
                 )
+        } else if self.rig.page == Page::Routing {
+            self.route_page(short, cx)
+        } else if self.rig.page == Page::Slots {
+            self.slot_page(short, cx)
         } else if self.rig.page == Page::Practice {
             self.practice_page(short, narrow, cx)
         } else {
@@ -423,6 +280,10 @@ impl Render for Studio {
             )
             .child(self.footer(cx))
             .map(|root| self.draw_overlays(root, cx))
+            .when(self.help, |s| s.child(self.key_guide(cx)))
+            .when(self.rig.audition.is_some(), |s| {
+                s.child(self.audition_dialog(cx))
+            })
             .when(self.rig.needs_recovery() || self.routing.is_some(), |s| {
                 s.child(self.dialog(cx))
             })

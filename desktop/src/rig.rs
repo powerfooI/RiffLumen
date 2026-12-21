@@ -1,15 +1,21 @@
 //! Desktop selections and actions. Session owns the board and all audio changes.
+mod assets;
+mod browser;
+mod loading;
 mod practice;
+mod routing;
+mod slots;
 pub use practice::Jam;
 use rifflumen::{
-    editor::{Change, Edit, Global, Slot},
+    editor::{Change, Edit, Global, RouteControl, Slot},
     i18n::Language,
     library::{self, Category, Entry},
     persistence::{Access, Overrides, Restored, Snapshot, Store},
     preset::{factory, Kind, FACTORY},
-    session::{SaveOutcome, SaveTarget, Session, Shelf},
+    session::{HistoryStep, SaveOutcome, SaveTarget, Session, Shelf},
     Format, Result,
 };
+pub use slots::ProgramSlot;
 use std::{path::PathBuf, time::Instant};
 
 pub const FORMAT: Format = Format {
@@ -25,6 +31,9 @@ pub enum Page {
     Tuner,
     Diagnostics,
     Practice,
+    Asset(Slot, bool),
+    Routing,
+    Slots,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -32,6 +41,7 @@ pub enum Tab {
     Factory,
     Local,
     Favorites,
+    Recent,
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +79,21 @@ pub enum Action {
     Open(usize),
     Favorite,
     Browse(Tab),
+    Category(Category),
+    Refresh,
+    Help,
+    Star(usize),
+    PickAsset(Kind, Option<(Slot, bool)>),
+    UseAsset(bool),
+    AssetTarget(Slot, bool),
+    EndAudition(bool),
+    Routing,
+    Draft(RouteControl, Change),
+    ApplyRoute,
+    Merge(bool),
+    Slots,
+    ReadSlot(usize),
+    WriteSlot(usize),
     Recover(bool),
     Back,
 }
@@ -78,6 +103,12 @@ pub struct Rig {
     pub selected: Option<Slot>,
     pub language: Language,
     pub tab: Tab,
+    pub browser: browser::Browser,
+    pub asset: Option<PathBuf>,
+    pub draft: Option<rifflumen::preset::Preset>,
+    pub slots: [ProgramSlot; library::PLUGIN_SLOTS],
+    pub audition: Option<rifflumen::session::Audition>,
+    job: Option<loading::Job>,
     pub page: Page,
     pub entries: Vec<Entry>,
     pub shelf: Shelf,
@@ -158,6 +189,12 @@ impl Rig {
             store: Some(store),
             page: Page::Parameters,
             tab: Tab::Factory,
+            browser: Default::default(),
+            asset: None,
+            draft: None,
+            slots: Default::default(),
+            audition: None,
+            job: None,
             entries: (0..FACTORY.len()).map(Entry::Factory).collect(),
             shelf: Shelf::default(),
             compact: false,
@@ -206,7 +243,10 @@ impl Rig {
         self.store.as_ref().is_some_and(Store::needs_recovery)
     }
     pub fn pending(&self) -> bool {
-        self.session.transport().decoding() || self.store.as_ref().is_some_and(Store::pending)
+        self.browser.scanning()
+            || self.loading()
+            || self.session.transport().decoding()
+            || self.store.as_ref().is_some_and(Store::pending)
     }
 
     pub fn checkpoint(&mut self, edited: bool) -> Result<()> {
@@ -242,26 +282,6 @@ impl Rig {
         self.session.source().cloned()
     }
 
-    fn browse(&mut self, tab: Tab) -> Result<()> {
-        self.entries = match tab {
-            Tab::Factory => (0..FACTORY.len()).map(Entry::Factory).collect(),
-            Tab::Local => library::scan(&self.home, Category::Preset)?
-                .into_iter()
-                .map(Entry::File)
-                .collect(),
-            Tab::Favorites => {
-                // The TUI shelf also contains models, cabinet IRs and removed files.
-                let mut catalog = library::Catalog::open(&self.home, Category::Preset)?;
-                catalog.filter_collection("", Some(self.shelf.favorites()));
-                (0..catalog.len())
-                    .filter_map(|i| catalog.get(i).cloned())
-                    .collect()
-            }
-        };
-        self.tab = tab;
-        Ok(())
-    }
-
     fn select_first(&mut self) {
         let board = self.session.board();
         let slots = board
@@ -272,7 +292,7 @@ impl Rig {
         self.selected = slots.min_by_key(|slot| {
             !matches!(
                 slot.pedal(board).unwrap().kind,
-                Kind::Brit2204 | Kind::Stack | Kind::Crunch | Kind::Strike
+                Kind::Brit2204 | Kind::Stack | Kind::Crunch | Kind::Strike | Kind::Nam
             )
         });
     }
@@ -283,6 +303,9 @@ impl Rig {
         }
         if page != Page::Diagnostics {
             self.calibration = Calibration::Idle;
+        }
+        if page != Page::Routing {
+            self.draft = None;
         }
         self.page = page;
     }
@@ -312,6 +335,15 @@ impl Rig {
         };
         self.act(Action::SetValue(index, value))
     }
+    pub fn can_save(&self) -> bool {
+        !self.loading()
+            && self.audition.is_none()
+            && self
+                .draft
+                .as_ref()
+                .is_none_or(|draft| draft == self.session.board())
+    }
+
     pub fn save_named(&mut self, name: &str, rename: bool) -> Result<()> {
         let name = name.trim();
         if name.is_empty() || name.len() > 160 || !name.chars().all(SaveTarget::allows_name_char) {
@@ -337,7 +369,7 @@ impl Rig {
             }
         };
         self.shelf.visit(Entry::File(path));
-        self.browse(Tab::Local)?;
+        self.show_saved()?;
         self.message = if rename {
             format!("{}  {name}", self.text("Renamed to", "已重命名为"))
         } else {
@@ -389,7 +421,7 @@ impl Rig {
                     .save_as(&self.home, &title, SaveTarget::Preset, false)?
             {
                 self.shelf.visit(Entry::File(path));
-                self.browse(Tab::Local)?;
+                self.show_saved()?;
                 self.message = self.language.saved(title);
                 return Ok(());
             }
@@ -401,6 +433,46 @@ impl Rig {
         use Action::*;
         if self.needs_recovery() && !matches!(action, Recover(_) | Language) {
             return Ok(());
+        }
+        if self.audition.is_some() && !matches!(action, EndAudition(_) | Master(_) | Mute | Listen)
+        {
+            return Ok(());
+        }
+        if self.loading()
+            && !(matches!(action, Listen) && self.session.is_monitoring())
+            && !matches!(
+                action,
+                Master(_)
+                    | Mute
+                    | PracticeCommand(_)
+                    | Language
+                    | Browse(_)
+                    | Refresh
+                    | Star(_)
+                    | Favorite
+            )
+        {
+            if matches!(action, Back) {
+                self.cancel_load();
+            } else {
+                return Err(self
+                    .text(
+                        "Preparing audio. Esc cancels.",
+                        "正在准备音频，按 Esc 取消。",
+                    )
+                    .into());
+            }
+        }
+        if matches!(action, Save) && !self.can_save() {
+            return Err(self
+                .text(
+                    "Apply or cancel the routing changes first.",
+                    "请先应用或取消路由修改。",
+                )
+                .into());
+        }
+        if matches!(action, Listen) && self.audition.is_some() {
+            self.finish_audition(false)?;
         }
         self.message.clear();
         if matches!(
@@ -467,28 +539,72 @@ impl Rig {
                 }
             }
             Browse(tab) => self.browse(tab)?,
-            Back => self.set_page(Page::Parameters),
-            Open(i) => {
-                let Some(entry) = self.entries.get(i).cloned() else {
-                    return Ok(());
-                };
-                let board = match &entry {
-                    Entry::Factory(n) => factory(*n),
-                    Entry::File(path) => library::load(path)?,
-                };
-                session.recall_from(board, Some(entry.clone()))?;
-                self.shelf.visit(entry);
-                self.select_first();
-                if self.page != Page::Practice {
-                    self.set_page(Page::Parameters);
+            Category(category) => {
+                if matches!(
+                    category,
+                    library::Category::Model | library::Category::Cabinet
+                ) {
+                    self.pick_asset(
+                        if category == library::Category::Model {
+                            Kind::Nam
+                        } else {
+                            Kind::Ir
+                        },
+                        None,
+                    )?;
+                } else {
+                    if matches!(self.page, Page::Asset(..)) {
+                        self.set_page(Page::Parameters);
+                    }
+                    self.change_category(
+                        category,
+                        if category == library::Category::Preset {
+                            Tab::Factory
+                        } else {
+                            Tab::Local
+                        },
+                    )?;
                 }
             }
+            Refresh => self.rescan()?,
+            Help => return Ok(()),
+            Star(i) => {
+                if let Some(entry) = self.entries.get(i).cloned() {
+                    self.shelf.toggle_favorite(entry);
+                    self.refilter();
+                }
+            }
+            PickAsset(kind, at) => self.pick_asset(kind, at)?,
+            AssetTarget(slot, replace) => {
+                if matches!(self.page, Page::Asset(..))
+                    && slot.lane < 3
+                    && slot.index + usize::from(replace) <= session.board().lanes[slot.lane].len()
+                {
+                    self.set_page(Page::Asset(slot, replace));
+                }
+            }
+            UseAsset(preview) => self.apply_asset(preview)?,
+            EndAudition(keep) => self.finish_audition(keep)?,
+            Routing => {
+                if self.page == Page::Routing {
+                    self.set_page(Page::Parameters);
+                } else {
+                    self.draft = Some(session.board().clone());
+                    self.set_page(Page::Routing);
+                }
+            }
+            Draft(control, change) => return self.draft_route(control, change),
+            Merge(earlier) => return self.move_merge(earlier),
+            ApplyRoute => self.commit_route()?,
+            Slots => self.slots()?,
+            ReadSlot(n) => self.read_slot(n)?,
+            WriteSlot(n) => self.write_slot(n, false)?,
+            Back => self.set_page(Page::Parameters),
+            Open(i) => self.open_entry(i)?,
             Favorite => {
                 if let Some(entry) = self.entry() {
                     self.shelf.toggle_favorite(entry);
-                    if self.tab == Tab::Favorites {
-                        self.browse(self.tab)?;
-                    }
+                    self.refilter();
                 }
             }
             Save => self.save_copy()?,
@@ -530,41 +646,29 @@ impl Rig {
                 at.check_insert(session.board())?;
                 self.set_page(Page::Add(lane));
             }
-            Insert(kind, at) => {
-                session.edit(Edit::Insert { at, kind })?;
-                self.selected = Some(at);
-                self.set_page(Page::Parameters);
+            Insert(kind, at) if kind.needs_file() => self.pick_asset(kind, Some((at, false)))?,
+            Replace(kind, slot) if kind.needs_file() => {
+                self.pick_asset(kind, Some((slot, true)))?
             }
-            Move(from, to) => {
-                session.edit(Edit::Move { from, to })?;
-                self.selected = Some(from.destination(to));
-                self.set_page(Page::Parameters);
-            }
-            Duplicate(slot) => {
-                session.edit(Edit::Duplicate(slot))?;
-                self.selected = Some(Slot {
+            Insert(kind, at) => self.alter_chain([Edit::Insert { at, kind }], at)?,
+            Move(from, to) => self.alter_chain([Edit::Move { from, to }], from.destination(to))?,
+            Duplicate(slot) => self.alter_chain(
+                [Edit::Duplicate(slot)],
+                Slot {
                     index: slot.index + 1,
                     ..slot
-                });
-                self.set_page(Page::Parameters);
-            }
+                },
+            )?,
             PickReplacement(slot) => {
                 if slot.pedal(session.board()).is_some() {
                     self.selected = Some(slot);
                     self.set_page(Page::Replace(slot));
                 }
             }
-            Replace(kind, slot) => {
-                session.edit(Edit::Replace { slot, kind })?;
-                self.selected = Some(slot);
-                self.set_page(Page::Parameters);
-            }
+            Replace(kind, slot) => self.alter_chain([Edit::Replace { slot, kind }], slot)?,
             Remove => {
                 if let Some(slot) = self.selected {
-                    session.edit(Edit::Remove(slot))?;
-                    if slot.pedal(session.board()).is_none() {
-                        self.select_first();
-                    }
+                    self.alter_chain([Edit::Remove(slot)], slot)?;
                 }
             }
             Gesture(parameter, begin) => {
@@ -576,11 +680,19 @@ impl Rig {
             }
             SetValue(parameter, value) => {
                 if let Some(slot) = self.selected {
-                    session.edit(Edit::Parameter {
+                    let edit = Edit::Parameter {
                         slot,
                         parameter,
                         change: Change::Set(value),
-                    })?;
+                    };
+                    if slot
+                        .pedal(session.board())
+                        .is_some_and(|fx| !fx.kind.choices(parameter).is_empty())
+                    {
+                        self.alter_chain([edit], slot)?;
+                    } else {
+                        session.edit(edit)?;
+                    }
                 }
             }
             Blend(steps) => {
@@ -594,30 +706,18 @@ impl Rig {
                         .kind
                         .parameters()
                         .len();
-                    session.edit_many((0..count).map(|parameter| Edit::Parameter {
+                    self.alter_chain(
+                        (0..count).map(|parameter| Edit::Parameter {
+                            slot,
+                            parameter,
+                            change: Change::Reset,
+                        }),
                         slot,
-                        parameter,
-                        change: Change::Reset,
-                    }))?;
+                    )?;
                 }
             }
-            Undo | Redo => {
-                let picker = matches!(self.page, Page::Replace(_));
-                if matches!(action, Undo) {
-                    session.undo()?
-                } else {
-                    session.redo()?
-                }
-                if self
-                    .selected
-                    .is_none_or(|s| s.pedal(session.board()).is_none())
-                {
-                    self.select_first();
-                }
-                if picker {
-                    self.set_page(Page::Parameters);
-                }
-            }
+            Undo => self.history_step(HistoryStep::Undo)?,
+            Redo => self.history_step(HistoryStep::Redo)?,
         }
         self.checkpoint(true)
     }

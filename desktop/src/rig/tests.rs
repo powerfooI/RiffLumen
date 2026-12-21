@@ -11,6 +11,16 @@ fn open(home: &Path) -> Rig {
     )
 }
 
+fn settle(r: &mut Rig) -> Result<()> {
+    let start = Instant::now();
+    while r.browser.scanning() || r.loading() {
+        r.poll_library()?;
+        assert!(start.elapsed().as_secs() < 5, "library job stalled");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    Ok(())
+}
+
 #[test]
 fn tuner_is_opt_in_and_keeps_monitoring_and_mute_independent() -> Result<()> {
     let tmp = tempfile::tempdir()?;
@@ -74,6 +84,7 @@ fn saved_copies_are_distinct_and_reopen_with_preferences() -> Result<()> {
     rig.act(Open(9))?;
     rig.act(Language)?;
     rig.act(Save)?;
+    settle(&mut rig)?;
     assert_eq!(rig.entries.len(), 2);
     assert!(!rig.session.dirty());
     rig.act(SetValue(0, 1))?;
@@ -84,8 +95,10 @@ fn saved_copies_are_distinct_and_reopen_with_preferences() -> Result<()> {
     assert!(resumed.session.dirty());
     assert_eq!(resumed.language, rifflumen::i18n::Language::Chinese);
     resumed.act(Browse(Tab::Favorites))?;
+    settle(&mut resumed)?;
     assert_eq!(resumed.entries.len(), 1);
     resumed.act(Open(0))?;
+    settle(&mut resumed)?;
     assert_eq!(resumed.session.board().name, "DUAL 01");
     resumed.finish()
 }
@@ -99,6 +112,7 @@ fn favorites_only_show_available_presets_without_changing_the_shared_shelf() -> 
         .toggle_favorite(Entry::File(tmp.path().join("model.nam")));
     rig.shelf.toggle_favorite(Entry::Factory(usize::MAX));
     rig.act(Browse(Tab::Favorites))?;
+    settle(&mut rig)?;
     assert_eq!(rig.entries, [Entry::Factory(2)]);
     assert_eq!(rig.shelf.favorites().len(), 3);
     Ok(())
@@ -111,10 +125,13 @@ fn a_local_preset_can_share_a_factory_title_and_a_failed_load_keeps_it_selected(
     let path = tmp.path().join("presets/imported.json");
     library::save(&factory(4), &path, false)?;
     rig.act(Browse(Tab::Local))?;
+    settle(&mut rig)?;
     rig.act(Open(0))?;
+    settle(&mut rig)?;
     rig.act(Favorite)?;
     std::fs::remove_file(&path)?;
-    assert!(rig.act(Open(0)).is_err());
+    rig.act(Open(0))?;
+    assert!(settle(&mut rig).is_err());
     assert_eq!(rig.entry(), Some(Entry::File(path.clone())));
     assert_eq!(rig.shelf.favorites(), [Entry::File(path)]);
     rig.act(Browse(Tab::Factory))?;
@@ -146,7 +163,9 @@ fn same_title_source_survives_history_and_restart() -> Result<()> {
     let file = Entry::File(path.clone());
     library::save(&factory(4), &path, false)?;
     r.act(Browse(Tab::Local))?;
+    settle(&mut r)?;
     r.act(Open(0))?;
+    settle(&mut r)?;
     r.act(Favorite)?;
     r.act(Browse(Tab::Factory))?;
     r.act(Open(4))?;
@@ -229,7 +248,12 @@ fn duplicate_and_replace_are_atomic_and_undoable() -> Result<()> {
     assert_eq!(copy.index, slot.index + 1);
     assert_eq!(copy.pedal(r.session.board()), slot.pedal(&before));
     r.act(PickReplacement(copy))?;
-    assert!(r.act(Replace(Kind::Nam, copy)).is_err());
+    r.act(Replace(Kind::Nam, copy))?;
+    assert!(r.page == Page::Asset(copy, true));
+    assert!(r.asset.is_none());
+    assert_eq!(r.session.history(), (1, 0));
+    r.act(Back)?;
+    r.act(PickReplacement(copy))?;
     r.act(Replace(Kind::Chorus, copy))?;
     assert_eq!(copy.pedal(r.session.board()).unwrap().kind, Kind::Chorus);
     r.act(Undo)?;
@@ -330,6 +354,7 @@ fn practice_navigation_keeps_click_settings_and_preset_selection_independent() -
     r.act(Tuner)?;
     r.act(Practice)?;
     r.act(Open(0))?;
+    settle(&mut r)?;
     assert!(r.page == Page::Practice);
     r.act(PracticeCommand(Jam::Click))?;
     let t = r.session.transport();
@@ -367,5 +392,241 @@ fn decoding_finishes_even_after_leaving_practice() -> Result<()> {
     }
     assert!(r.session.dirty());
     assert!(r.page == Page::Parameters && !r.session.transport().decoding());
+    Ok(())
+}
+
+#[test]
+fn library_switches_ignore_stale_scans_and_filter_cached_paths() -> Result<()> {
+    use library::Category::{Cabinet, Model};
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.filter("sTr ike".into());
+    assert_eq!(r.entries, [Entry::Factory(4)]);
+    let folder = tmp.path().join("cabs/Live");
+    std::fs::create_dir_all(&folder)?;
+    let file = folder.join("Ribbon.WAV");
+    std::fs::write(&file, [])?;
+    std::fs::create_dir_all(tmp.path().join("models"))?;
+    std::fs::write(tmp.path().join("models/other.nam"), [])?;
+    r.act(Category(Model))?;
+    r.act(Category(Cabinet))?;
+    r.act(Refresh)?;
+    settle(&mut r)?;
+    assert!(r.browser.query.is_empty());
+    r.act(Star(0))?;
+    r.act(Browse(Tab::Favorites))?;
+    settle(&mut r)?;
+    std::fs::remove_file(&file)?;
+    r.filter("riBBon LIVE".into());
+    assert!(!r.browser.scanning());
+    assert_eq!(r.entries, [Entry::File(file)]);
+    r.act(Refresh)?;
+    settle(&mut r)?;
+    assert!(r.entries.is_empty());
+    assert_eq!(r.shelf.favorites().len(), 1);
+    r.act(Save)?;
+    assert!(r.page == Page::Parameters);
+    Ok(())
+}
+
+const LINEAR: &[u8] = br#"{"version":"0.7.0","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":2,"bias":false},"weights":[0.1,0.65]}"#;
+
+#[test]
+fn imports_validate_and_preserve_the_original_and_bypass_state() -> Result<()> {
+    use library::Category::{Cabinet, Model};
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let src = tmp.path().join("head.nam");
+    let dest = tmp.path().join("models/head.nam");
+    let at = r.selected.unwrap();
+    r.act(Toggle(at))?;
+    let before = r.session.board().clone();
+    r.act(Replace(Kind::Nam, at))?;
+    std::fs::write(&src, b"invalid")?;
+    r.import_file(src.clone())?;
+    assert!(settle(&mut r).is_err());
+    assert!(!dest.exists() && r.asset.is_none());
+    std::fs::write(&src, LINEAR)?;
+    r.import_file(src.clone())?;
+    settle(&mut r)?;
+    assert_eq!(r.asset.as_ref(), Some(&dest));
+    assert_eq!(*r.session.board(), before);
+    std::fs::write(&src, b"changed")?;
+    assert!(assets::import(tmp.path(), Model, &src).is_err());
+    assert!(assets::import(tmp.path(), Cabinet, &src).is_err());
+    assert_eq!(std::fs::read(&dest)?, LINEAR);
+    assert!(r.act(UseAsset(true)).is_err());
+    r.act(UseAsset(false))?;
+    settle(&mut r)?;
+    let fx = at.pedal(r.session.board()).unwrap();
+    assert_eq!(fx.kind, Kind::Nam);
+    assert!(!fx.enabled);
+    r.act(Browse(Tab::Recent))?;
+    settle(&mut r)?;
+    assert_eq!(r.entries, [Entry::File(dest.clone())]);
+    r.act(Undo)?;
+    settle(&mut r)?;
+    assert_eq!(*r.session.board(), before);
+    r.act(Open(0))?;
+    std::fs::remove_file(&dest)?;
+    r.act(UseAsset(false))?;
+    assert!(settle(&mut r).is_err());
+    assert_eq!(*r.session.board(), before);
+    assert_eq!(r.session.history(), (1, 1));
+    Ok(())
+}
+
+#[test]
+fn cabinet_insert_and_cancel_do_not_consume_undo_or_change_the_target() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let at = Slot { lane: 1, index: 0 };
+    let before = r.session.board().clone();
+    let src = tmp.path().join("room.wav");
+    r.act(Insert(Kind::Ir, at))?;
+    std::fs::write(&src, b"bad")?;
+    r.import_file(src.clone())?;
+    assert!(settle(&mut r).is_err());
+    assert!(!tmp.path().join("cabs/room.wav").exists());
+    let mut bytes = b"RIFF\x24\x02\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data\0\x02\0\0\0\x40".to_vec();
+    bytes.resize(556, 0);
+    std::fs::write(&src, bytes)?;
+    r.import_file(src)?;
+    settle(&mut r)?;
+    r.act(UseAsset(false))?;
+    r.act(Back)?;
+    settle(&mut r)?;
+    assert_eq!(*r.session.board(), before);
+    assert_eq!(r.session.history(), (0, 0));
+    r.act(Insert(Kind::Ir, at))?;
+    r.act(Open(0))?;
+    r.act(UseAsset(false))?;
+    settle(&mut r)?;
+    assert_eq!(at.pedal(r.session.board()).unwrap().kind, Kind::Ir);
+    assert_eq!(r.selected, Some(at));
+    assert_eq!(r.session.history(), (1, 0));
+    assert!(r.message.contains("48000"));
+    Ok(())
+}
+
+#[test]
+fn routing_draft_applies_once_and_keeps_a_valid_selection() -> Result<()> {
+    use rifflumen::editor::{Bus, RouteControl::*};
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Open(9))?;
+    let before = r.session.board().clone();
+    r.act(Select(Slot { lane: 0, index: 1 }))?;
+    r.act(Routing)?;
+    r.act(Merge(true))?;
+    r.act(Merge(false))?;
+    assert_eq!(r.draft.as_ref(), Some(&before));
+    r.act(Merge(true))?;
+    r.exact_route(Shared, "1")?;
+    assert!(r.exact_route(Shared, "2").is_err());
+    assert!(r.exact_route(Crossover, "1").is_err());
+    r.exact_route(Crossover, "800")?;
+    r.exact_route(Level(Bus::A), "-3")?;
+    r.exact_route(Pan(Bus::B), "37")?;
+    r.exact_route(Delay(Bus::B), "40")?;
+    r.act(Draft(Phase(Bus::B), Change::Steps(1)))?;
+    let candidate = r.draft.clone().unwrap();
+    assert!(!r.can_save());
+    assert!(r.act(Save).is_err());
+    assert_eq!(candidate.routing.hz, 800);
+    assert!(candidate.routing.branches[1].invert);
+    assert_eq!(*r.session.board(), before);
+    r.act(ApplyRoute)?;
+    assert!(r.act(SetValue(0, 4)).is_err());
+    settle(&mut r)?;
+    assert_eq!(r.selected, Some(Slot { lane: 2, index: 0 }));
+    assert_eq!(*r.session.board(), candidate);
+    r.act(Undo)?;
+    settle(&mut r)?;
+    assert_eq!(*r.session.board(), before);
+    r.act(Routing)?;
+    r.act(Merge(true))?;
+    r.act(ApplyRoute)?;
+    r.act(Back)?;
+    settle(&mut r)?;
+    assert_eq!(*r.session.board(), before);
+    assert_eq!(r.session.history(), (1, 1));
+    Ok(())
+}
+
+#[test]
+fn slot_writes_keep_the_save_point_and_refuse_stale_or_damaged_slots() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let dir = tmp.path().join("plugin");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("3.json"), b"bad")?;
+    r.act(SetValue(0, 73))?;
+    let before = r.session.board().clone();
+    r.act(Slots)?;
+    settle(&mut r)?;
+    assert!(matches!(r.slots[2], ProgramSlot::Unavailable));
+    assert!(r.write_slot(3, true).is_err());
+    assert!(r.write_slot(0, false).is_err());
+    r.act(WriteSlot(1))?;
+    assert_eq!(library::slot(tmp.path(), 1)?, before);
+    assert!(r.session.dirty());
+    assert_eq!(r.entry(), Some(Entry::Factory(4)));
+    assert!(r.write_slot(1, false).is_err());
+    library::save(&factory(2), &dir.join("1.json"), true)?;
+    assert!(r.write_slot(1, true).is_err());
+    assert_eq!(library::slot(tmp.path(), 1)?, factory(2));
+    r.act(Slots)?;
+    settle(&mut r)?;
+    r.write_slot(1, true)?;
+    r.act(Open(2))?;
+    r.act(Slots)?;
+    settle(&mut r)?;
+    r.act(ReadSlot(1))?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &before);
+    assert!(!r.session.dirty());
+    assert!(r.entry().is_none());
+    Ok(())
+}
+
+#[test]
+fn cancelled_import_and_failed_history_load_leave_files_and_timeline_intact() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let src = tmp.path().join("test.nam");
+    let dest = tmp.path().join("models/test.nam");
+    std::fs::write(&src, LINEAR)?;
+    let slot = r.selected.unwrap();
+    r.act(Replace(Kind::Nam, slot))?;
+    r.import_file(src.clone())?;
+    r.act(Back)?;
+    settle(&mut r)?;
+    assert!(!dest.exists());
+    r.act(Replace(Kind::Nam, slot))?;
+    r.import_file(src)?;
+    settle(&mut r)?;
+    r.act(UseAsset(false))?;
+    settle(&mut r)?;
+    let tone = r.session.board().clone();
+    let b = Slot { lane: 1, index: 0 };
+    r.act(Move(slot, b))?;
+    assert!(r.loading());
+    assert_eq!(r.selected, Some(slot));
+    settle(&mut r)?;
+    assert_eq!(r.selected, Some(b));
+    let moved = r.session.board().clone();
+    std::fs::remove_file(&dest)?;
+    r.act(Undo)?;
+    assert!(r.loading() && settle(&mut r).is_err());
+    assert_eq!(r.session.board(), &moved);
+    assert_eq!(r.session.history(), (2, 0));
+    std::fs::write(&dest, LINEAR)?;
+    r.act(Undo)?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &tone);
+    r.act(Redo)?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &moved);
     Ok(())
 }

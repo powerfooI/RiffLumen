@@ -21,7 +21,11 @@ fn dry(path: &Path) -> bool {
 
 impl Studio {
     pub(crate) fn choose_track(&mut self, cx: &mut Context<Self>) {
-        if self.rig.session.transport().decoding() || self.rig.needs_recovery() {
+        if self.rig.session.transport().decoding()
+            || self.rig.needs_recovery()
+            || self.rig.loading()
+            || self.rig.audition.is_some()
+        {
             return;
         }
         let paths = cx.prompt_for_paths(PathPromptOptions {
