@@ -16,6 +16,8 @@ pub(crate) enum Form {
     Overwrite,
     Value(usize),
     Tempo,
+    Slot(usize),
+    Route(rifflumen::editor::RouteControl),
 }
 
 struct Prompt {
@@ -26,10 +28,16 @@ struct Prompt {
     error: String,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Choice {
+    Library,
+    Parameter(usize),
+}
+
 #[derive(Default)]
 pub(crate) struct Overlays {
     menu: Option<Menu>,
-    pub(super) choice: Option<usize>,
+    pub(super) choice: Option<Choice>,
     prompt: Option<Prompt>,
     toast: Option<Task<()>>,
 }
@@ -96,11 +104,12 @@ impl Studio {
             .relative()
             .gap(px(2.))
             .child(
-                button(
+                action_button(
                     "save",
                     r.text("Save copy", "保存副本"),
                     GOLD,
                     Action::Save,
+                    r.can_save(),
                     cx,
                 )
                 .bg(rgb(WARM))
@@ -115,7 +124,7 @@ impl Studio {
                     "save-menu",
                     "⌄",
                     GOLD,
-                    true,
+                    r.can_save(),
                     cx.listener(move |s, _, _, cx| {
                         s.overlays.menu = (!expanded).then_some(Menu::Save);
                         cx.notify();
@@ -189,6 +198,14 @@ impl Studio {
                         cx.listener(move |s, _, w, cx| s.open_prompt(form, w, cx)),
                     ));
                 }
+                items = items.child(ui::menu_item(
+                    "programs",
+                    r.text("Plugin slots…", "插件槽位…"),
+                    "⌘P",
+                    true,
+                    false,
+                    cx.listener(|s, _, _, cx| s.apply(Action::Slots, cx)),
+                ));
             }
             Menu::Effect(slot, _) => {
                 let Some(fx) = slot.pedal(r.session.board()) else {
@@ -233,7 +250,18 @@ impl Studio {
     }
     pub(crate) fn open_prompt(&mut self, form: Form, w: &mut Window, cx: &mut Context<Self>) {
         let r = &self.rig;
-        if r.needs_recovery() || self.routing.is_some() {
+        if r.needs_recovery() || self.routing.is_some() || r.loading() || r.audition.is_some() {
+            return;
+        }
+        if matches!(form, Form::SaveAs | Form::Rename | Form::Overwrite) && !r.can_save() {
+            self.rig.message = r
+                .text(
+                    "Apply or cancel the routing changes first.",
+                    "请先应用或取消路由修改。",
+                )
+                .into();
+            self.show_feedback(false, cx);
+            cx.notify();
             return;
         }
         let board = r.session.board();
@@ -268,6 +296,24 @@ impl Studio {
                     None,
                 )
             }
+            Form::Route(control) => {
+                let Some(draft) = &r.draft else { return };
+                let spec = control.spec(draft);
+                (
+                    r.text("Routing value", "路由参数").into(),
+                    format!("{} – {} {}", spec.min, spec.max, spec.unit),
+                    Some(control.value(draft).to_string()),
+                )
+            }
+            Form::Slot(n) => (
+                format!("{} U{n:02}?", r.text("Overwrite slot", "覆盖槽位")),
+                format!(
+                    "{}  {}",
+                    r.text("Write the current tone", "写入当前音色"),
+                    board.name
+                ),
+                None,
+            ),
             Form::Tempo => (
                 r.text("Tempo", "节拍速度").into(),
                 "30 – 300 BPM".into(),
@@ -328,6 +374,8 @@ impl Studio {
         let result = match p.form {
             Form::SaveAs => self.rig.save_named(text, false),
             Form::Rename => self.rig.save_named(text, true),
+            Form::Route(c) => self.rig.exact_route(c, text),
+            Form::Slot(n) => self.rig.write_slot(n, true),
             Form::Overwrite => self.rig.overwrite(),
             Form::Tempo => self.rig.set_tempo(text),
             Form::Value(i) => self.rig.set_exact(i, text),
@@ -346,8 +394,8 @@ impl Studio {
         let confirm = match p.form {
             Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
-            Form::Overwrite => r.text("Overwrite", "覆盖保存"),
-            Form::Tempo | Form::Value(_) => r.text("Apply", "应用"),
+            Form::Overwrite | Form::Slot(_) => r.text("Overwrite", "覆盖保存"),
+            Form::Tempo | Form::Route(_) | Form::Value(_) => r.text("Apply", "应用"),
         };
         ui::Prompt {
             title: &p.title,
@@ -356,7 +404,7 @@ impl Studio {
             error: &p.error,
             cancel: r.text("Cancel", "取消"),
             confirm,
-            destructive: matches!(p.form, Form::Overwrite),
+            destructive: matches!(p.form, Form::Overwrite | Form::Slot(_)),
         }
         .panel(
             cx.listener(|s, _, w, cx| s.dismiss_prompt(w, cx)),

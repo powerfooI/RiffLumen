@@ -1,6 +1,6 @@
 //! Controls for the split before A/B and the two returns before POST.
 use super::{Change, Global};
-use crate::preset::{Preset, CROSSOVER, RETURN_DELAY, RETURN_LEVEL, RETURN_PAN};
+use crate::preset::{Parameter, Preset, BLEND, CROSSOVER, RETURN_DELAY, RETURN_LEVEL, RETURN_PAN};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Bus {
@@ -33,6 +33,45 @@ impl RouteControl {
         Self::Delay(Bus::B),
         Self::Phase(Bus::B),
     ];
+
+    pub fn spec(self, board: &Preset) -> Parameter {
+        match self {
+            Self::Shared => Parameter {
+                name: "Shared",
+                unit: "",
+                min: 0,
+                max: board.lanes[0].len() as i16,
+                default: 0,
+                step: 1,
+            },
+            Self::Crossover => CROSSOVER,
+            Self::Blend => BLEND,
+            Self::Level(_) => RETURN_LEVEL,
+            Self::Pan(_) => RETURN_PAN,
+            Self::Delay(_) => RETURN_DELAY,
+            Self::Phase(_) => Parameter {
+                name: "Phase",
+                unit: "",
+                min: 0,
+                max: 1,
+                default: 0,
+                step: 1,
+            },
+        }
+    }
+
+    pub fn value(self, board: &Preset) -> i16 {
+        let branches = &board.routing.branches;
+        match self {
+            Self::Shared => board.shared_slots() as i16,
+            Self::Crossover => board.routing.hz as i16,
+            Self::Blend => board.blend.into(),
+            Self::Level(bus) => branches[bus as usize].db,
+            Self::Pan(bus) => branches[bus as usize].pan,
+            Self::Delay(bus) => branches[bus as usize].delay as i16,
+            Self::Phase(bus) => branches[bus as usize].invert.into(),
+        }
+    }
 
     pub fn bus(self) -> Option<Bus> {
         match self {

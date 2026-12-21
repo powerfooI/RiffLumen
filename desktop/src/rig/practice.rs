@@ -48,7 +48,7 @@ impl Rig {
     }
 
     pub fn load_audio(&mut self, path: &Path, reamp: bool) -> Result<()> {
-        if self.needs_recovery() {
+        if self.needs_recovery() || self.loading() || self.audition.is_some() {
             return Ok(());
         }
         if self.recording() && (reamp || path.starts_with(self.home.join("takes"))) {

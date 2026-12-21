@@ -558,3 +558,78 @@ fn cue_while_stopped_then_reamp_through_two_presets_without_changing_the_take() 
     assert_eq!(std::fs::read(file)?, original);
     Ok(())
 }
+
+#[test]
+fn prepared_audition_returns_to_the_original_or_commits_once() -> Result<()> {
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let original = Preset::empty("Base");
+    let mut candidate = original.clone();
+    candidate.level_db = -12;
+    let (mut session, mut driver) = start(original.clone(), format);
+    let measure = |driver: &mut Driver, gain: f32| {
+        for _ in 0..8 {
+            driver.block(&[0.25; 128]);
+        }
+        let frame = driver.block(&[0.25; 128])[127];
+        for sample in frame {
+            assert!((sample - 0.25 * db(gain)).abs() < 1e-6);
+        }
+    };
+    for keep in [false, true] {
+        let preview = session.audition(
+            PreparedTone::new(original.clone(), format)?,
+            PreparedTone::new(candidate.clone(), format)?,
+        )?;
+        measure(&mut driver, -12.);
+        assert_eq!(session.board(), &original);
+        assert_eq!(session.history(), (0, 0));
+        assert!(!session.dirty());
+        session.finish_audition(preview, keep)?;
+        if keep {
+            assert_eq!(session.history(), (1, 0));
+            assert_eq!(session.board(), &candidate);
+            measure(&mut driver, -12.);
+            session.undo()?;
+        }
+        measure(&mut driver, 0.);
+        assert_eq!(session.board(), &original);
+        assert!(!session.dirty());
+    }
+    Ok(())
+}
+
+#[test]
+fn stale_preparations_cannot_advance_history_or_replace_live_audio() -> Result<()> {
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let original = Preset::empty("Base");
+    let (mut session, mut driver) = start(original.clone(), format);
+    let mut next = original.clone();
+    next.level_db = -6;
+    session.apply_prepared(PreparedTone::new(next.clone(), format)?)?;
+    let stale = PreparedTone::new(original.clone(), format)?;
+    next.level_db = -12;
+    session.apply(next.clone())?;
+    assert!(session
+        .step_history(HistoryStep::Undo, Some(stale))
+        .is_err());
+    let wrong_format = Format {
+        rate: 44100,
+        ..format
+    };
+    assert!(session
+        .recall_prepared(PreparedTone::new(original.clone(), wrong_format)?, None)
+        .is_err());
+    assert_eq!(session.history(), (2, 0));
+    assert_eq!(session.board(), &next);
+    for _ in 0..8 {
+        driver.block(&[0.25; 128]);
+    }
+    assert_eq!(driver.block(&[0.25; 128])[127], [0.25 * db(-12.); 2]);
+    Ok(())
+}

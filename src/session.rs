@@ -7,6 +7,7 @@ mod monitoring;
 #[cfg(test)]
 mod offline;
 mod playback;
+mod prepared;
 mod programs;
 mod routes;
 mod setlist;
@@ -18,6 +19,7 @@ pub use looper::LoopControl;
 pub use midi::{MidiChange, MidiController, MidiMode};
 pub use monitoring::{Levels, MonitorStatus};
 pub use playback::{Playback, PracticeControl};
+pub use prepared::{Audition, HistoryStep, PreparedTone};
 pub use programs::{Program, SaveOutcome, SaveTarget};
 pub use routes::{default_channel, is_stomp, Selection};
 pub use setlist::{absolute_assets, Song, MAX_SONGS};
@@ -287,26 +289,10 @@ impl Session {
         (self.edits.past.len(), self.edits.future.len())
     }
     pub fn undo(&mut self) -> Result<()> {
-        self.finish_parameter_edit();
-        if let Some(next) = self.edits.past.back().cloned() {
-            self.publish(&next.board)?;
-            self.edits.past.pop_back();
-            self.edits
-                .future
-                .push(std::mem::replace(&mut self.edits.now, next));
-        }
-        Ok(())
+        self.step_history(HistoryStep::Undo, None)
     }
     pub fn redo(&mut self) -> Result<()> {
-        self.finish_parameter_edit();
-        if let Some(next) = self.edits.future.last().cloned() {
-            self.publish(&next.board)?;
-            self.edits.future.pop();
-            self.edits
-                .past
-                .push_back(std::mem::replace(&mut self.edits.now, next));
-        }
-        Ok(())
+        self.step_history(HistoryStep::Redo, None)
     }
 
     pub fn alternate(&self) -> Option<&Preset> {
@@ -416,10 +402,7 @@ impl Session {
             return Ok(false);
         }
         self.publish(&next)?;
-        self.edits.commit(Revision {
-            board: next,
-            saved: self.edits.now.saved.clone(),
-        });
+        self.remember_edit(next);
         Ok(true)
     }
 
@@ -464,11 +447,15 @@ impl Session {
     /// A local file may have the same name and contents as a factory preset.
     pub fn recall_from(&mut self, next: Preset, source: Option<Entry>) -> Result<()> {
         self.finish_parameter_edit();
-        let changed = &next != self.board();
-        if changed || self.dirty() || self.source() != source.as_ref() {
-            if changed {
-                self.switch_tone(&next)?;
-            }
+        if &next != self.board() {
+            self.switch_tone(&next)?;
+        }
+        self.remember_recall(next, source);
+        Ok(())
+    }
+
+    fn remember_recall(&mut self, next: Preset, source: Option<Entry>) {
+        if &next != self.board() || self.dirty() || self.source() != source.as_ref() {
             self.edits.commit(Revision {
                 saved: Arc::new(SavePoint {
                     board: next.clone(),
@@ -478,7 +465,6 @@ impl Session {
             });
         }
         self.set_bypassed(false);
-        Ok(())
     }
     /// Performance controls 0–2 drive the graph macros, 3 controls monitoring.
     pub fn change(&mut self, knob: usize, step: Option<i16>) -> Result<()> {

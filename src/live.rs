@@ -130,6 +130,13 @@ impl Controller {
         Ok(())
     }
 
+    #[cfg(feature = "audio-devices")]
+    pub(crate) fn install(&mut self, preset: &Preset, rack: Rack, gain: f32, spill: bool) {
+        self.collect();
+        self.preset.clone_from(preset);
+        self.queue(Some(rack), gain, spill);
+    }
+
     pub(crate) fn set_listen_gain(&mut self, gain: f32) {
         if self.listen_gain != gain {
             self.collect();

@@ -17,6 +17,36 @@ pub enum AssetTarget {
 }
 
 impl AssetTarget {
+    /// Resolve automatic placement before displaying or applying a file edit.
+    pub fn resolve(self, effects: &[Pedal], kind: Kind) -> Self {
+        match self {
+            AssetTarget::Auto => {
+                if let Some(i) = effects.iter().position(|x| {
+                    x.kind == kind
+                        || (kind == Kind::Nam && x.kind.is_head())
+                        || (kind == Kind::Ir && matches!(x.kind, Kind::V30 | Kind::Speaker))
+                }) {
+                    AssetTarget::Replace(i)
+                } else if kind == Kind::Ir {
+                    AssetTarget::Insert(
+                        effects
+                            .iter()
+                            .position(|x| x.kind.is_head())
+                            .map_or(effects.len(), |i| i + 1),
+                    )
+                } else {
+                    AssetTarget::Insert(
+                        effects
+                            .iter()
+                            .position(|x| matches!(x.kind, Kind::Ir | Kind::V30 | Kind::Speaker))
+                            .unwrap_or(effects.len()),
+                    )
+                }
+            }
+            target => target,
+        }
+    }
+
     /// Suggest a file type and replacement target when browsing from a selection.
     /// Combined amp effects use automatic placement, as on an unselected path.
     pub fn for_selection(board: &Preset, selected: Option<Slot>) -> (Self, Kind) {
@@ -60,32 +90,7 @@ pub fn load_asset_with_info(
         return Err("Not a file-based effect".into());
     }
     let effects = p.lanes.get(lane).ok_or("Invalid lane")?;
-    let target = match target {
-        AssetTarget::Auto => {
-            if let Some(i) = effects.iter().position(|x| {
-                x.kind == kind
-                    || (kind == Kind::Nam && x.kind.is_head())
-                    || (kind == Kind::Ir && matches!(x.kind, Kind::V30 | Kind::Speaker))
-            }) {
-                AssetTarget::Replace(i)
-            } else if kind == Kind::Ir {
-                AssetTarget::Insert(
-                    effects
-                        .iter()
-                        .position(|x| x.kind.is_head())
-                        .map_or(effects.len(), |i| i + 1),
-                )
-            } else {
-                AssetTarget::Insert(
-                    effects
-                        .iter()
-                        .position(|x| matches!(x.kind, Kind::Ir | Kind::V30 | Kind::Speaker))
-                        .unwrap_or(effects.len()),
-                )
-            }
-        }
-        target => target,
-    };
+    let target = target.resolve(effects, kind);
     let (trim, info) = if kind == Kind::Ir {
         let (trim, info) = crate::cabinet::trim(&path, rate)?;
         (trim, Some(info))

@@ -43,10 +43,12 @@ impl Studio {
                         ("choice", i),
                         choices,
                         current as usize,
-                        self.overlays.choice == Some(i),
+                        self.overlays.choice == Some(overlays::Choice::Parameter(i)),
                         cx.listener(move |s, e: &MenuEvent, _, cx| {
                             match *e {
-                                MenuEvent::Open => s.overlays.choice = Some(i),
+                                MenuEvent::Open => {
+                                    s.overlays.choice = Some(overlays::Choice::Parameter(i))
+                                }
                                 MenuEvent::Close => s.overlays.choice = None,
                                 MenuEvent::Select(v) => s.apply(Action::SetValue(i, v as i16), cx),
                             }
@@ -142,6 +144,24 @@ impl Studio {
                     ))
                     .child(strong(fx.kind.name(), 17., FG))
                     .child(mono(family, 11., tint))
+                    .when_some(fx.file.as_ref(), |v, path| {
+                        v.child(
+                            button(
+                                "swap-file",
+                                path.file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .into_owned(),
+                                tint,
+                                Action::PickAsset(fx.kind, Some((slot, true))),
+                                cx,
+                            )
+                            .max_w(px(150.))
+                            .min_w_0()
+                            .overflow_hidden()
+                            .h(px(26.)),
+                        )
+                    })
                     .child(
                         button(
                             "toggle",
