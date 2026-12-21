@@ -1,6 +1,6 @@
 # RiffLumen for macOS
 
-The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio currently runs at 48 kHz with a 128-frame buffer. The terminal build remains available for hardware MIDI input, phrase looping and drums.
+The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio currently runs at 48 kHz with a 128-frame buffer. The looper, drums and MIDI mappings share their controls and preset format with the terminal app.
 
 ## Launch
 
@@ -47,6 +47,26 @@ Click the meters or press **F9**. The footer shows raw **IN**, **OUT** before th
 Press **R** while monitoring to record. A red **REC** control remains visible across panels. Press **R** again to finish. Stopping the monitor also closes both WAV files. Each take in the library’s `takes` folder contains a mono dry recording and a stereo processed recording. The click, backing track and monitor volume are outside the recording path.
 
 In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take, open **Takes** and choose a `-dry.wav` file. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Selecting a `-wet.wav` file plays the recorded sound as backing audio. Use **Refresh** after adding files outside the app.
+
+## Loop a phrase with drums
+
+Press **U** to open the looper. Start monitoring with **Space**. Keep monitoring on until you export the phrase. Stopping monitoring or replacing the audio stream clears the loop.
+
+1. Before recording, press **F** to choose the source. A dry loop follows changes to your effects as it plays. A wet loop keeps the sound you recorded.
+2. Set the tempo with **←** and **→** or tap **H**. **K** toggles the click. Press **D** to cycle through Off, Rock, Dance and Funk. The grid shows the pattern for kick, snare and hi-hat. The drums and click share the Practice clock. The loop excludes both and the backing track.
+3. Press **Return** to record, then **Return** to close the phrase and play it. **I** enables bar sync so both actions wait for a downbeat. Recording stops automatically at 30 seconds. Changing tempo leaves an existing phrase at its original speed.
+4. During forward playback at normal speed, press **Return** to overdub one lap. **Y** cancels an unfinished overdub or toggles the last completed layer. **Z** reverses playback and **O** switches to half speed.
+5. Press **P** to stop the loop. Press **W** to export a stereo WAV at the original speed and direction to the library’s `takes` folder. **Return** resumes playback. **Delete** asks for confirmation before clearing the phrase.
+
+## Assign a MIDI controller
+
+1. Press **F5** or click **MIDI** in the sidebar. Input starts disconnected. Choose a port to listen on all channels. Use **Refresh** if you plugged in the controller after opening the panel. Choose **Disconnected** to stop receiving messages.
+2. Choose an effect and select its switch or a parameter. For a scene, choose a stored scene under **Scene switches**. Press **Z** on this panel and move a controller. Press **Esc** to cancel learning. You can also use **Set CC…** to enter a number from 0 to 119 without a device.
+3. For a continuous parameter, set **Current value** to the desired minimum and click **Heel**. Repeat for **Toe** at the other end of the pedal travel. **Unassign** removes the selected mapping. Save the preset to keep the changes.
+
+A footswitch press starts at 64 and a value below 64 releases it. In **Looper**, unassigned CC 90, 91 and 92 control record, stop and undo. In **Setlist**, CC 93 and 94 select the previous and next songs. Preset mappings take priority over these shortcuts.
+
+Program Change uses raw MIDI numbers. Programs 0–9 select factory sounds, 10–13 select plugin slots U01–U04 and 14 onward select files in `presets` sorted by path. Use slots for stable numbers when the file list changes.
 
 ## Find a sound or recording
 
@@ -131,6 +151,10 @@ Writing a slot leaves the current preset and its unsaved changes intact. **Load*
 | Shortcut | Action |
 | --- | --- |
 | F1 or ? | Show the keyboard guide |
+| U / F5 | Open Looper and drums / open MIDI |
+| Return / P / Y in Looper | Record, play or overdub / stop the loop / undo or redo a layer |
+| W / D in Looper | Export the stopped loop / cycle drum patterns |
+| Z in MIDI | Start or cancel CC learning |
 | ⌘F | Search the current library tab |
 | W on the pedalboard | Open parallel routing |
 | A on the pedalboard / F7 | Open comparison / switch sides |
@@ -184,6 +208,12 @@ The desktop client has its own Cargo workspace and lockfile to keep GPUI out of 
 cargo fmt --all --manifest-path desktop/Cargo.toml --check
 cargo clippy --workspace --locked --manifest-path desktop/Cargo.toml --all-targets -- -D warnings
 cargo test --workspace --locked --manifest-path desktop/Cargo.toml
+```
+
+To exercise the macOS input path, run the optional test that creates a temporary virtual CoreMIDI source and sends messages to the desktop client.
+
+```sh
+cargo test --manifest-path desktop/Cargo.toml --locked -p rifflumen-desktop virtual_midi_source -- --ignored
 ```
 
 For the shared engine tests, see [local checks](../CONTRIBUTING.md#local-checks).

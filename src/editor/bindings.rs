@@ -40,6 +40,37 @@ pub enum ExpressionEnd {
 }
 
 impl Binding {
+    pub fn number(self, board: &Preset) -> Option<u8> {
+        match self {
+            Self::Scene(i) => board.scene_cc.get(i).copied().flatten(),
+            Self::Switch(slot) => slot.pedal(board)?.midi[3],
+            Self::Parameter { slot, parameter } => slot.pedal(board)?.cc(parameter),
+        }
+    }
+
+    pub(super) fn remove(self, board: &mut Preset) -> Result<()> {
+        match self {
+            Self::Scene(i) => {
+                super::SceneEdit::Unbind(i).apply(board)?;
+            }
+            Self::Switch(slot) => slot.pedal_mut(board)?.midi[3] = None,
+            Self::Parameter { slot, parameter } => {
+                let fx = slot.pedal_mut(board)?;
+                fx.kind
+                    .parameters()
+                    .get(parameter)
+                    .ok_or("Invalid parameter")?;
+                if parameter < 3 {
+                    fx.midi[parameter] = None;
+                } else {
+                    fx.extra_midi[parameter - 3] = None;
+                }
+                fx.expression[parameter] = None;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn assign(self, board: &mut Preset, number: u8) -> Result<()> {
         // Pedals may share a CC, but a scene has exclusive use of its switch.
         match self {

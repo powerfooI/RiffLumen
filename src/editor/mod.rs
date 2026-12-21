@@ -66,6 +66,7 @@ pub enum Edit {
         target: Binding,
         number: u8,
     },
+    Unbind(Binding),
     ClearBindings(Slot),
     Expression {
         slot: Slot,
@@ -161,6 +162,7 @@ impl Edit {
                 target.assign(board, number)?;
                 return Ok(Feedback::Bound(number));
             }
+            Self::Unbind(target) => target.remove(board)?,
             Self::ClearBindings(slot) => slot.clear_bindings(board)?,
             Self::Expression {
                 slot,

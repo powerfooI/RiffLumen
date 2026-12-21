@@ -631,4 +631,5 @@ fn cancelled_import_and_failed_history_load_leave_files_and_timeline_intact() ->
     Ok(())
 }
 
+mod performance;
 mod stage;

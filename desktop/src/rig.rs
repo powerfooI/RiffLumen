@@ -2,6 +2,10 @@
 mod assets;
 mod browser;
 mod loading;
+mod looper;
+mod midi;
+pub use looper::LoopCommand;
+pub use midi::MidiCommand;
 mod practice;
 mod routing;
 mod slots;
@@ -28,6 +32,8 @@ pub const FORMAT: Format = Format {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
     Parameters,
+    Looper,
+    Midi,
     Compare,
     Scenes,
     Setlist,
@@ -52,6 +58,8 @@ pub enum Tab {
 #[derive(Clone, Copy)]
 pub enum Action {
     Stage(Cue),
+    Loop(LoopCommand),
+    Midi(MidiCommand),
     Listen,
     Bypass,
     Mute,
@@ -107,6 +115,7 @@ pub enum Action {
 pub struct Rig {
     pub session: Session,
     pub stage: stage::Stage,
+    pub midi: midi::Midi,
     pub selected: Option<Slot>,
     pub language: Language,
     pub tab: Tab,
@@ -191,6 +200,7 @@ impl Rig {
         let mut rig = Self {
             session,
             stage: Default::default(),
+            midi: Default::default(),
             selected: None,
             language: language.unwrap_or_default(),
             home,
@@ -320,6 +330,7 @@ impl Rig {
         if page != Page::Routing {
             self.draft = None;
         }
+        self.midi.controller.learn = None;
         self.page = page;
     }
 
@@ -477,7 +488,11 @@ impl Rig {
                     .into());
             }
         }
-        if matches!(action, Save) && !self.can_save() {
+        if matches!(
+            action,
+            Save | Midi(MidiCommand::Panel) | Loop(LoopCommand::Panel)
+        ) && !self.can_save()
+        {
             return Err(self
                 .text(
                     "Apply or cancel the routing changes first.",
@@ -502,7 +517,19 @@ impl Rig {
         ) {
             session.finish_parameter_edit();
         }
+        if !matches!(action, Midi(_)) {
+            self.midi.controller.learn = None;
+        }
         match action {
+            Midi(cmd) => {
+                self.midi_command(cmd)?;
+                return if matches!(cmd, MidiCommand::Assign(..) | MidiCommand::Capture(_)) {
+                    self.checkpoint(true)
+                } else {
+                    Ok(())
+                };
+            }
+            Loop(cmd) => return self.loop_command(cmd),
             Stage(cue) => self.cue(cue)?,
             Listen => {
                 if session.is_monitoring() {

@@ -117,8 +117,8 @@ impl Studio {
                 )
                 .child(label(
                     r.text(
-                        "F1 or ? opens this guide. Esc closes a panel or cancels a dialog.",
-                        "按 F1 或 ? 显示快捷键，按 Esc 返回面板或取消对话框。",
+                        "U   Looper and drums      F5   MIDI      Z   MIDI learn on the MIDI page      Esc   Close or cancel",
+                        "U   循环录音与鼓机      F5   MIDI      Z   在 MIDI 页学习控制器      Esc   关闭或取消",
                     ),
                     12.,
                     DIM,

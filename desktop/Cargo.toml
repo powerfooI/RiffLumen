@@ -24,3 +24,5 @@ gpui.workspace = true
 rifflumen-ui = { path = "crates/rifflumen-ui" }
 rifflumen = { path = "..", default-features = false, features = ["audio-devices", "media", "sharing"] }
 tempfile = "3.27"
+coremidi = "0.8"
+rtrb = "0.3.6"

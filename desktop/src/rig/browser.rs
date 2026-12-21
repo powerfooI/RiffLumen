@@ -148,7 +148,12 @@ impl Rig {
         self.follow_scene();
         if !matches!(
             self.page,
-            Page::Practice | Page::Compare | Page::Scenes | Page::Setlist
+            Page::Practice
+                | Page::Looper
+                | Page::Midi
+                | Page::Compare
+                | Page::Scenes
+                | Page::Setlist
         ) {
             self.set_page(Page::Parameters);
         }

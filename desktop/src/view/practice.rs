@@ -1,5 +1,6 @@
 //! Only the playhead and beat cells redraw during normal playback.
 mod files;
+mod looper;
 mod timeline;
 
 use super::*;
@@ -11,6 +12,9 @@ use timeline::Timeline;
 pub(crate) struct Practice {
     timeline: Entity<Timeline>,
     beats: Entity<Beats>,
+    tape: Entity<looper::TapeDisplay>,
+    kit: Entity<looper::Kit>,
+    mode: rifflumen::practice::looper::Mode,
     files: files::Files,
     open: bool,
     recording: bool,
@@ -27,6 +31,9 @@ impl Practice {
         Self {
             timeline,
             beats: cx.new(|_| Beats::default()),
+            tape: cx.new(|_| Default::default()),
+            kit: cx.new(|_| Default::default()),
+            mode: Default::default(),
             files: Default::default(),
             open: false,
             recording: false,
@@ -103,7 +110,9 @@ impl Studio {
         if finished {
             self.practice.files.takes = true;
         }
-        if !open {
+        let looping = self.rig.page == Page::Looper;
+        self.refresh_loop(status, cx);
+        if !open && !looping {
             return;
         }
         if scan {
@@ -114,13 +123,19 @@ impl Studio {
         let beats = Beats {
             count: mix.beats,
             beat: status.map_or(0, |p| p.beat),
-            enabled: mix.click > 0,
+            enabled: mix.click > 0
+                || (looping
+                    && (session.transport().drums() > 0
+                        || session.transport().loop_options().quantize)),
         };
         if *self.practice.beats.read(cx) != beats {
             self.practice.beats.update(cx, |b, cx| {
                 *b = beats;
                 cx.notify()
             });
+        }
+        if looping {
+            return;
         }
         let next = Timeline::read(session);
         if !self.practice.timeline.read(cx).matches(&next) {

@@ -63,6 +63,8 @@ struct Tape {
     len: usize,
     undo: bool,
 }
+pub const MAX_SECONDS: u32 = 30;
+
 pub struct Looper {
     shared: Arc<Shared>,
     rate: u32,
@@ -109,7 +111,7 @@ impl Looper {
     }
     pub fn request(&mut self, action: Action) -> Result<()> {
         if action == Action::Record && !self.initialized {
-            let len = self.rate as usize * 30;
+            let len = self.rate as usize * MAX_SECONDS as usize;
             self.shared.parked.store(Some(Box::new(Tape {
                 current: vec![[0.; 2]; len],
                 alternate: vec![[0.; 2]; len],
