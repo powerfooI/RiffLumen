@@ -47,6 +47,7 @@ impl Rig {
         if !job.stale {
             let finish = result.map_err(|_| "Audio preparation stopped")??;
             finish(self)?;
+            self.schedule_levels(false);
             self.checkpoint(true)?;
         }
         Ok(true)

@@ -633,3 +633,80 @@ fn stale_preparations_cannot_advance_history_or_replace_live_audio() -> Result<(
     assert_eq!(driver.block(&[0.25; 128])[127], [0.25 * db(-12.); 2]);
     Ok(())
 }
+
+#[test]
+fn prepared_side_switch_checks_the_snapshot_and_applies_trim_in_the_same_block() -> Result<()> {
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let base = Preset::empty("A");
+    let (mut session, mut driver) = start(base.clone(), format);
+    session.swap_sides()?;
+    let mut louder = base.clone();
+    louder.name = "B".into();
+    louder.level_db = 6;
+    session.apply(louder.clone())?;
+    session.set_matching(true);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        session.poll_comparison(true)?;
+        if !session.comparison().pending() {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!((session.comparison().trim + 6.).abs() < 0.01);
+    driver.block(&[0.1; 128]);
+    assert!(session
+        .swap_prepared(PreparedTone::new(louder.clone(), format)?)
+        .is_err());
+    assert!(session.side_b() && session.board() == &louder);
+    for next in [&base, &louder] {
+        session.swap_prepared(PreparedTone::new(next.clone(), format)?)?;
+        assert_eq!(session.board(), next);
+        assert!(driver
+            .block(&[0.1; 128])
+            .as_flattened()
+            .iter()
+            .all(|v| (v - 0.1).abs() < 1e-4));
+    }
+    Ok(())
+}
+
+#[test]
+fn only_file_scenes_that_need_a_new_graph_request_background_preparation() -> Result<()> {
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let dir = tempfile::tempdir()?;
+    let model = dir.path().join("amp.nam");
+    std::fs::write(&model, br#"{"version":"0.7.0","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":2,"bias":false},"weights":[0.1,0.65]}"#)?;
+    let mut board = Preset::empty("Scenes");
+    board.lanes[0].push(Pedal::asset(Kind::Nam, model));
+    board.lanes[2].push(Pedal::new(Kind::Echo));
+    board.store_scene(0)?;
+    board.level_db = -3;
+    board.store_scene(1)?;
+    board.lanes[2][0].enabled = false;
+    board.store_scene(2)?;
+    board.recall_scene(0)?;
+    let (mut session, _driver) = start(board.clone(), format);
+    assert!(session.scene_to_prepare(1)?.is_none());
+    let next = session.scene_to_prepare(2)?.unwrap();
+    session.set_trails(false);
+    assert!(session.scene_to_prepare(2)?.is_none());
+    session.set_trails(true);
+    let wrong = PreparedTone::new(next.clone(), format)?;
+    assert!(session.recall_prepared_scene(1, wrong).is_err());
+    assert_eq!(session.history(), (0, 0));
+    session.recall_prepared_scene(2, PreparedTone::new(next.clone(), format)?)?;
+    assert_eq!(session.board(), &next);
+    session.undo()?;
+    assert_eq!(session.board(), &board);
+    session.swap_sides()?;
+    assert!(session.scene_to_prepare(2)?.is_none());
+    Ok(())
+}

@@ -295,7 +295,7 @@ impl Studio {
         } else {
             r.text("Ready", "就绪")
         };
-        let play = |id: &'static str, text: &'static str, cmd, color, cx: &mut Context<Self>| {
+        let play = |id: &'static str, text: ButtonLabel, cmd, color, cx: &mut Context<Self>| {
             action_button(
                 id,
                 text,
@@ -365,9 +365,9 @@ impl Studio {
                         play(
                             "play",
                             if playing {
-                                r.text("Ⅱ  Pause", "Ⅱ  暂停")
+                                Icon::Pause.before(r.text("Pause", "暂停"))
                             } else {
-                                r.text("▶  Play", "▶  播放")
+                                Icon::Play.before(r.text("Play", "播放"))
                             },
                             Toggle,
                             MINT,
@@ -375,21 +375,27 @@ impl Studio {
                         )
                         .w(px(76.)),
                     )
-                    .child(play("rewind", "−5 s", SeekBy(-5.), FG, cx))
-                    .child(play("forward", "+5 s", SeekBy(5.), FG, cx))
+                    .child(play("rewind", "−5 s".into(), SeekBy(-5.), FG, cx))
+                    .child(play("forward", "+5 s".into(), SeekBy(5.), FG, cx))
                     .child(div().flex_1())
                     .child(play(
                         "point-a",
-                        r.text("Set A", "设 A"),
+                        r.text("Set A", "设 A").into(),
                         MarkStart,
                         BLUE,
                         cx,
                     ))
-                    .child(play("point-b", r.text("Set B", "设 B"), MarkEnd, LILAC, cx))
+                    .child(play(
+                        "point-b",
+                        r.text("Set B", "设 B").into(),
+                        MarkEnd,
+                        LILAC,
+                        cx,
+                    ))
                     .child(
                         action_button(
                             "repeat",
-                            r.text("↻  Loop", "↻  循环"),
+                            Icon::Repeat.before(r.text("Loop", "循环")),
                             if repeat { GOLD } else { FG },
                             Action::PracticeCommand(Jam::Repeat),
                             loaded,
@@ -398,7 +404,13 @@ impl Studio {
                         .px_2()
                         .when(repeat, |v| v.bg(rgb(WARM))),
                     )
-                    .child(play("clear", r.text("Clear", "清除"), ClearRegion, DIM, cx)),
+                    .child(play(
+                        "clear",
+                        r.text("Clear", "清除").into(),
+                        ClearRegion,
+                        DIM,
+                        cx,
+                    )),
             )
             .child(
                 row()

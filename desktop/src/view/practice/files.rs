@@ -246,9 +246,9 @@ impl Studio {
                 action_button(
                     "record",
                     if recording {
-                        r.text("■   Stop recording", "■   结束录音")
+                        Icon::Stop.before(r.text("Stop recording", "结束录音"))
                     } else {
-                        r.text("●   Record   R", "●   开始录音   R")
+                        Icon::Dot.before(r.text("Record   R", "开始录音   R"))
                     },
                     RED,
                     Action::PracticeCommand(Jam::Record),

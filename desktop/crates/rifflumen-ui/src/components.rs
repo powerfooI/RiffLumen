@@ -1,4 +1,4 @@
-use crate::theme::*;
+use crate::{theme::*, Icon};
 use gpui::{
     div, prelude::*, px, rgb, App, ClickEvent, Div, ElementId, FontWeight, SharedString, Stateful,
     Window,
@@ -24,32 +24,73 @@ pub fn mono(t: impl Into<gpui::SharedString>, size: f32, color: u32) -> Div {
     label(t, size, color).font_family(MONO_FONT)
 }
 
-/// Standard button. Disabled controls don't register pointer handlers.
+/// A button lays out the icon and caption independently of the text baseline.
+pub enum ButtonLabel {
+    Text(SharedString),
+    Icon(Icon),
+    Leading(Icon, SharedString),
+    Trailing(SharedString, Icon),
+}
+
+impl<T: Into<SharedString>> From<T> for ButtonLabel {
+    fn from(value: T) -> Self {
+        Self::Text(value.into())
+    }
+}
+
+impl From<Icon> for ButtonLabel {
+    fn from(icon: Icon) -> Self {
+        Self::Icon(icon)
+    }
+}
+
+impl Icon {
+    pub fn before(self, text: impl Into<SharedString>) -> ButtonLabel {
+        ButtonLabel::Leading(self, text.into())
+    }
+    pub fn after(self, text: impl Into<SharedString>) -> ButtonLabel {
+        ButtonLabel::Trailing(text.into(), self)
+    }
+}
+
+/// Standalone icons have a square hit target. The entire label inherits
+/// the disabled tint and disabled controls don't register pointer handlers.
 pub fn button(
     id: impl Into<ElementId>,
-    text: impl Into<SharedString>,
+    label: impl Into<ButtonLabel>,
     tint: u32,
     enabled: bool,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    row()
+    let color = if enabled { tint } else { SOFT };
+    let base = row()
         .id(id)
         .flex_shrink_0()
         .justify_center()
         .h(px(BUTTON_HEIGHT))
-        .px_3()
+        .gap(px(6.))
         .rounded(px(CONTROL_RADIUS))
-        .bg(rgb(TILE))
-        .child(strong(text, BODY, if enabled { tint } else { SOFT }))
-        .when(enabled, |s| {
-            s.cursor_pointer()
-                .hover(move |s| s.bg(rgb(if tint == BG { GOLD_HOVER } else { HOVER })))
-                .active(|s| s.opacity(0.72))
-                .on_click(move |e, w, cx| {
-                    cx.stop_propagation();
-                    click(e, w, cx);
-                })
-        })
+        .bg(rgb(TILE));
+    let caption = |text: SharedString| strong(text, BODY, color);
+    let control = match label.into() {
+        ButtonLabel::Text(text) => base.px_3().child(caption(text)),
+        ButtonLabel::Icon(icon) => base.w(px(BUTTON_HEIGHT)).child(icon.draw(color)),
+        ButtonLabel::Leading(icon, text) => {
+            base.px_3().child(icon.draw(color)).child(caption(text))
+        }
+        ButtonLabel::Trailing(text, icon) => {
+            base.px_3().child(caption(text)).child(icon.draw(color))
+        }
+    };
+    control.when(enabled, |s| {
+        s.cursor_pointer()
+            .hover(move |s| s.bg(rgb(if tint == BG { GOLD_HOVER } else { HOVER })))
+            .active(|s| s.opacity(0.72))
+            .on_click(move |e, w, cx| {
+                cx.stop_propagation();
+                click(e, w, cx);
+            })
+    })
 }
 
 pub fn switch(
@@ -114,7 +155,7 @@ pub fn dropdown(
             )
             .truncate(),
         )
-        .child(label(if open { "⌃" } else { "⌄" }, BODY, DIM));
+        .child(Icon::vertical(open).draw(DIM));
     if choices.is_empty() {
         return trigger.opacity(0.45);
     }

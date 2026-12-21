@@ -98,7 +98,7 @@ impl Studio {
                 .items_center()
                 .child(button(
                     "first",
-                    r.text("+  Add effect", "+  添加效果器"),
+                    Icon::Plus.before(r.text("Add effect", "添加效果器")),
                     GOLD,
                     Action::Add(0),
                     cx,
@@ -123,9 +123,9 @@ impl Studio {
             controls = controls.child(self.parameter_control(fx.kind, i, value, tint, cx));
         }
         let state = if fx.enabled {
-            r.text("●  Enabled", "●  已启用")
+            Icon::Dot.before(r.text("Enabled", "已启用"))
         } else {
-            r.text("○  Bypassed", "○  已旁通")
+            Icon::Ring.before(r.text("Bypassed", "已旁通"))
         };
         col()
             .size_full()
@@ -183,7 +183,7 @@ impl Studio {
                     .child(
                         ui::button(
                             "actions",
-                            "•••",
+                            Icon::More,
                             DIM,
                             true,
                             cx.listener(move |s, e: &gpui::ClickEvent, _, cx| {

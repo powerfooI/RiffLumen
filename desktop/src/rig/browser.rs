@@ -145,7 +145,11 @@ impl Rig {
             self.shelf.visit(entry);
         }
         self.select_first();
-        if self.page != Page::Practice {
+        self.follow_scene();
+        if !matches!(
+            self.page,
+            Page::Practice | Page::Compare | Page::Scenes | Page::Setlist
+        ) {
             self.set_page(Page::Parameters);
         }
         self.refilter();

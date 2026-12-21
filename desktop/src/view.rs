@@ -10,6 +10,7 @@ mod parameters;
 pub(crate) mod practice;
 mod programs;
 mod routing;
+mod stage;
 use super::{
     art,
     rig::{Action, Page, Tab},
@@ -23,21 +24,28 @@ use rifflumen::{
     preset::{Kind, FACTORY, LANES},
 };
 
-use rifflumen_ui::{self as ui, col, label, mono, row, strong, theme::*};
+use rifflumen_ui::{self as ui, col, label, mono, row, strong, theme::*, ButtonLabel, Icon};
+
+fn status_label(text: &'static str, tint: u32) -> Div {
+    row()
+        .gap_1()
+        .child(div().size(px(6.)).rounded_full().bg(rgb(tint)))
+        .child(label(text, 12., tint))
+}
 
 fn button(
     id: impl Into<gpui::ElementId>,
-    text: impl Into<gpui::SharedString>,
+    label: impl Into<ButtonLabel>,
     color: u32,
     action: Action,
     cx: &mut Context<Studio>,
 ) -> Stateful<Div> {
-    action_button(id, text, color, action, true, cx)
+    action_button(id, label, color, action, true, cx)
 }
 
 fn action_button(
     id: impl Into<gpui::ElementId>,
-    text: impl Into<gpui::SharedString>,
+    label: impl Into<ButtonLabel>,
     color: u32,
     action: Action,
     enabled: bool,
@@ -45,7 +53,7 @@ fn action_button(
 ) -> Stateful<Div> {
     ui::button(
         id,
-        text,
+        label,
         color,
         enabled,
         cx.listener(move |s, _, _, cx| s.apply(action, cx)),
@@ -53,7 +61,7 @@ fn action_button(
 }
 
 impl Studio {
-    fn heading(&self, cx: &mut Context<Self>) -> Div {
+    fn heading(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let board = r.session.board();
         let (undo, redo) = r.session.history();
@@ -64,32 +72,32 @@ impl Studio {
         row()
             .h(px(65.))
             .flex_shrink_0()
-            .px_6()
-            .gap_3()
+            .px_5()
+            .gap(px(if narrow { 6. } else { 12. }))
             .child(strong(board.name.clone(), 24., FG).truncate().min_w_0())
             .when(current.is_some(), |v| {
                 v.child(
                     button(
                         "star",
-                        if starred { "★" } else { "☆" },
+                        Icon::Star { filled: starred },
                         if starred { GOLD } else { DIM },
                         Action::Favorite,
                         cx,
                     )
-                    .bg(rgb(BG))
-                    .px_2(),
+                    .bg(rgb(BG)),
                 )
             })
             .when(r.session.dirty(), |v| {
-                v.child(label(r.text("• Edited", "• 已调整"), 12., GOLD))
+                v.child(status_label(r.text("Edited", "已调整"), GOLD))
             })
             .child(div().flex_1())
+            .child(self.stage_nav(narrow, cx))
             .when(r.loading(), |v| {
                 v.child(mono(r.text("Loading…", "加载中…"), 12., GOLD))
             })
             .child(action_button(
                 "undo",
-                r.text("↶  Undo", "↶  撤销"),
+                Icon::Undo.before(r.text("Undo", "撤销")),
                 FG,
                 Action::Undo,
                 undo > 0,
@@ -97,7 +105,7 @@ impl Studio {
             ))
             .child(action_button(
                 "redo",
-                r.text("↷  Redo", "↷  重做"),
+                Icon::Redo.before(r.text("Redo", "重做")),
                 FG,
                 Action::Redo,
                 redo > 0,
@@ -154,15 +162,17 @@ impl Studio {
                         FG,
                     ))
                     .child(
-                        row()
-                            .id("close")
-                            .cursor_pointer()
-                            .p_2()
-                            .child(label("✕  Esc", 13., DIM))
-                            .on_click(cx.listener(|s, _, _, cx| {
+                        ui::button(
+                            "close",
+                            Icon::Close.before("Esc"),
+                            DIM,
+                            true,
+                            cx.listener(|s, _, _, cx| {
                                 s.routing = None;
                                 cx.notify()
-                            })),
+                            }),
+                        )
+                        .bg(rgb(SURFACE)),
                     ),
             );
             let mut list = col().id("routes").overflow_y_scroll().min_h_0().gap_1();
@@ -220,7 +230,7 @@ impl Render for Studio {
         let inspector = match self.rig.page {
             Page::Practice | Page::Diagnostics => None,
             Page::Asset(slot, replace) => Some(self.asset_panel(slot, replace, cx)),
-            Page::Routing | Page::Slots => None,
+            Page::Routing | Page::Slots | Page::Compare | Page::Scenes | Page::Setlist => None,
             Page::Parameters => Some(self.inspector(cx)),
             Page::Add(lane) | Page::Replace(Slot { lane, .. }) => Some(self.palette(lane, cx)),
             Page::Tuner => Some(col().size_full().child(self.tuner.clone())),
@@ -244,6 +254,8 @@ impl Render for Studio {
                         .border_color(rgb(EDGE))
                         .child(inspector),
                 )
+        } else if matches!(self.rig.page, Page::Compare | Page::Scenes | Page::Setlist) {
+            self.stage_page(short, cx)
         } else if self.rig.page == Page::Routing {
             self.route_page(short, cx)
         } else if self.rig.page == Page::Slots {
@@ -274,7 +286,7 @@ impl Render for Studio {
                             .h_full()
                             .flex_1()
                             .min_w_0()
-                            .child(self.heading(cx))
+                            .child(self.heading(narrow, cx))
                             .child(content),
                     ),
             )

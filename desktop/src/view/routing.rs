@@ -238,7 +238,7 @@ impl Studio {
                 v.child(label(r.text("Move merge", "移动合流点"), 12., DIM))
                     .child(action_button(
                         "earlier",
-                        "‹",
+                        Icon::Left,
                         LILAC,
                         Action::Merge(true),
                         b.lanes[0].len() > b.shared_slots(),
@@ -246,7 +246,7 @@ impl Studio {
                     ))
                     .child(action_button(
                         "later",
-                        "›",
+                        Icon::Right,
                         LILAC,
                         Action::Merge(false),
                         !b.lanes[2].is_empty(),
@@ -302,7 +302,7 @@ impl Studio {
                     ))
                     .child(button(
                         "add-b",
-                        r.text("+   Add to B", "+   添加到 B 路"),
+                        Icon::Plus.before(r.text("Add to B", "添加到 B 路")),
                         BLUE,
                         Action::Add(1),
                         cx,

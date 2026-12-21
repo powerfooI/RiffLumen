@@ -303,13 +303,18 @@ impl Session {
     }
     /// The first switch pins the current sound as A and selects a copy for B.
     /// The transport, monitor and master never change ownership.
-    fn switch_side(&mut self, trim_db: f32) -> Result<()> {
+    fn switch_side(&mut self, trim_db: f32, prepared: Option<PreparedTone>) -> Result<()> {
         self.finish_parameter_edit();
-        if let Some(other) = &self.alternate {
-            let next = other.now.board.clone();
-            let gain = monitor_gain(trim_db);
-            self.publish_with_trim(&next, gain)?;
-            std::mem::swap(&mut self.edits, self.alternate.as_mut().unwrap());
+        if let Some(tone) = prepared {
+            if self.alternate() != Some(&tone.board) {
+                return Err("Comparison changed during preparation".into());
+            }
+            self.install_with_trim(tone, false, trim_db)?;
+        } else if let Some(other) = self.alternate().cloned() {
+            self.publish_with_trim(&other, monitor_gain(trim_db))?;
+        }
+        if let Some(other) = &mut self.alternate {
+            std::mem::swap(&mut self.edits, other);
         } else {
             self.listen_trim(trim_db);
             let copy = Timeline::new(self.edits.now.clone());
@@ -415,6 +420,12 @@ impl Session {
         self.publish(next)
     }
 
+    fn scene_spills(&self, next: &Preset) -> bool {
+        self.board().pedals().zip(next.pedals()).any(|(x, y)| {
+            x.enabled && x.kind.has_trail() && (x.enabled != y.enabled || x.values != y.values)
+        })
+    }
+
     /// Recall only the parameters of a scene. A failed preparation leaves
     /// both the working revision and the saved scenes unchanged.
     pub fn recall_scene(&mut self, slot: usize) -> Result<()> {
@@ -424,10 +435,7 @@ impl Session {
         if &next != self.board() {
             // Ordinary knob changes can reuse the live graph. If a time
             // processor changes, drain its old state with the outgoing rig.
-            let spill = self.board().pedals().zip(next.pedals()).any(|(x, y)| {
-                x.enabled && x.kind.has_trail() && (x.enabled != y.enabled || x.values != y.values)
-            });
-            if spill || !next.same_topology(self.board()) {
+            if self.scene_spills(&next) || !next.same_topology(self.board()) {
                 self.switch_tone(&next)?;
             } else {
                 self.publish(&next)?;

@@ -1,0 +1,196 @@
+use super::*;
+
+impl Studio {
+    fn scene_card(&self, i: usize, short: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let r = &self.rig;
+        let board = r.session.board();
+        let scene = board.scenes[i];
+        let selected = r.stage.scene == i;
+        let current = board.scene_matches(i);
+        let tint = [MINT, GOLD, LILAC][i];
+        let name = [
+            r.text("Clean", "清音"),
+            r.text("Rhythm", "节奏"),
+            r.text("Lead", "主音"),
+        ][i];
+        let mut card = panel(selected, tint)
+            .justify_between()
+            .child(
+                row()
+                    .justify_between()
+                    .child(mono(format!("0{}  ·  F{}", i + 1, i + 10), 12., tint))
+                    .when(current, |v| {
+                        v.child(status_label(r.text("Current", "当前"), tint))
+                    }),
+            )
+            .child(strong(name, if short { 21. } else { 26. }, FG));
+        if let Some(levels) = scene {
+            let mut values = col().gap_2();
+            for (name, value) in [
+                (
+                    r.text("Input", "输入增益"),
+                    format!("{:+} dB", levels.input_db),
+                ),
+                (
+                    r.text("Output", "预设输出"),
+                    format!("{:+} dB", levels.level_db),
+                ),
+                (
+                    r.text("B mix", "B 路混合"),
+                    if board.lanes[1].is_empty() {
+                        "—".into()
+                    } else {
+                        format!("{}%", levels.blend)
+                    },
+                ),
+            ] {
+                values = values.child(
+                    row()
+                        .justify_between()
+                        .child(label(name, 13., DIM))
+                        .child(mono(value, 13., FG)),
+                );
+            }
+            let mut pedals = row().h(px(8.)).gap_1();
+            let mut count = 0;
+            for pedal in board.pedals() {
+                let enabled = pedal.scenes[i]
+                    .as_ref()
+                    .map_or(pedal.enabled, |p| p.enabled);
+                count += usize::from(enabled);
+                pedals = pedals.child(div().flex_1().h_full().rounded_sm().bg(rgb(if enabled {
+                    art::family(pedal.kind).1
+                } else {
+                    EDGE
+                })));
+            }
+            card = card.child(values).child(
+                col()
+                    .gap_2()
+                    .child(
+                        row()
+                            .justify_between()
+                            .child(label(r.text("Enabled", "已启用"), 12., DIM))
+                            .child(mono(
+                                format!("{count} / {} FX", board.pedals().count()),
+                                12.,
+                                tint,
+                            )),
+                    )
+                    .child(pedals),
+            );
+        } else {
+            card = card.child(
+                col()
+                    .items_center()
+                    .justify_center()
+                    .h(px(if short { 105. } else { 155. }))
+                    .bg(rgb(RECESSED))
+                    .rounded_lg()
+                    .gap_2()
+                    .child(mono("—", 22., SOFT))
+                    .child(label(r.text("Empty scene", "空场景"), 13., DIM)),
+            );
+        }
+        let enabled = !r.loading();
+        card.child(
+            col()
+                .gap_2()
+                .child(
+                    action_button(
+                        ("recall-scene", i),
+                        if current {
+                            r.text("Current scene", "当前场景")
+                        } else {
+                            r.text("Recall", "调用场景")
+                        },
+                        tint,
+                        Action::Stage(Cue::Recall(i)),
+                        scene.is_some() && !current && enabled,
+                        cx,
+                    )
+                    .w_full()
+                    .when(current, |v| v.bg(rgb(RECESSED))),
+                )
+                .child(
+                    row()
+                        .gap_2()
+                        .child(
+                            ui::button(
+                                ("store-scene", i),
+                                if scene.is_some() {
+                                    r.text("Replace…", "覆盖…")
+                                } else {
+                                    r.text("Store", "存入")
+                                },
+                                FG,
+                                enabled,
+                                cx.listener(move |s, _, w, cx| s.store_scene(i, w, cx)),
+                            )
+                            .flex_1(),
+                        )
+                        .child(
+                            ui::button(
+                                ("clear-scene", i),
+                                r.text("Clear…", "清空…"),
+                                RED,
+                                scene.is_some() && enabled,
+                                cx.listener(move |s, _, w, cx| {
+                                    s.open_prompt(Form::ClearScene(i), w, cx)
+                                }),
+                            )
+                            .flex_1(),
+                        ),
+                ),
+        )
+        .id(("scene", i))
+        .cursor_pointer()
+        .on_click(cx.listener(move |s, _, _, cx| {
+            let cue = if scene.is_some() {
+                Cue::Recall(i)
+            } else {
+                Cue::SelectScene(i)
+            };
+            s.apply(Action::Stage(cue), cx);
+        }))
+    }
+
+    pub(super) fn scenes_page(
+        &self,
+        head: Div,
+        short: bool,
+        cx: &mut Context<Self>,
+    ) -> (Div, Div, &'static str) {
+        let r = &self.rig;
+        let empty = r.session.board().scenes.iter().all(Option::is_none);
+        let head = head
+            .child(label(r.text("P   Effect trails", "P   效果尾音"), 13., DIM))
+            .child(ui::switch(
+                "trails",
+                r.session.trails(),
+                MINT,
+                cx.listener(|s, _, _, cx| s.apply(Action::Stage(Cue::Trails), cx)),
+            ))
+            .child(action_button(
+                "seed",
+                r.text("D   Create trio", "D   创建三场景"),
+                GOLD,
+                Action::Stage(Cue::Seed),
+                empty && !r.loading(),
+                cx,
+            ));
+        let body = div().flex().flex_row().flex_1().min_h_0().gap_3().children(
+            (0..SCENES)
+                .map(|i| self.scene_card(i, short, cx))
+                .collect::<Vec<_>>(),
+        );
+        let hint = if r.session.alternate().is_some() {
+            r.text("A/B comparison keeps tails separate. End the comparison to let delay and reverb ring across changes.","A/B 对比期间不保留切换尾音。结束对比后可延续延迟和混响。")
+        } else if empty {
+            r.text("Create all three from the current tone or store a single scene. Save the preset to keep your scenes.","可从当前音色创建三场景，也可单独存入。保存预设即可保留场景。")
+        } else {
+            r.text("1 – 3  Recall      ← →  Select      W  Store      Delete  Clear      Save the preset to keep these scenes.","1 – 3  调用      ← →  选择      W  存入      Delete  清空      保存预设即可保留场景。")
+        };
+        (head, body, hint)
+    }
+}

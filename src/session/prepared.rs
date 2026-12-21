@@ -11,7 +11,7 @@ pub enum HistoryStep {
 }
 
 pub struct PreparedTone {
-    board: Preset,
+    pub(super) board: Preset,
     rack: Rack,
 }
 
@@ -32,6 +32,15 @@ pub struct Audition {
 
 impl Session {
     fn install(&mut self, tone: PreparedTone, recall: bool) -> Result<Preset> {
+        self.install_with_trim(tone, recall, self.comparison.trim)
+    }
+
+    pub(super) fn install_with_trim(
+        &mut self,
+        tone: PreparedTone,
+        recall: bool,
+        trim_db: f32,
+    ) -> Result<Preset> {
         if tone.rack.format() != self.format {
             return Err("Audio format changed".into());
         }
@@ -39,7 +48,7 @@ impl Session {
             m.controller.install(
                 &tone.board,
                 tone.rack,
-                monitor_gain(self.comparison.trim),
+                monitor_gain(trim_db),
                 recall && self.trails && self.alternate.is_none(),
             );
         }
@@ -119,6 +128,33 @@ impl Session {
                     .push_back(std::mem::replace(&mut edits.now, next));
             }
         }
+        Ok(())
+    }
+
+    /// A scene only needs a worker if recalling it would reopen assets. Keep
+    /// ordinary parameter changes on the live graph so their tails continue.
+    pub fn scene_to_prepare(&self, slot: usize) -> Result<Option<Preset>> {
+        if !self.board().pedals().any(|fx| fx.file.is_some()) {
+            return Ok(None);
+        }
+        let mut next = self.board().clone();
+        next.recall_scene(slot)?;
+        let spills = self.is_monitoring()
+            && self.trails
+            && self.alternate.is_none()
+            && self.scene_spills(&next);
+        Ok((!next.same_topology(self.board()) || spills).then_some(next))
+    }
+
+    pub fn recall_prepared_scene(&mut self, slot: usize, tone: PreparedTone) -> Result<()> {
+        let mut expected = self.board().clone();
+        expected.recall_scene(slot)?;
+        if expected != tone.board {
+            return Err("Scene changed during preparation".into());
+        }
+        self.finish_parameter_edit();
+        let board = self.install(tone, true)?;
+        self.remember_edit(board);
         Ok(())
     }
 

@@ -1,6 +1,6 @@
 //! Keep at most one analysis worker running. Discard late results when a
 //! different take is loaded. Never make the monitor wait for a measurement.
-use super::Session;
+use super::{PreparedTone, Session};
 use crate::{practice::loudness, preset::Preset, Diagnostic, Result};
 use std::{collections::VecDeque, thread::JoinHandle};
 
@@ -21,6 +21,13 @@ pub struct Comparison {
 impl Comparison {
     pub fn pending(&self) -> bool {
         self.worker.is_some()
+    }
+
+    /// Frontends can skip polling the cache while the worker is still busy.
+    pub fn ready(&self) -> bool {
+        self.worker
+            .as_ref()
+            .is_some_and(|job| job.thread.is_finished())
     }
 
     pub(super) fn reset_source(&mut self) {
@@ -65,11 +72,20 @@ impl Session {
 
     /// Switch the preset and its measured monitor correction together.
     pub fn swap_sides(&mut self) -> Result<()> {
+        self.swap_with(None)
+    }
+
+    /// Publish the worker-built graph and the latest matching gain together.
+    pub fn swap_prepared(&mut self, tone: PreparedTone) -> Result<()> {
+        self.swap_with(Some(tone))
+    }
+
+    fn swap_with(&mut self, prepared: Option<PreparedTone>) -> Result<()> {
         let current = self.board();
         let next = self.alternate().unwrap_or(current);
         let cmp = &self.comparison;
         let trim = cmp.correction(next, Some(current)).unwrap_or(cmp.trim);
-        self.switch_side(trim)?;
+        self.switch_side(trim, prepared)?;
         self.comparison.trim = trim;
         Ok(())
     }
