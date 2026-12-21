@@ -55,6 +55,7 @@ struct Studio {
     diagnostics: Entity<view::diagnostics::Stats>,
     practice: view::practice::Practice,
     search: view::library::Search,
+    songs: gpui::UniformListScrollHandle,
     help: bool,
     polling: bool,
     routing: Option<bool>,
@@ -79,6 +80,7 @@ impl Studio {
             diagnostics: cx.new(|_| Default::default()),
             practice: view::practice::Practice::new(cx),
             search: Default::default(),
+            songs: Default::default(),
             help: false,
             polling: false,
             routing: None,
@@ -125,6 +127,7 @@ impl Studio {
             Ok(()) => self.show_feedback(false, cx),
             Err(e) => self.report(e.as_ref(), cx),
         }
+        self.follow_song();
         self.sync(cx);
     }
     fn sync(&mut self, cx: &mut Context<Self>) {
@@ -171,6 +174,7 @@ impl Studio {
         match self.rig.poll_library() {
             Ok(true) => {
                 if preparing && !self.rig.loading() {
+                    self.follow_song();
                     self.show_feedback(false, cx);
                 }
                 cx.notify();
@@ -180,6 +184,7 @@ impl Studio {
         }
         match self.rig.session.poll_track() {
             Ok(true) => {
+                self.rig.schedule_levels(false);
                 self.rig.calibration = rig::Calibration::Idle;
                 if let Some(path) = self.rig.session.transport().path() {
                     let home = self.rig.practice_home();
@@ -198,6 +203,11 @@ impl Studio {
             }
             Err(e) => self.report(e.as_ref(), cx),
             Ok(false) => {}
+        }
+        match self.rig.poll_levels(Instant::now()) {
+            Ok(true) => cx.notify(),
+            Ok(false) => {}
+            Err(e) => self.report(e.as_ref(), cx),
         }
         self.refresh_practice(cx);
         if switching {
@@ -280,6 +290,12 @@ impl Studio {
                 self.apply(PracticeCommand(cmd), cx);
                 return;
             }
+        }
+        if !k.modifiers.platform
+            && !k.modifiers.control
+            && self.stage_key(k.key.as_str(), window, cx)
+        {
+            return;
         }
         let action = match k.key.as_str() {
             "p" if k.modifiers.platform => Slots,

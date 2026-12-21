@@ -22,12 +22,18 @@ impl Studio {
         };
         ui::dialog(
             ui::dialog_panel()
-                .w(px(760.))
+                .w(px(940.))
                 .child(
                     row()
                         .justify_between()
                         .child(strong(r.text("Keyboard shortcuts", "键盘快捷键"), 20., FG))
-                        .child(button("keys-close", "✕  Esc", DIM, Action::Help, cx)),
+                        .child(button(
+                            "keys-close",
+                            Icon::Close.before("Esc"),
+                            DIM,
+                            Action::Help,
+                            cx,
+                        )),
                 )
                 .child(
                     row()
@@ -77,6 +83,35 @@ impl Studio {
                                     "练习室 · 循环 / 清除",
                                 ),
                                 ("Y", "Practice · Reamp last take", "练习室 · 重放最近干声"),
+                            ],
+                        ))
+                        .child(group(
+                            r.text("Comparison and stage", "音色对比与演出"),
+                            &[
+                                ("A  /  F7", "Compare / switch sides", "音色对比 / 切换"),
+                                ("N  /  F8", "Match loudness", "响度匹配"),
+                                ("C", "Compare · Keep selected", "对比 · 保留所选"),
+                                ("V", "Scenes", "场景切换"),
+                                ("F10 – F12", "Recall a scene", "调用场景"),
+                                (
+                                    "D  /  P",
+                                    "Scenes · Create trio / trails",
+                                    "场景 · 创建三场景 / 尾音",
+                                ),
+                                ("1 – 3", "Scenes · Recall", "场景 · 调用"),
+                                ("W", "Scenes · Store settings", "场景 · 存入设置"),
+                                ("D", "Board · Setlist", "面板 · 演出曲目"),
+                                ("W  /  ↵", "Setlist · Add / load", "曲目 · 添加 / 载入"),
+                                (
+                                    "↑ ↓  /  ← →",
+                                    "Setlist · Select / move",
+                                    "曲目 · 选择 / 移动",
+                                ),
+                                (
+                                    "PgUp / Dn",
+                                    "Setlist · Previous / next",
+                                    "曲目 · 上一首 / 下一首",
+                                ),
                             ],
                         )),
                 )

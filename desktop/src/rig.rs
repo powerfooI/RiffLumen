@@ -5,6 +5,7 @@ mod loading;
 mod practice;
 mod routing;
 mod slots;
+mod stage;
 pub use practice::Jam;
 use rifflumen::{
     editor::{Change, Edit, Global, RouteControl, Slot},
@@ -16,6 +17,7 @@ use rifflumen::{
     Format, Result,
 };
 pub use slots::ProgramSlot;
+pub use stage::Cue;
 use std::{path::PathBuf, time::Instant};
 
 pub const FORMAT: Format = Format {
@@ -26,6 +28,9 @@ pub const FORMAT: Format = Format {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
     Parameters,
+    Compare,
+    Scenes,
+    Setlist,
     Add(usize),
     Replace(Slot),
     Tuner,
@@ -46,6 +51,7 @@ pub enum Tab {
 
 #[derive(Clone, Copy)]
 pub enum Action {
+    Stage(Cue),
     Listen,
     Bypass,
     Mute,
@@ -100,6 +106,7 @@ pub enum Action {
 
 pub struct Rig {
     pub session: Session,
+    pub stage: stage::Stage,
     pub selected: Option<Slot>,
     pub language: Language,
     pub tab: Tab,
@@ -183,6 +190,7 @@ impl Rig {
         );
         let mut rig = Self {
             session,
+            stage: Default::default(),
             selected: None,
             language: language.unwrap_or_default(),
             home,
@@ -219,6 +227,9 @@ impl Rig {
             }
         }
         rig.select_first();
+        if !rig.needs_recovery() {
+            rig.schedule_levels(false);
+        }
         rig
     }
 
@@ -244,6 +255,8 @@ impl Rig {
     }
     pub fn pending(&self) -> bool {
         self.browser.scanning()
+            || self.stage.measure_at.is_some()
+            || self.session.comparison().pending()
             || self.loading()
             || self.session.transport().decoding()
             || self.store.as_ref().is_some_and(Store::pending)
@@ -369,6 +382,7 @@ impl Rig {
             }
         };
         self.shelf.visit(Entry::File(path));
+        self.schedule_levels(false);
         self.show_saved()?;
         self.message = if rename {
             format!("{}  {name}", self.text("Renamed to", "已重命名为"))
@@ -489,6 +503,7 @@ impl Rig {
             session.finish_parameter_edit();
         }
         match action {
+            Stage(cue) => self.cue(cue)?,
             Listen => {
                 if session.is_monitoring() {
                     session.stop()?
@@ -719,6 +734,7 @@ impl Rig {
             Undo => self.history_step(HistoryStep::Undo)?,
             Redo => self.history_step(HistoryStep::Redo)?,
         }
+        self.schedule_levels(matches!(action, SetValue(..) | Gain(..) | Blend(..)));
         self.checkpoint(true)
     }
 }

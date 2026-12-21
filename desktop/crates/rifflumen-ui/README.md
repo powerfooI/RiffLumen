@@ -54,12 +54,16 @@ Use `on_gesture` to begin and end a drag transaction. Apply each `on_change` val
 
 Keep one `TextInput` entity for the lifetime of a prompt. Create it when opening the prompt, read `value()` on submission, and defer Return and Escape handling while `composing()` is true. Restore the previous focus handle on dismissal.
 
+## Buttons and icons
+
+Pass a plain caption, an `Icon`, or a caption with a leading or trailing icon to `button`. Use `Icon::Play.before("Play")` or `Icon::Right.after("Next")` to keep the drawing centered as the caption changes language. Both parts share the disabled color and click target. An icon alone gets a 32 pt square. Use `.size(px(26.))` for compact rows. For custom layouts, `Icon::Plus.draw(tint)` supplies the same 14 pt canvas.
+
 ## Composition
 
 | Area | API | Owner responsibility |
 | --- | --- | --- |
 | Theme and layout | `theme`, `row`, `col`, `label`, `strong`, `mono` | Choose the layout and text |
-| Commands | `button`, `switch`, `dropdown`, `MenuEvent` | Store selection and expanded state |
+| Commands | `button`, `Icon`, `ButtonLabel`, `switch`, `dropdown`, `MenuEvent` | Store selection and expanded state |
 | Input and dialogs | `TextInput`, `Prompt::panel`, `dialog`, `dialog_panel` | Supply localized labels, validate input and restore focus |
 | Menus and feedback | `context_menu`, `menu_item`, `tooltip`, `toast` | Position the menu, handle dismissal and set the notification lifetime |
 | Effects | `Pedal::tile`, `pedal_icon`, `PedalShape` | Map the effect type and attach selection and drag handlers |

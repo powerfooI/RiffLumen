@@ -55,7 +55,9 @@ impl Rig {
             return Err(rifflumen::Diagnostic::RecordingActive.into());
         }
         self.session.load_track(path.to_owned(), reamp)?;
-        self.set_page(Page::Practice);
+        if self.page != Page::Compare || !reamp {
+            self.set_page(Page::Practice);
+        }
         self.message.clear();
         Ok(())
     }

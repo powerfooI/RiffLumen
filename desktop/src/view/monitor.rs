@@ -46,7 +46,7 @@ impl Studio {
                 11.,
                 DIM,
             ))
-            .child(label("⌄", 13., DIM))
+            .child(Icon::Down.draw(DIM))
             .on_click(cx.listener(move |s, _, _, cx| {
                 s.overlays.close_menus();
                 s.routing = Some(input);
@@ -61,9 +61,9 @@ impl Studio {
         let practice = r.page == Page::Practice;
         let reamp = r.session.transport().reamp() && r.playing();
         let name = if live {
-            r.text("■   Stop", "■   停止监听")
+            Icon::Stop.before(r.text("Stop", "停止监听"))
         } else {
-            r.text("▶   Monitor", "▶   开始监听")
+            Icon::Play.before(r.text("Monitor", "开始监听"))
         };
         row()
             .h(px(65.))
@@ -92,7 +92,7 @@ impl Studio {
                         v.child(
                             button(
                                 "rec-stop",
-                                "■   REC",
+                                Icon::Stop.before("REC"),
                                 RED,
                                 Action::PracticeCommand(crate::rig::Jam::Record),
                                 cx,
@@ -187,19 +187,14 @@ impl Studio {
                         .min_w_0()
                         .gap_3()
                         .child(self.meters.clone())
-                        .child(mono(
-                            if r.page == Page::Diagnostics {
-                                "F9  ⌄"
-                            } else {
-                                "F9  ⌃"
-                            },
-                            11.,
-                            if r.page == Page::Diagnostics {
-                                GOLD
-                            } else {
-                                DIM
-                            },
-                        ))
+                        .child({
+                            let open = r.page == Page::Diagnostics;
+                            let tint = if open { GOLD } else { DIM };
+                            row()
+                                .gap_1()
+                                .child(mono("F9", 11., tint))
+                                .child(Icon::vertical(!open).draw(tint))
+                        })
                         .hover(|s| s.bg(rgb(TILE)))
                         .on_click(cx.listener(|s, _, _, cx| s.apply(Action::Diagnostics, cx))),
                 )
@@ -234,7 +229,7 @@ impl Studio {
                         .child(strong(r.text("Master", "总音量"), 13., DIM))
                         .child(action_button(
                             "down",
-                            "−",
+                            Icon::Minus,
                             FG,
                             Action::Master(-1),
                             master > -MASTER_LIMIT_DB,
@@ -251,7 +246,7 @@ impl Studio {
                         )
                         .child(action_button(
                             "up",
-                            "+",
+                            Icon::Plus,
                             FG,
                             Action::Master(1),
                             master < MASTER_LIMIT_DB,

@@ -113,16 +113,13 @@ impl Studio {
             );
         }
         bar.when(!query.is_empty(), |v| {
-            v.child(
-                ui::button(
-                    "clear-search",
-                    "✕",
-                    DIM,
-                    true,
-                    cx.listener(|s, _, w, cx| s.end_search(true, w, cx)),
-                )
-                .px_2(),
-            )
+            v.child(ui::button(
+                "clear-search",
+                Icon::Close,
+                DIM,
+                true,
+                cx.listener(|s, _, w, cx| s.end_search(true, w, cx)),
+            ))
         })
     }
 
@@ -215,13 +212,12 @@ impl Studio {
                 .child(
                     button(
                         ("library-favorite", index),
-                        if starred { "★" } else { "☆" },
+                        Icon::Star { filled: starred },
                         if starred { GOLD } else { SOFT },
                         Action::Star(index),
                         cx,
                     )
-                    .h(px(25.))
-                    .px_1()
+                    .size(px(26.))
                     .bg(gpui::transparent_black()),
                 )
                 .when(self.show_hints(), |v| v.tooltip(ui::tooltip(hint)))
@@ -241,14 +237,9 @@ impl Studio {
             r.text("Recordings", "录音"),
         ];
         let mut tabs = row().gap_1().h(px(30.)).flex_shrink_0();
-        for (i, (tab, title)) in [
-            (Tab::Factory, r.text("Factory", "出厂")),
-            (Tab::Local, r.text("Local", "本地")),
-            (Tab::Favorites, "★"),
-            (Tab::Recent, r.text("Recent", "最近")),
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, tab) in [Tab::Factory, Tab::Local, Tab::Favorites, Tab::Recent]
+            .into_iter()
+            .enumerate()
         {
             if !presets && tab == Tab::Factory {
                 continue;
@@ -264,7 +255,15 @@ impl Studio {
                     .cursor_pointer()
                     .when(active, |v| v.bg(rgb(EDGE)))
                     .hover(|s| s.bg(rgb(TILE)))
-                    .child(strong(title, 12., if active { GOLD } else { DIM }))
+                    .map(|v| {
+                        let tint = if active { GOLD } else { DIM };
+                        match tab {
+                            Tab::Factory => v.child(strong(r.text("Factory", "出厂"), 12., tint)),
+                            Tab::Local => v.child(strong(r.text("Local", "本地"), 12., tint)),
+                            Tab::Favorites => v.child(Icon::Star { filled: true }.draw(tint)),
+                            Tab::Recent => v.child(strong(r.text("Recent", "最近"), 12., tint)),
+                        }
+                    })
                     .on_click(cx.listener(move |s, _, _, cx| s.apply(Action::Browse(tab), cx))),
             );
         }
@@ -308,13 +307,12 @@ impl Studio {
                             .child(
                                 button(
                                     "reload",
-                                    if scan { "…" } else { "↻" },
+                                    if scan { Icon::More } else { Icon::Refresh },
                                     DIM,
                                     Action::Refresh,
                                     cx,
                                 )
-                                .px_2()
-                                .h(px(26.)),
+                                .size(px(26.)),
                             ),
                     ),
             )
@@ -403,7 +401,7 @@ impl Studio {
                     .child(
                         button(
                             "help",
-                            r.text("?   Keys", "?   快捷键"),
+                            Icon::Help.before(r.text("Keys", "快捷键")),
                             DIM,
                             Action::Help,
                             cx,

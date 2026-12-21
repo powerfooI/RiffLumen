@@ -1,5 +1,6 @@
 //! Transient desktop UI. The rig rechecks editable targets on submission.
 use super::*;
+use crate::rig::Cue;
 use gpui::{Entity, KeyDownEvent, Pixels, Point, Task, Timer};
 use std::time::Duration;
 
@@ -17,6 +18,10 @@ pub(crate) enum Form {
     Value(usize),
     Tempo,
     Slot(usize),
+    KeepSide,
+    StoreScene(usize),
+    ClearScene(usize),
+    RemoveSong(usize),
     Route(rifflumen::editor::RouteControl),
 }
 
@@ -122,7 +127,7 @@ impl Studio {
             .child(
                 ui::button(
                     "save-menu",
-                    "⌄",
+                    Icon::vertical(expanded),
                     GOLD,
                     r.can_save(),
                     cx.listener(move |s, _, _, cx| {
@@ -130,7 +135,6 @@ impl Studio {
                         cx.notify();
                     }),
                 )
-                .px_2()
                 .bg(rgb(WARM))
                 .when(self.show_hints(), |s| {
                     s.tooltip(ui::tooltip(r.text("More save options", "更多保存选项")))
@@ -305,6 +309,46 @@ impl Studio {
                     Some(control.value(draft).to_string()),
                 )
             }
+            Form::KeepSide => (
+                format!(
+                    "{} {}?",
+                    r.text("Keep side", "保留音色"),
+                    if r.session.side_b() { "B" } else { "A" }
+                ),
+                r.text(
+                    "The other side and its unsaved edits will be discarded.",
+                    "另一套音色及其未保存的修改将被丢弃。",
+                )
+                .into(),
+                None,
+            ),
+            Form::StoreScene(i) => (
+                format!("{} {}?", r.text("Replace scene", "覆盖场景"), i + 1),
+                r.text(
+                    "Store the current pedal settings and levels in this scene.",
+                    "将当前效果参数与电平写入此场景。",
+                )
+                .into(),
+                None,
+            ),
+            Form::ClearScene(i) => (
+                format!("{} {}?", r.text("Clear scene", "清空场景"), i + 1),
+                r.text(
+                    "This also clears the scene’s MIDI assignment.",
+                    "该场景的 MIDI 映射也会被清除。",
+                )
+                .into(),
+                None,
+            ),
+            Form::RemoveSong(i) => (
+                format!("{} {:02}?", r.text("Remove entry", "移除曲目"), i + 1),
+                r.text(
+                    "The original preset and the current sound will stay unchanged.",
+                    "原预设和当前音色都会保留。",
+                )
+                .into(),
+                None,
+            ),
             Form::Slot(n) => (
                 format!("{} U{n:02}?", r.text("Overwrite slot", "覆盖槽位")),
                 format!(
@@ -375,6 +419,10 @@ impl Studio {
             Form::SaveAs => self.rig.save_named(text, false),
             Form::Rename => self.rig.save_named(text, true),
             Form::Route(c) => self.rig.exact_route(c, text),
+            Form::KeepSide => self.rig.act(Action::Stage(Cue::Keep)),
+            Form::StoreScene(i) => self.rig.act(Action::Stage(Cue::Store(i))),
+            Form::ClearScene(i) => self.rig.act(Action::Stage(Cue::Clear(i))),
+            Form::RemoveSong(i) => self.rig.act(Action::Stage(Cue::RemoveSong(i))),
             Form::Slot(n) => self.rig.write_slot(n, true),
             Form::Overwrite => self.rig.overwrite(),
             Form::Tempo => self.rig.set_tempo(text),
@@ -386,6 +434,7 @@ impl Studio {
             return;
         }
         self.dismiss_prompt(w, cx);
+        self.follow_song();
         self.show_feedback(false, cx);
         self.sync(cx);
     }
@@ -394,7 +443,12 @@ impl Studio {
         let confirm = match p.form {
             Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
-            Form::Overwrite | Form::Slot(_) => r.text("Overwrite", "覆盖保存"),
+            Form::KeepSide => r.text("Keep", "保留"),
+            Form::ClearScene(_) => r.text("Clear", "清空"),
+            Form::RemoveSong(_) => r.text("Remove", "移除"),
+            Form::StoreScene(_) | Form::Overwrite | Form::Slot(_) => {
+                r.text("Overwrite", "覆盖保存")
+            }
             Form::Tempo | Form::Route(_) | Form::Value(_) => r.text("Apply", "应用"),
         };
         ui::Prompt {
@@ -404,7 +458,15 @@ impl Studio {
             error: &p.error,
             cancel: r.text("Cancel", "取消"),
             confirm,
-            destructive: matches!(p.form, Form::Overwrite | Form::Slot(_)),
+            destructive: matches!(
+                p.form,
+                Form::Overwrite
+                    | Form::Slot(_)
+                    | Form::StoreScene(_)
+                    | Form::ClearScene(_)
+                    | Form::RemoveSong(_)
+                    | Form::KeepSide
+            ),
         }
         .panel(
             cx.listener(|s, _, w, cx| s.dismiss_prompt(w, cx)),

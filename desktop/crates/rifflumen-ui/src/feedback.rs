@@ -1,5 +1,5 @@
 //! Transient feedback and actions over a view.
-use crate::{col, label, row, strong, theme::*};
+use crate::{button, col, label, row, strong, theme::*, Icon};
 use gpui::{
     anchored, deferred, div, prelude::*, px, rgb, AnyView, App, Context, Div, Pixels, Point,
     SharedString, Window,
@@ -54,10 +54,9 @@ pub fn toast(
                         .child(text.into()),
                 )
                 .child(
-                    label("✕", BODY, DIM)
-                        .id("close-toast")
-                        .cursor_pointer()
-                        .on_click(close),
+                    button("close-toast", Icon::Close, DIM, true, close)
+                        .size(px(26.))
+                        .bg(rgb(SURFACE)),
                 ),
         )
 }

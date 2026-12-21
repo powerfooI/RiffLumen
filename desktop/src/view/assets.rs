@@ -101,7 +101,13 @@ impl Studio {
                         !r.loading(),
                         cx.listener(|s, _, _, cx| s.import_asset(cx)),
                     ))
-                    .child(button("asset-close", "✕  Esc", DIM, Action::Back, cx)),
+                    .child(button(
+                        "asset-close",
+                        Icon::Close.before("Esc"),
+                        DIM,
+                        Action::Back,
+                        cx,
+                    )),
             )
             .child(
                 row()
@@ -138,7 +144,7 @@ impl Studio {
                     ))
                     .child(action_button(
                         "to-left",
-                        "‹",
+                        Icon::Left,
                         FG,
                         Action::AssetTarget(
                             Slot {
@@ -152,7 +158,7 @@ impl Studio {
                     ))
                     .child(action_button(
                         "to-right",
-                        "›",
+                        Icon::Right,
                         FG,
                         Action::AssetTarget(
                             Slot {
@@ -240,14 +246,14 @@ impl Studio {
                         .child(div().flex_1())
                         .child(button(
                             "revert",
-                            "Esc  ↶",
+                            Icon::Undo.after("Esc"),
                             DIM,
                             Action::EndAudition(false),
                             cx,
                         ))
                         .child(button(
                             "keep",
-                            r.text("↵  Keep", "↵  保留"),
+                            Icon::Return.before(r.text("Keep", "保留")),
                             GOLD,
                             Action::EndAudition(true),
                             cx,

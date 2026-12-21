@@ -630,3 +630,5 @@ fn cancelled_import_and_failed_history_load_leave_files_and_timeline_intact() ->
     assert_eq!(r.session.board(), &moved);
     Ok(())
 }
+
+mod stage;

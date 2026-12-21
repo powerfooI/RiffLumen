@@ -135,7 +135,7 @@ impl Studio {
                 SURFACE
             }))
             .hover(|s| s.border_color(rgb(accent)))
-            .child(label("+", 22., if empty { accent } else { DIM }))
+            .child(Icon::Plus.draw(if empty { accent } else { DIM }))
             .when(empty, |s| {
                 s.child(label(r.text("Add effect", "添加效果"), 13., DIM))
             })
@@ -158,7 +158,7 @@ impl Studio {
                     .child(mono(LANES[lane], 12., accent)),
             )
             .child(list)
-            .child(label("›", 22., SOFT))
+            .child(Icon::Right.draw(SOFT))
     }
 
     pub(super) fn board(&self, short: bool, narrow: bool, cx: &mut Context<Self>) -> Div {
@@ -206,7 +206,8 @@ impl Studio {
                             row()
                                 .gap_2()
                                 .child(
-                                    button("minus_b", "−", BLUE, Action::Blend(-5), cx).h(px(23.)),
+                                    button("minus_b", Icon::Minus, BLUE, Action::Blend(-5), cx)
+                                        .h(px(23.)),
                                 )
                                 .child(mono(
                                     format!("A {}%   B {}%", 100 - board.blend, board.blend),
@@ -214,7 +215,8 @@ impl Studio {
                                     BLUE,
                                 ))
                                 .child(
-                                    button("plus_b", "+", BLUE, Action::Blend(5), cx).h(px(23.)),
+                                    button("plus_b", Icon::Plus, BLUE, Action::Blend(5), cx)
+                                        .h(px(23.)),
                                 ),
                         )
                     }),
@@ -316,7 +318,13 @@ impl Studio {
                         DIM,
                     ))
                     .child(div().flex_1())
-                    .child(button("back", "✕  Esc", DIM, Action::Back, cx)),
+                    .child(button(
+                        "back",
+                        Icon::Close.before("Esc"),
+                        DIM,
+                        Action::Back,
+                        cx,
+                    )),
             )
             .child(choices)
     }

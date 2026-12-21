@@ -83,6 +83,33 @@ Start with **DUAL** or add an effect to path B. Each path can use a different am
 
 The diagram follows your edits. Press **Apply** to hear the entire change and **⌘Z** to undo it in one step. Esc or leaving the panel discards unapplied changes. Apply changes before saving a preset.
 
+## Compare complete tones
+
+1. Select your first preset, then click **A / B** or press **A** from the pedalboard. A keeps the current sound. B starts as an editable copy. Each side has a complete pedalboard, its own parallel paths, save point and undo history.
+2. Choose a second preset from the library while B is selected. Click either card, use the left and right arrows or press Tab to switch. Press Esc to edit the selected side. **F7** switches sides from the pedalboard or during practice without restarting playback.
+3. To hear both sounds on the same performance, click **Dry takes** and choose a `-dry.wav` recording. **Y** loads the last dry take recorded during this session. Start monitoring, press Return to play or pause and use **O** to loop. A wet recording opens in Practice as a backing track.
+4. Turn on **Match loudness** with **N**. The two estimates use the same two-second reference plucks, or up to the first six seconds of a loaded dry take at its original speed and pitch. A short or silent passage can leave the estimate blank. Analysis runs in the background and the previous trim stays in place until the new results arrive.
+5. Use **Keep selected…** or **C** to end the comparison. Confirming discards the other side and any unsaved edits on it. Save any sounds you want to keep before closing the app. Only the active side is restored at the next launch.
+
+Matching attenuates the louder side toward the quieter one. If matching remains on after a comparison, a single sound above −21 LUFS is attenuated toward that reference. Attenuation is limited to 60 dB. This affects the monitored instrument and leaves saved settings, recordings, backing audio and offline renders unchanged. Bypass suspends the correction.
+
+## Recall scenes
+
+Choose **Scenes** or press **V**. When all three slots are empty, **Create trio** (D) makes a starting bank from the current sound. Clean lowers input trim and bypasses drive and time effects. Rhythm keeps the current settings. Lead raises input trim and enables the existing time effects. You can also store the current settings in an individual empty slot.
+
+- Click a card or press **1**, **2** or **3** on this page to recall a scene. **F10–F12** also work on other pages. Some keyboards require Fn.
+- Use **V** or Esc to return to the pedalboard and edit the sound. Reopen Scenes, select a destination with the arrow keys and press **W** to store the settings. Replacing an occupied scene and clearing one with Delete both ask for confirmation. Use **⌘Z** to undo a change. Save the preset to keep its scenes.
+- Each scene stores input trim, preset output, parallel blend, pedal switches and parameters. All three share the same routing, asset files and controller assignments. The colored segments show enabled effects in chain order.
+- **P** toggles **Effect trails**. During a preset change or a scene change that replaces a live delay or reverb, the outgoing effect can decay for up to eight seconds. An active A/B comparison isolates the two sounds. End the comparison to hear trails between sounds.
+
+## Build a setlist
+
+Open **Setlist** from the top bar or press **D** from the pedalboard. Choose a preset in the library and click **Add current** or press **W**. Each entry captures the complete sound, including unsaved edits and scenes. It references the original NAM and IR files, so keep those files available. The setlist is stored with the session and holds up to 24 entries or 1 MiB.
+
+- Click a row or use ↑ and ↓ to select it. The green dot marks a snapshot matching the current sound. You can inspect and reorder entries while the current sound keeps playing.
+- Use the **Up** and **Down** buttons or ← and → to reorder the selection. Delete asks before removing an entry and leaves its source preset intact.
+- Choose **Load** or press Return to recall a snapshot. **Page Up** and **Page Down** load the previous or next entry and wrap at the ends. If a file cannot be loaded, the active sound and the selection stay in place.
+
 ## Save a preset
 
 **Save copy** creates a numbered preset. For example, saving STRIKE 01 creates STRIKE 02 if that number is free. The arrow beside **Save copy** opens the save options and plugin slots.
@@ -105,7 +132,17 @@ Writing a slot leaves the current preset and its unsaved changes intact. **Load*
 | --- | --- |
 | F1 or ? | Show the keyboard guide |
 | ⌘F | Search the current library tab |
-| W | Open parallel routing |
+| W on the pedalboard | Open parallel routing |
+| A on the pedalboard / F7 | Open comparison / switch sides |
+| N or F8 | Toggle monitor loudness matching |
+| Tab / C in comparison | Switch sides / keep the selected side |
+| Return / O / Y in comparison | Play or pause / toggle repeat / load the latest dry take |
+| V / F10–F12 | Open Scenes / recall a scene |
+| D / P in Scenes | Create a trio / toggle effect trails |
+| 1–3 / W in Scenes | Recall a scene / store settings |
+| D on the pedalboard | Open Setlist |
+| W / Return in Setlist | Append the current sound / load the selected entry |
+| Page Up / Page Down in Setlist | Load the previous / next entry |
 | ⌘P | Open plugin user slots |
 | Space | Start or stop monitoring |
 | T | Toggle the tuner |
