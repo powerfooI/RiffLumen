@@ -432,15 +432,22 @@ struct Click {
     beat: u8,
     running: bool,
 }
+/// Kick, snare and hi-hat eighth-note masks, least significant bit first.
+/// The clock repeats this pattern until the start of the next bar.
+pub fn drum_pattern(pattern: u8) -> [u8; 3] {
+    match pattern {
+        1 => [0x11, 0x44, 0xff],
+        2 => [0x55, 0x44, 0xaa],
+        3 => [0x29, 0x44, 0xb7],
+        _ => [0; 3],
+    }
+}
+
 impl Click {
     // Each mask is one bar of eighth notes, LSB first. Oscillators and
     // seeded noise keep the backing self-contained and repeatable.
     fn drums(&mut self, pattern: u8, eighth: u8, t: f32) -> f32 {
-        let (kick, snare, hats) = match pattern {
-            1 => (0x11, 0x44, 0xff),
-            2 => (0x55, 0x44, 0xaa),
-            _ => (0x29, 0x44, 0xb7),
-        };
+        let [kick, snare, hats] = drum_pattern(pattern);
         let hit = 1 << (eighth % 8);
         self.noise = self.noise.wrapping_mul(1664525).wrapping_add(1013904223);
         let noise = self.noise as i32 as f32 / 2147483648.;

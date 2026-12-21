@@ -17,6 +17,8 @@ pub(crate) enum Form {
     Overwrite,
     Value(usize),
     Tempo,
+    ClearLoop,
+    MidiCc(rifflumen::editor::Binding),
     Slot(usize),
     KeepSide,
     StoreScene(usize),
@@ -37,6 +39,8 @@ struct Prompt {
 pub(super) enum Choice {
     Library,
     Parameter(usize),
+    MidiPort,
+    MidiPedal,
 }
 
 #[derive(Default)]
@@ -47,6 +51,9 @@ pub(crate) struct Overlays {
     toast: Option<Task<()>>,
 }
 impl Overlays {
+    pub(crate) fn block_midi(&self) -> bool {
+        self.prompt.is_some() || self.choice.is_some() || self.menu.is_some()
+    }
     pub(crate) fn close_menus(&mut self) {
         self.choice = None;
         self.menu = None;
@@ -358,6 +365,26 @@ impl Studio {
                 ),
                 None,
             ),
+            Form::ClearLoop => (
+                r.text("Clear the loop?", "清空循环？").into(),
+                r.text(
+                    "This erases the phrase and its overdub. Exported WAV files stay on disk.",
+                    "将清除当前循环和叠录，已导出的 WAV 文件会保留。",
+                )
+                .into(),
+                None,
+            ),
+            Form::MidiCc(target) => (
+                r.text("Assign MIDI controller", "分配 MIDI 控制器").into(),
+                r.text("CC number from 0 to 119", "CC 编号范围为 0 到 119")
+                    .into(),
+                Some(
+                    target
+                        .number(board)
+                        .map(|v| v.to_string())
+                        .unwrap_or_default(),
+                ),
+            ),
             Form::Tempo => (
                 r.text("Tempo", "节拍速度").into(),
                 "30 – 300 BPM".into(),
@@ -425,6 +452,10 @@ impl Studio {
             Form::RemoveSong(i) => self.rig.act(Action::Stage(Cue::RemoveSong(i))),
             Form::Slot(n) => self.rig.write_slot(n, true),
             Form::Overwrite => self.rig.overwrite(),
+            Form::ClearLoop => self.rig.act(Action::Loop(LoopCommand::Tape(
+                rifflumen::practice::looper::Action::Clear,
+            ))),
+            Form::MidiCc(target) => self.rig.assign_cc(target, text),
             Form::Tempo => self.rig.set_tempo(text),
             Form::Value(i) => self.rig.set_exact(i, text),
         };
@@ -444,12 +475,14 @@ impl Studio {
             Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
             Form::KeepSide => r.text("Keep", "保留"),
-            Form::ClearScene(_) => r.text("Clear", "清空"),
+            Form::ClearScene(_) | Form::ClearLoop => r.text("Clear", "清空"),
             Form::RemoveSong(_) => r.text("Remove", "移除"),
             Form::StoreScene(_) | Form::Overwrite | Form::Slot(_) => {
                 r.text("Overwrite", "覆盖保存")
             }
-            Form::Tempo | Form::Route(_) | Form::Value(_) => r.text("Apply", "应用"),
+            Form::MidiCc(_) | Form::Tempo | Form::Route(_) | Form::Value(_) => {
+                r.text("Apply", "应用")
+            }
         };
         ui::Prompt {
             title: &p.title,
@@ -463,6 +496,7 @@ impl Studio {
                 Form::Overwrite
                     | Form::Slot(_)
                     | Form::StoreScene(_)
+                    | Form::ClearLoop
                     | Form::ClearScene(_)
                     | Form::RemoveSong(_)
                     | Form::KeepSide

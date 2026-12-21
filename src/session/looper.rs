@@ -26,6 +26,11 @@ impl Session {
             .unwrap_or_default()
     }
 
+    pub fn set_drums(&mut self, pattern: u8) {
+        self.transport.drums = pattern.min(3);
+        self.sync_practice();
+    }
+
     pub fn toggle_loop_control(&mut self, control: LoopControl) -> Result<()> {
         use LoopControl::*;
         let state = self.loop_status();

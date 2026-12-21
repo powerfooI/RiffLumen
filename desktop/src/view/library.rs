@@ -9,6 +9,9 @@ pub(crate) struct Search {
     scroll: UniformListScrollHandle,
 }
 impl Search {
+    pub(crate) fn editing(&self) -> bool {
+        self.input.is_some()
+    }
     pub(crate) fn top(&self) {
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
@@ -181,7 +184,7 @@ impl Studio {
             Entry::File(path) => path.to_string_lossy().into_owned(),
             _ => name.clone(),
         };
-        div().h(px(if short { 32. } else { 46. })).pb(px(2.)).child(
+        div().h(px(if short { 33. } else { 43. })).pb(px(2.)).child(
             row()
                 .id(("library-row", index))
                 .size_full()
@@ -389,6 +392,51 @@ impl Studio {
                                     .size_full(),
                                 )
                             }),
+                    ),
+            )
+            .child(
+                row()
+                    .px_3()
+                    .py_2()
+                    .gap_2()
+                    .flex_shrink_0()
+                    .child(
+                        button(
+                            "looper",
+                            r.text("U   Looper", "U   循环录音"),
+                            if r.page == Page::Looper {
+                                GOLD
+                            } else if r.session.transport().drums() > 0
+                                || r.session.loop_status().mode
+                                    != rifflumen::practice::looper::Mode::Empty
+                            {
+                                MINT
+                            } else {
+                                FG
+                            },
+                            Action::Loop(LoopCommand::Panel),
+                            cx,
+                        )
+                        .flex_1()
+                        .px_1()
+                        .when(r.page == Page::Looper, |s| s.bg(rgb(WARM))),
+                    )
+                    .child(
+                        button(
+                            "midi",
+                            "MIDI",
+                            if r.page == Page::Midi {
+                                GOLD
+                            } else if r.midi.connected().is_some() {
+                                MINT
+                            } else {
+                                FG
+                            },
+                            Action::Midi(MidiCommand::Panel),
+                            cx,
+                        )
+                        .w(px(72.))
+                        .when(r.page == Page::Midi, |s| s.bg(rgb(WARM))),
                     ),
             )
             .child(

@@ -8,7 +8,7 @@ use gpui::{
     Timer, Window, WindowBounds, WindowOptions,
 };
 use rifflumen::{i18n::Language, library, practice::Note, session::Levels, Result};
-use rig::{Action, Jam, Page, Rig};
+use rig::{Action, Jam, LoopCommand, MidiCommand, Page, Rig};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -58,6 +58,7 @@ struct Studio {
     songs: gpui::UniformListScrollHandle,
     help: bool,
     polling: bool,
+    midi_polling: bool,
     routing: Option<bool>,
     overlays: view::overlays::Overlays,
 }
@@ -83,6 +84,7 @@ impl Studio {
             songs: Default::default(),
             help: false,
             polling: false,
+            midi_polling: false,
             routing: None,
             overlays: Default::default(),
         };
@@ -131,6 +133,18 @@ impl Studio {
         self.sync(cx);
     }
     fn sync(&mut self, cx: &mut Context<Self>) {
+        // MIDI remains usable while monitoring is off. Idle polls read only
+        // the queue, independently of the slower meter and persistence clock.
+        if !self.midi_polling && self.rig.midi.connected().is_some() {
+            self.midi_polling = true;
+            cx.spawn(async move |this, cx| loop {
+                Timer::after(Duration::from_millis(12)).await;
+                let Ok(true) = this.update(cx, |studio, cx| studio.poll_midi(cx)) else {
+                    break;
+                };
+            })
+            .detach();
+        }
         self.refresh_practice(cx);
         self.refresh_stats(cx);
         if self.rig.page == Page::Tuner {
@@ -157,6 +171,25 @@ impl Studio {
             .detach();
         }
         cx.notify();
+    }
+    fn poll_midi(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.rig.midi.connected().is_none() {
+            self.midi_polling = false;
+            return false;
+        }
+        let paused = self.help
+            || self.routing.is_some()
+            || self.search.editing()
+            || self.overlays.block_midi();
+        match self.rig.poll_midi(paused) {
+            Ok(true) => {
+                self.follow_song();
+                self.sync(cx);
+            }
+            Err(e) => self.report(e.as_ref(), cx),
+            Ok(false) => {}
+        }
+        true
     }
     fn poll(&mut self, cx: &mut Context<Self>) -> Option<u64> {
         let switching = self.rig.session.input().pending() || self.rig.session.output().pending();
@@ -285,6 +318,35 @@ impl Studio {
         if e.is_held && !matches!(k.key.as_str(), "-" | "=" | "+") {
             return;
         }
+        if !k.modifiers.platform && !k.modifiers.control {
+            if self.rig.page == Page::Looper {
+                match k.key.as_str() {
+                    "delete" | "backspace" => {
+                        self.clear_loop(window, cx);
+                        return;
+                    }
+                    "k" | "h" => {
+                        self.apply(
+                            PracticeCommand(if k.key == "k" { Jam::Click } else { Jam::Tap }),
+                            cx,
+                        );
+                        return;
+                    }
+                    key => {
+                        if let Some(cmd) = LoopCommand::key(key) {
+                            self.apply(Loop(cmd), cx);
+                            return;
+                        }
+                    }
+                }
+            }
+            if self.rig.page == Page::Midi
+                && (k.key == "z" || (k.key == "escape" && self.rig.midi.controller.learn.is_some()))
+            {
+                self.apply(Midi(MidiCommand::Learn), cx);
+                return;
+            }
+        }
         if !k.modifiers.platform && !k.modifiers.control && self.rig.page == Page::Practice {
             if let Some(cmd) = Jam::key(k.key.as_str()) {
                 self.apply(PracticeCommand(cmd), cx);
@@ -321,6 +383,8 @@ impl Studio {
             "/" if k.modifiers.shift => Help,
             "w" => Routing,
             "j" => Practice,
+            "u" => Loop(LoopCommand::Panel),
+            "z" | "f5" => Midi(MidiCommand::Panel),
             "r" => PracticeCommand(Jam::Record),
             "l" if !self.rig.needs_recovery() => {
                 self.choose_track(cx);

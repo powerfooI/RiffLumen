@@ -16,7 +16,7 @@ mod transport;
 
 pub use comparison::Comparison;
 pub use looper::LoopControl;
-pub use midi::{MidiChange, MidiController, MidiMode};
+pub use midi::{MidiChange, MidiController, MidiMode, MidiRecall};
 pub use monitoring::{Levels, MonitorStatus};
 pub use playback::{Playback, PracticeControl};
 pub use prepared::{Audition, HistoryStep, PreparedTone};

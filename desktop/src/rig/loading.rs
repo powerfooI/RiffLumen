@@ -9,6 +9,7 @@ type Completion = Box<dyn FnOnce(&mut Rig) -> Result<()> + Send>;
 pub(super) struct Job {
     task: JoinHandle<Result<Completion>>,
     stale: bool,
+    pub(super) midi_recall: bool,
 }
 
 impl Rig {
@@ -34,7 +35,11 @@ impl Rig {
                 let value = work()?;
                 Ok(Box::new(move |r: &mut Rig| apply(r, value)) as Completion)
             })?;
-        self.job = Some(Job { task, stale: false });
+        self.job = Some(Job {
+            task,
+            stale: false,
+            midi_recall: false,
+        });
         Ok(())
     }
     pub fn poll_library(&mut self) -> Result<bool> {
@@ -43,13 +48,24 @@ impl Rig {
             return Ok(scanned);
         }
         let job = self.job.take().unwrap();
-        let result = job.task.join();
-        if !job.stale {
-            let finish = result.map_err(|_| "Audio preparation stopped")??;
-            finish(self)?;
-            self.schedule_levels(false);
-            self.checkpoint(true)?;
+        let result = job
+            .task
+            .join()
+            .unwrap_or_else(|_| Err("Audio preparation stopped".into()));
+        if job.stale {
+            if job.midi_recall {
+                self.discard_recall_controls()?;
+            }
+            return Ok(true);
         }
+        if let Err(error) = result.and_then(|finish| finish(self)) {
+            if job.midi_recall {
+                self.discard_recall_controls()?;
+            }
+            return Err(error);
+        }
+        self.schedule_levels(false);
+        self.checkpoint(true)?;
         Ok(true)
     }
     pub(super) fn load_preset(&mut self, path: PathBuf) -> Result<()> {
@@ -114,7 +130,9 @@ impl Rig {
         }
         let select = move |r: &mut Self| {
             r.selected = Some(selected);
-            r.set_page(Page::Parameters);
+            if r.page != Page::Midi {
+                r.set_page(Page::Parameters);
+            }
             r.restore_selection();
         };
         if self.session.needs_asset_reload(&next) {

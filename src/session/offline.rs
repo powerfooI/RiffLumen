@@ -710,3 +710,90 @@ fn only_file_scenes_that_need_a_new_graph_request_background_preparation() -> Re
     assert!(session.scene_to_prepare(2)?.is_none());
     Ok(())
 }
+
+#[test]
+fn midi_loop_overdub_undo_and_clear_follow_callback_boundaries() -> Result<()> {
+    use crate::{
+        midi::Message,
+        practice::looper::{Action, Mode},
+    };
+    let dir = tempfile::tempdir()?;
+    let (mut s, mut driver) = start(
+        Preset::empty("Tap"),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    let mut midi = MidiController::default();
+    let mut press = |s: &mut Session, number| {
+        midi.dispatch(
+            s,
+            dir.path(),
+            MidiMode::Looper,
+            [127, 127, 0].map(|value| Message::Control { number, value }),
+            |_| panic!("Unexpected edit"),
+        )
+    };
+    press(&mut s, 90)?;
+    driver.block(&[0.125; 128]);
+    driver.block(&[0.125; 128]);
+    press(&mut s, 90)?;
+    assert_eq!(driver.block(&[0.; 128])[0], [0.125; 2]);
+    press(&mut s, 90)?;
+    driver.block(&[0.25; 128]);
+    assert_eq!(s.loop_status().mode, Mode::Overdub);
+    driver.block(&[0.25; 128]);
+    assert_eq!(s.loop_status().mode, Mode::Playing);
+    assert_eq!(driver.block(&[0.; 128])[0], [0.375; 2]);
+    press(&mut s, 92)?;
+    assert_eq!(driver.block(&[0.; 128])[0], [0.125; 2]);
+    press(&mut s, 92)?;
+    assert_eq!(driver.block(&[0.; 128])[0], [0.375; 2]);
+    press(&mut s, 91)?;
+    driver.block(&[0.; 128]);
+    let file = hound::WavReader::open(s.export_loop(dir.path())?)?;
+    assert_eq!(file.duration(), 256);
+    assert!(file.into_samples::<f32>().all(|s| s.unwrap() == 0.375));
+    s.loop_action(Action::Clear)?;
+    driver.block(&[0.; 128]);
+    assert_eq!(s.loop_status().mode, Mode::Empty);
+    assert_eq!(s.loop_status().frames, 0);
+    Ok(())
+}
+
+#[test]
+fn bar_sync_keeps_drums_out_of_the_recorded_phrase() -> Result<()> {
+    use crate::practice::looper::{Action, Mode};
+    let dir = tempfile::tempdir()?;
+    let (mut s, mut driver) = start(
+        Preset::empty("Grid"),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    s.set_practice(PracticeControl::Tempo, 120);
+    s.set_practice(PracticeControl::Beats, 2);
+    s.toggle_loop_control(LoopControl::Quantize)?;
+    s.toggle_loop_control(LoopControl::Wet)?;
+    s.set_drums(1);
+    s.loop_action(Action::Record)?;
+    let audio = driver.block(&[0.; 128]);
+    assert!(audio.iter().any(|x| x[0].abs() > 0.001));
+    assert_eq!(s.loop_status().mode, Mode::Recording);
+    s.loop_action(Action::Record)?;
+    driver.block(&[0.; 128]);
+    assert_eq!(s.loop_status().mode, Mode::Closing);
+    for _ in 2..376 {
+        driver.block(&[0.; 128]);
+    }
+    assert_eq!(s.loop_status().mode, Mode::Playing);
+    assert_eq!(s.loop_status().frames, 48000);
+    s.loop_action(Action::Stop)?;
+    driver.block(&[0.; 128]);
+    let file = hound::WavReader::open(s.export_loop(dir.path())?)?;
+    assert_eq!(file.duration(), 48000);
+    assert!(file.into_samples::<f32>().all(|s| s.unwrap() == 0.));
+    Ok(())
+}

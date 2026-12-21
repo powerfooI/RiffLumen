@@ -4,6 +4,7 @@ mod chain;
 pub(crate) mod diagnostics;
 mod keys;
 pub(crate) mod library;
+mod midi;
 mod monitor;
 pub(crate) mod overlays;
 mod parameters;
@@ -13,7 +14,7 @@ mod routing;
 mod stage;
 use super::{
     art,
-    rig::{Action, Page, Tab},
+    rig::{Action, LoopCommand, MidiCommand, Page, Tab},
     Meters, Studio, Tuner,
 };
 use gpui::{div, prelude::*, px, rgb, Context, Div, Stateful, Window};
@@ -228,7 +229,7 @@ impl Render for Studio {
         let short = size.height < px(790.);
         let narrow = size.width < px(1190.);
         let inspector = match self.rig.page {
-            Page::Practice | Page::Diagnostics => None,
+            Page::Practice | Page::Diagnostics | Page::Looper | Page::Midi => None,
             Page::Asset(slot, replace) => Some(self.asset_panel(slot, replace, cx)),
             Page::Routing | Page::Slots | Page::Compare | Page::Scenes | Page::Setlist => None,
             Page::Parameters => Some(self.inspector(cx)),
@@ -260,6 +261,10 @@ impl Render for Studio {
             self.route_page(short, cx)
         } else if self.rig.page == Page::Slots {
             self.slot_page(short, cx)
+        } else if self.rig.page == Page::Looper {
+            self.looper_page(short, cx)
+        } else if self.rig.page == Page::Midi {
+            self.midi_page(short, cx)
         } else if self.rig.page == Page::Practice {
             self.practice_page(short, narrow, cx)
         } else {
