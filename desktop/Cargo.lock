@@ -4101,9 +4101,11 @@ version = "0.2.0"
 dependencies = [
  "coremidi",
  "gpui",
+ "libc",
  "rifflumen",
  "rifflumen-ui",
  "rtrb",
+ "serde_json",
  "tempfile",
 ]
 

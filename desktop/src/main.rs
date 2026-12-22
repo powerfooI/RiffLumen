@@ -1,5 +1,7 @@
 //! Optional macOS GPUI client. The audio engine remains in rifflumen.
 mod art;
+#[cfg(feature = "profiling")]
+mod profile;
 mod rig;
 mod view;
 
@@ -22,7 +24,15 @@ struct Meters {
     limiting: bool,
 }
 impl Meters {
-    fn update(&mut self, levels: Option<Levels>) {
+    fn display(&self) -> ([f32; 3], f32, bool, bool) {
+        // level_meter displays the same empty bar below −60 dBFS. Continue
+        // tracking the decay and time even when the visual state is unchanged.
+        let bars = self.peaks.map(|p| if p < 0.001 { 0. } else { p });
+        (bars, self.reduction, self.limiting, self.last.is_some())
+    }
+
+    fn update(&mut self, levels: Option<Levels>) -> bool {
+        let before = self.display();
         if let Some(levels) = levels {
             let now = Instant::now();
             let decay = self
@@ -37,6 +47,7 @@ impl Meters {
         } else {
             *self = Self::default();
         }
+        self.display() != before
     }
 }
 
@@ -50,6 +61,7 @@ struct Tuner {
 struct Studio {
     rig: Rig,
     focus: FocusHandle,
+    panels: view::Panels,
     meters: Entity<Meters>,
     tuner: Entity<Tuner>,
     diagnostics: Entity<view::diagnostics::Stats>,
@@ -76,6 +88,7 @@ impl Studio {
         let mut studio = Self {
             focus,
             rig,
+            panels: view::Panels::new(cx),
             meters: cx.new(|_| Meters::default()),
             tuner: cx.new(|_| Tuner::default()),
             diagnostics: cx.new(|_| Default::default()),
@@ -105,10 +118,13 @@ impl Studio {
     }
     fn refresh_tuner(&mut self, cx: &mut Context<Self>) {
         let note = self.rig.session.tuner_note();
+        let live = self.rig.session.is_monitoring();
+        let lang = self.rig.language;
         self.tuner.update(cx, |t, cx| {
-            t.note = note;
-            t.live = self.rig.session.is_monitoring();
-            t.lang = self.rig.language;
+            if note.is_none() && t.note.is_none() && t.live == live && t.lang == lang {
+                return;
+            }
+            *t = Tuner { note, live, lang };
             cx.notify();
         });
     }
@@ -152,8 +168,9 @@ impl Studio {
         }
         if !self.rig.session.is_monitoring() {
             self.meters.update(cx, |m, cx| {
-                m.update(None);
-                cx.notify();
+                if m.update(None) {
+                    cx.notify();
+                }
             });
         }
         if !self.polling && (self.rig.session.is_monitoring() || self.rig.pending()) {
@@ -257,8 +274,9 @@ impl Studio {
         if live || self.meters.read(cx).last.is_some() {
             let levels = self.rig.session.take_levels();
             self.meters.update(cx, |m, cx| {
-                m.update(levels);
-                cx.notify();
+                if m.update(levels) {
+                    cx.notify();
+                }
             });
         }
         if self.rig.page == Page::Tuner {
@@ -435,29 +453,38 @@ fn options() -> Result<(PathBuf, Option<Language>, Option<usize>)> {
     Ok((home, lang, preset))
 }
 
+fn open_studio(cx: &mut App, rig: Rig, show: bool) -> gpui::WindowHandle<Studio> {
+    cx.on_window_closed(|cx| {
+        if cx.windows().is_empty() {
+            cx.quit()
+        }
+    })
+    .detach();
+    let bounds = Bounds::centered(None, size(px(1240.), px(798.)), cx);
+    cx.open_window(
+        WindowOptions {
+            show,
+            focus: show,
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(1000.), px(680.))),
+            ..Default::default()
+        },
+        move |window, cx| {
+            window.set_window_title("RiffLumen");
+            cx.new(|cx| Studio::new(rig, window, cx))
+        },
+    )
+    .expect("Open RiffLumen window")
+}
+
 fn main() -> Result<()> {
+    #[cfg(feature = "profiling")]
+    if std::env::args().nth(1).as_deref() == Some("--profile") {
+        return profile::run();
+    }
     let (home, lang, preset) = options()?;
     Application::new().run(move |cx: &mut App| {
-        cx.on_window_closed(|cx| {
-            if cx.windows().is_empty() {
-                cx.quit()
-            }
-        })
-        .detach();
-        let bounds = Bounds::centered(None, size(px(1240.), px(798.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(1000.), px(680.))),
-                ..Default::default()
-            },
-            move |window, cx| {
-                window.set_window_title("RiffLumen");
-                let rig = Rig::open(home, lang, preset);
-                cx.new(|cx| Studio::new(rig, window, cx))
-            },
-        )
-        .expect("Open RiffLumen window");
+        open_studio(cx, Rig::open(home, lang, preset), true);
         cx.activate(true);
     });
     Ok(())
@@ -479,4 +506,32 @@ fn meters_keep_pre_and_post_limiter_peaks_separate() {
     meters.update(None);
     assert_eq!(meters.peaks, [0.; 3]);
     assert!(!meters.limiting);
+}
+
+#[test]
+fn silent_meters_keep_polling_without_requesting_identical_frames() {
+    let mut meters = Meters::default();
+    let mut levels = Levels {
+        input: 0.,
+        output: 0.,
+        protected: 0.,
+        reduction_db: 0.,
+        limiting: false,
+    };
+    assert!(meters.update(Some(levels))); // monitor went live
+    assert!(!meters.update(Some(levels)));
+    levels.input = 0.0009;
+    assert!(!meters.update(Some(levels)));
+    levels.input = 0.25;
+    assert!(meters.update(Some(levels)));
+    levels.input = 0.;
+    meters.last = Some(Instant::now() - Duration::from_secs(3));
+    assert!(meters.update(Some(levels))); // draw the final empty bar
+    assert!(!meters.update(Some(levels)));
+    levels.limiting = true;
+    assert!(meters.update(Some(levels)));
+    levels.reduction_db = 1.;
+    assert!(meters.update(Some(levels)));
+    assert!(meters.update(None));
+    assert!(!meters.update(None));
 }

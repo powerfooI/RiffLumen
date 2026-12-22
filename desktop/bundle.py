@@ -11,10 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gallery", action="store_true", help="Build the standalone UI gallery")
-    gallery = parser.parse_args().gallery
+def build(gallery=False, destination=None):
     if sys.platform != "darwin":
         sys.exit("Build the app on macOS.")
     metadata = json.loads(subprocess.check_output(
@@ -29,7 +26,7 @@ def main():
         command.extend(["--example", "gallery"])
     subprocess.run(command, cwd=ROOT, check=True)
 
-    bundle = target / "bundles" / f"{name}.app"
+    bundle = (destination or target / "bundles") / f"{name}.app"
     contents = bundle / "Contents"
     executable = contents / "MacOS" / name
     executable.parent.mkdir(parents=True, exist_ok=True)
@@ -57,7 +54,14 @@ def main():
     (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
     subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
     subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
-    print(bundle)
+    return bundle
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gallery", action="store_true", help="Build the standalone UI gallery")
+    gallery = parser.parse_args().gallery
+    print(build(gallery))
 
 
 if __name__ == "__main__":

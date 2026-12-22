@@ -1,15 +1,14 @@
 //! Exercise the public session commands without manually publishing to Live.
 use super::*;
 use crate::{
-    audio::offline::{open, Driver},
+    audio::OfflineDriver as Driver,
     preset::{Kind, Pedal},
 };
 use std::time::{Duration, Instant};
 
 fn start(board: Preset, format: Format) -> (Session, Driver) {
     let mut session = Session::new(board, format, 0, vec![], vec![]);
-    let (monitor, mut driver) = open(format, session.board(), session.initial_controls()).unwrap();
-    session.attach(monitor).unwrap();
+    let mut driver = session.start_offline().unwrap();
     driver.block(&vec![0.; format.size]); // finish the startup gain ramp
     (session, driver)
 }
@@ -294,8 +293,8 @@ fn stopped_session_republishes_monitor_and_practice_settings_on_attach() -> Resu
     s.toggle_metronome();
     s.toggle_loop_control(LoopControl::Quantize)?;
     for _ in 0..2 {
-        let (monitor, mut driver) = open(format, s.board(), s.initial_controls())?;
-        s.attach(monitor)?;
+        let mut driver = s.start_offline()?;
+        assert!(s.start_offline().is_err());
         assert_eq!(driver.block(&[0.25; 128]), &[[0.; 2]; 128]);
         assert_eq!(s.monitor_status().unwrap().beat, 1);
         s.loop_action(crate::practice::looper::Action::Record)?;
@@ -534,8 +533,7 @@ fn cue_while_stopped_then_reamp_through_two_presets_without_changing_the_take() 
     assert_eq!(s.transport().region(), (block, 3. * block));
     assert!(s.transport().mix().repeat);
     s.cue(2. * block)?;
-    let (monitor, mut driver) = open(format, s.board(), s.initial_controls())?;
-    s.attach(monitor)?;
+    let mut driver = s.start_offline()?;
     driver.block(&[0.; 128]);
     assert!(!s.monitor_status().unwrap().playing);
     assert_eq!(s.playback_position(), 2. * block);

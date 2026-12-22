@@ -19,7 +19,12 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+profiling = ["rifflumen/offline-monitor", "dep:libc", "dep:serde_json"]
+
 [dependencies]
+libc = { version = "0.2", optional = true }
+serde_json = { version = "1", optional = true }
 gpui.workspace = true
 rifflumen-ui = { path = "crates/rifflumen-ui" }
 rifflumen = { path = "..", default-features = false, features = ["audio-devices", "media", "sharing"] }

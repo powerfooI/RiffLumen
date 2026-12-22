@@ -182,7 +182,7 @@ impl Rig {
         rig
     }
 
-    fn attach(
+    pub(crate) fn attach(
         mut session: Session,
         home: PathBuf,
         language: Option<Language>,

@@ -86,6 +86,19 @@ impl Session {
         Ok(())
     }
 
+    #[cfg(any(test, feature = "offline-monitor"))]
+    /// Start the regular monitor callbacks without opening any devices.
+    /// The caller supplies the clock and input. Stop with `Session::stop`.
+    pub fn start_offline(&mut self) -> Result<audio::OfflineDriver> {
+        if self.is_monitoring() {
+            return Err("Monitoring is already active".into());
+        }
+        let (monitor, driver) =
+            audio::offline::open(self.format(), self.board(), self.initial_controls())?;
+        self.attach(monitor)?;
+        Ok(driver)
+    }
+
     pub fn start(&mut self) -> Result<()> {
         if self.monitor.is_some() {
             return Ok(());

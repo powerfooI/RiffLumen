@@ -1,8 +1,10 @@
-//! Synchronous device substitute for session tests. Only device discovery,
+//! Synchronous device substitute for tests and profiling. Only device discovery,
 //! stream scheduling and the OS clock are outside the exercised audio path.
 use super::*;
 
-pub(crate) struct Driver {
+/// One caller feeds a mono block and receives the protected stereo output.
+/// Drop this driver when stopping the corresponding session.
+pub struct Driver {
     input: Callback<Input>,
     output: Callback<Output>,
     controls: Arc<Controls>,
@@ -36,12 +38,14 @@ pub(crate) fn open(
 }
 
 impl Driver {
-    pub(crate) fn block(&mut self, mono: &[f32]) -> &[Frame] {
+    /// The input length must equal the session block size.
+    pub fn block(&mut self, mono: &[f32]) -> &[Frame] {
         assert_eq!(mono.len(), self.block.len());
         self.input.feed(mono, 1, &self.controls);
         self.output
             .play(self.block.as_flattened_mut(), 2, &self.controls);
-        assert_eq!(self.controls.performance().xruns, 0);
+        #[cfg(test)]
+        assert_eq!(self.controls.xruns.load(Relaxed), 0);
         &self.block
     }
 }
