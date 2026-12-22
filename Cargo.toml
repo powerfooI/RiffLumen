@@ -14,6 +14,7 @@ description = "RiffLumen guitar and bass effects processor"
 default = ["terminal"]
 devices = ["audio-devices", "dep:midir"]
 audio-devices = ["dep:cpal"]
+offline-monitor = ["audio-devices"]
 sharing = ["dep:sha2"]
 media = ["dep:symphonia"]
 terminal = ["devices", "media", "sharing", "dep:crossterm", "dep:ratatui-core", "dep:ratatui-crossterm", "dep:unicode-width"]

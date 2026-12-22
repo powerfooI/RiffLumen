@@ -66,8 +66,7 @@ impl Studio {
             Icon::Play.before(r.text("Monitor", "开始监听"))
         };
         row()
-            .h(px(65.))
-            .flex_shrink_0()
+            .size_full()
             .border_b_1()
             .border_color(rgb(EDGE))
             .bg(rgb(SURFACE))
@@ -259,6 +258,8 @@ impl Studio {
 
 impl Render for Meters {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "profiling")]
+        crate::profile::METER_DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let [input, output, post] = self.peaks;
         row()
             .flex_1()

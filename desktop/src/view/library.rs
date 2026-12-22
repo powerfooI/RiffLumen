@@ -290,9 +290,7 @@ impl Studio {
             r.text("Open Practice to add audio.", "打开练习室添加音频。")
         };
         col()
-            .w(px(214.))
-            .flex_shrink_0()
-            .h_full()
+            .size_full()
             .border_r_1()
             .border_color(rgb(EDGE))
             .bg(rgb(SURFACE))

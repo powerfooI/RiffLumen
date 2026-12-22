@@ -1,6 +1,6 @@
 pub mod calibration;
 mod metrics;
-#[cfg(test)]
+#[cfg(any(test, feature = "offline-monitor"))]
 pub(crate) mod offline;
 use crate::{
     live::{self, Controller, Live},
@@ -14,6 +14,8 @@ use cpal::{
 };
 use crossbeam_utils::atomic::AtomicCell;
 pub use metrics::CallbackTime;
+#[cfg(any(test, feature = "offline-monitor"))]
+pub use offline::Driver as OfflineDriver;
 use rtrb::{Producer, RingBuffer};
 use std::{
     sync::{

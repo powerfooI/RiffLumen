@@ -223,8 +223,56 @@ impl Studio {
     }
 }
 
-impl Render for Studio {
+// A meter update needs a new frame, but does not change the library,
+// controls or signal chain. Reuse their layout and paint until Studio
+// notifies, the window changes, or a child view (e.g. the tuner) updates.
+struct Panel {
+    studio: gpui::WeakEntity<Studio>,
+    build: fn(&Studio, &Window, &mut Context<Studio>) -> Div,
+}
+
+impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.studio
+            .update(cx, |s, cx| (self.build)(s, window, cx))
+            .unwrap_or_else(|_| div())
+    }
+}
+
+pub(crate) struct Panels {
+    header: gpui::AnyView,
+    library: gpui::AnyView,
+    editor: gpui::AnyView,
+}
+
+impl Panels {
+    pub(crate) fn new(cx: &mut Context<Studio>) -> Self {
+        let studio = cx.entity();
+        let mut cache = |style, build| {
+            let panel = cx.new(|cx| {
+                cx.observe(&studio, |_, _, cx| cx.notify()).detach();
+                Panel {
+                    studio: studio.downgrade(),
+                    build,
+                }
+            });
+            gpui::AnyView::from(panel).cached(style)
+        };
+        let style = gpui::StyleRefinement::default;
+        Self {
+            header: cache(style().w_full().h(px(65.)).flex_shrink_0(), |s, _, cx| {
+                s.header(cx)
+            }),
+            library: cache(style().w(px(214.)).h_full().flex_shrink_0(), |s, w, cx| {
+                s.sidebar(w.viewport_size().height < px(790.), cx)
+            }),
+            editor: cache(style().h_full().flex_1().min_w_0(), Studio::editor),
+        }
+    }
+}
+
+impl Studio {
+    fn editor(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let size = window.viewport_size();
         let short = size.height < px(790.);
         let narrow = size.width < px(1190.);
@@ -271,6 +319,15 @@ impl Render for Studio {
             self.diagnostics_page(short, cx)
         };
         col()
+            .size_full()
+            .child(self.heading(narrow, cx))
+            .child(content)
+    }
+}
+
+impl Render for Studio {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        col()
             .relative()
             .size_full()
             .overflow_hidden()
@@ -279,21 +336,14 @@ impl Render for Studio {
             .text_size(px(14.))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e, w, cx| s.keys(e, w, cx)))
-            .child(self.header(cx))
+            .child(self.panels.header.clone())
             .child(
                 row()
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(self.sidebar(short, cx))
-                    .child(
-                        col()
-                            .h_full()
-                            .flex_1()
-                            .min_w_0()
-                            .child(self.heading(narrow, cx))
-                            .child(content),
-                    ),
+                    .child(self.panels.library.clone())
+                    .child(self.panels.editor.clone()),
             )
             .child(self.footer(cx))
             .map(|root| self.draw_overlays(root, cx))

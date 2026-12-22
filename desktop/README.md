@@ -206,8 +206,8 @@ The desktop client has its own Cargo workspace and lockfile to keep GPUI out of 
 
 ```sh
 cargo fmt --all --manifest-path desktop/Cargo.toml --check
-cargo clippy --workspace --locked --manifest-path desktop/Cargo.toml --all-targets -- -D warnings
-cargo test --workspace --locked --manifest-path desktop/Cargo.toml
+cargo clippy --workspace --locked --manifest-path desktop/Cargo.toml --all-features --all-targets -- -D warnings
+cargo test --workspace --locked --manifest-path desktop/Cargo.toml --all-features
 ```
 
 To exercise the macOS input path, run the optional test that creates a temporary virtual CoreMIDI source and sends messages to the desktop client.
@@ -217,3 +217,5 @@ cargo test --manifest-path desktop/Cargo.toml --locked -p rifflumen-desktop virt
 ```
 
 For the shared engine tests, see [local checks](../CONTRIBUTING.md#local-checks).
+
+Use the [macOS verification guide](VERIFICATION.md) to profile the desktop, check a local ZIP and test physical audio and MIDI devices.
