@@ -122,7 +122,9 @@ impl Studio {
         {
             controls = controls.child(self.parameter_control(fx.kind, i, value, tint, cx));
         }
-        let state = if fx.enabled {
+        let state = if r.session.locks().replaces(fx.kind) {
+            Icon::Ring.before(r.text("Global lock", "全局接管"))
+        } else if fx.enabled {
             Icon::Dot.before(r.text("Enabled", "已启用"))
         } else {
             Icon::Ring.before(r.text("Bypassed", "已旁通"))

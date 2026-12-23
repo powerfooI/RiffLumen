@@ -795,3 +795,90 @@ fn bar_sync_keeps_drums_out_of_the_recorded_phrase() -> Result<()> {
     assert!(file.into_samples::<f32>().all(|s| s.unwrap() == 0.));
     Ok(())
 }
+
+#[test]
+fn global_locks_override_once_on_start_recall_and_release() -> Result<()> {
+    use crate::dsp::locks::{Lock, Locks};
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let mut board = Preset::empty("A");
+    board.input_db = -12;
+    board.lanes[0].push(Pedal::new(Kind::Doubler).with(&[7, 100]));
+    let mut session = Session::new(board.clone(), format, 0, vec![], vec![]);
+    let mut locks = Locks::default();
+    locks.set(Lock::Doubler, Some([4, 100, 0]))?;
+    locks.set(Lock::Input, Some([6, 0, 0]))?;
+    session.set_locks(locks)?;
+    let mut driver = session.start_offline()?;
+    driver.block(&[0.; 128]);
+    let mut input = [0.; 128];
+    input[0] = 0.1;
+    let level = 0.1 * db(6.);
+    let frame = driver.block(&input)[0];
+    assert!((frame[0] - level).abs() < 1e-6 && frame[1] == 0.);
+    let mut next = Preset::empty("B");
+    next.input_db = -6;
+    session.recall_prepared(PreparedTone::new(next.clone(), format)?, None)?;
+    // The delayed right channel crosses the program boundary intact.
+    let frame = driver.block(&[0.; 128])[64];
+    assert!((frame[1] - level).abs() < 1e-6, "{frame:?}");
+    assert_eq!(session.board(), &next);
+    assert!(!session.dirty());
+    session.undo()?;
+    assert_eq!(session.board(), &board);
+    session.redo()?;
+    assert_eq!(session.locks(), locks);
+    session.set_locks(Locks::default())?;
+    driver.block(&[0.; 128]);
+    let frame = driver.block(&input)[0];
+    assert!((frame[0] - 0.1 * db(-6.)).abs() < 1e-6 && frame[0] == frame[1]);
+    assert_eq!(session.board(), &next);
+    Ok(())
+}
+
+#[test]
+fn global_gate_and_pitch_work_on_an_empty_rack_and_obey_bypass() -> Result<()> {
+    use crate::dsp::locks::{Lock, Locks};
+    let (mut session, mut driver) = start(
+        Preset::empty("A"),
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    let mut locks = Locks::default();
+    locks.set(Lock::Gate, Some([-10, 40, 70]))?;
+    session.set_locks(locks)?;
+    for _ in 0..32 {
+        driver.block(&[0.02; 128]);
+    }
+    assert!(driver.block(&[0.02; 128])[127][0].abs() < 0.001);
+    locks.set(Lock::Gate, None)?;
+    locks.set(Lock::Transpose, Some([12, 100, 0]))?;
+    session.set_locks(locks)?;
+    for _ in 0..32 {
+        driver.block(&[0.; 128]);
+    }
+    let mut crossings = 0;
+    let mut prev = 0.;
+    for n in 0..120 {
+        let data = std::array::from_fn::<_, 128, _>(|i| {
+            0.1 * (std::f32::consts::TAU * 1000. * (n * 128 + i) as f32 / 48000.).sin()
+        });
+        for &[sample, _] in driver.block(&data) {
+            if n >= 30 && prev < 0. && sample >= 0. {
+                crossings += 1;
+            }
+            prev = sample;
+        }
+    }
+    assert!((478..=482).contains(&crossings), "{crossings}");
+    session.set_bypassed(true);
+    driver.block(&[0.02; 128]);
+    assert_eq!(driver.block(&[0.02; 128])[60], [0.02; 2]);
+    assert!(locks.set(Lock::Transpose, Some([30, 100, 0])).is_err());
+    assert_eq!(session.history(), (0, 0));
+    Ok(())
+}

@@ -147,6 +147,7 @@ pub struct Session {
     bypass: bool,
     muted: bool,
     trails: bool,
+    locks: crate::dsp::locks::Locks,
     edits: Timeline,
     alternate: Option<Timeline>,
     side_b: bool,
@@ -197,6 +198,7 @@ impl Session {
             bypass: false,
             muted: false,
             trails: true,
+            locks: Default::default(),
             edits: Timeline::new(Revision {
                 saved: Arc::new(SavePoint {
                     board: board.clone(),

@@ -633,3 +633,32 @@ fn cancelled_import_and_failed_history_load_leave_files_and_timeline_intact() ->
 
 mod performance;
 mod stage;
+
+#[test]
+fn locks_survive_recall_and_restart_without_modifying_saved_presets() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let before = r.session.board().clone();
+    r.act(Action::Locks)?;
+    for lock in Lock::ALL {
+        r.act(ToggleLock(lock))?;
+    }
+    r.act(LockValue(Lock::Transpose, 0, -3))?;
+    r.act(Gain(Global::Input, 7))?;
+    assert_eq!(&before, r.session.board());
+    assert_eq!(r.session.history(), (0, 0));
+    r.act(Open(0))?;
+    settle(&mut r)?;
+    let locked = r.session.locks();
+    assert_eq!(locked.get(Lock::Input), Some([7, 0, 0]));
+    assert_eq!(locked.get(Lock::Transpose), Some([-3, 100, 0]));
+    assert_eq!(r.session.board(), &factory(0));
+    r.finish()?;
+    let mut r = open(tmp.path());
+    assert_eq!(r.session.locks(), locked);
+    r.act(UnlockAll)?;
+    assert_eq!(r.session.locks().count(), 0);
+    assert_eq!(r.session.board(), &factory(0));
+    assert!(!r.session.dirty());
+    Ok(())
+}

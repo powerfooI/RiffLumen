@@ -1,6 +1,7 @@
 //! Fixed-block stereo DSP. Only preparation and file export perform I/O.
 //! Distinct lanes own their history; no processor points back into an editor.
 mod level;
+pub mod locks;
 mod neural;
 mod rig;
 mod router;

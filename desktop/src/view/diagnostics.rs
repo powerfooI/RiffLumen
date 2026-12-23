@@ -39,9 +39,23 @@ impl Studio {
     fn gain_slider(&self, gain: Global, cx: &mut Context<Self>) -> ui::ValueControl {
         let r = &self.rig;
         let spec = gain.spec();
-        let current = gain.value(r.session.board());
+        let locked = r.session.locks().get(rifflumen::dsp::locks::Lock::Input);
+        let current = if gain == Global::Input {
+            locked.map(|v| v[0])
+        } else {
+            None
+        }
+        .unwrap_or_else(|| gain.value(r.session.board()));
         let (id, title, color) = if gain == Global::Input {
-            ("trim", r.text("Input trim", "输入增益"), MINT)
+            (
+                "trim",
+                if locked.is_some() {
+                    r.text("Input · locked", "输入 · 已锁定")
+                } else {
+                    r.text("Input trim", "输入增益")
+                },
+                MINT,
+            )
         } else {
             ("level", r.text("Preset output", "预设输出"), BLUE)
         };

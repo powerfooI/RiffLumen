@@ -1,6 +1,7 @@
 //! One control producer, one audio consumer. A single atomic slot coalesces
 //! rapid edits. Replaced graphs travel back through a bounded SPSC queue so
 //! their destructors never run inside `process`.
+use crate::dsp::locks::{GlobalFx, Locks};
 use crate::{
     dsp::{crossfade, ramp, Dynamics, Parameters},
     preset::Preset,
@@ -15,6 +16,7 @@ struct Edit {
     spill: bool,
     parameters: Parameters,
     listen_gain: f32,
+    locks: Locks,
 }
 type Mailbox = Arc<AtomicCell<Option<Box<Edit>>>>;
 const _: () = assert!(AtomicCell::<Option<Box<Edit>>>::is_lock_free());
@@ -25,10 +27,12 @@ pub struct Controller {
     next: Mailbox,
     retired: Consumer<Box<Edit>>,
     listen_gain: f32,
+    locks: Locks,
 }
 
 pub struct Live {
     active: Rack,
+    globals: GlobalFx,
     next: Mailbox,
     retired: Producer<Box<Edit>>,
     dry: Vec<Frame>,
@@ -43,7 +47,7 @@ pub struct Live {
 }
 
 pub fn prepare(preset: &Preset, format: Format, initial_gain: f32) -> Result<(Controller, Live)> {
-    prepare_with_trim(preset, format, initial_gain, 1.)
+    prepare_with_trim(preset, format, initial_gain, 1., Locks::default())
 }
 
 pub(crate) fn prepare_with_trim(
@@ -51,8 +55,11 @@ pub(crate) fn prepare_with_trim(
     format: Format,
     initial_gain: f32,
     listen_gain: f32,
+    locks: Locks,
 ) -> Result<(Controller, Live)> {
-    let active = Rack::prepare(preset, format)?;
+    locks.validate()?;
+    let mut active = Rack::prepare(preset, format)?;
+    active.initialize_locks(&locks.parameters(preset));
     let next = Arc::new(AtomicCell::new(None));
     let (tx, rx) = RingBuffer::new(4);
     Ok((
@@ -61,10 +68,12 @@ pub(crate) fn prepare_with_trim(
             format,
             next: next.clone(),
             retired: rx,
+            locks,
             listen_gain,
         },
         Live {
             active,
+            globals: GlobalFx::new(format, locks)?,
             next,
             retired: tx,
             dry: vec![[0.; 2]; format.size],
@@ -144,6 +153,15 @@ impl Controller {
         }
     }
 
+    #[cfg(feature = "audio-devices")]
+    pub(crate) fn set_locks(&mut self, locks: Locks) {
+        if self.locks != locks {
+            self.collect();
+            self.locks = locks;
+            self.queue(None, self.listen_gain, false);
+        }
+    }
+
     fn queue(&mut self, prepared: Option<Rack>, listen_gain: f32, spill: bool) {
         let pending = self.next.take();
         let spill = if prepared.is_some() {
@@ -151,12 +169,17 @@ impl Controller {
         } else {
             pending.as_ref().is_some_and(|e| e.spill)
         };
-        let rack = prepared.or_else(|| pending.and_then(|e| e.rack));
+        let mut rack = prepared.or_else(|| pending.and_then(|e| e.rack));
+        let parameters = self.locks.parameters(&self.preset);
+        if let Some(rack) = &mut rack {
+            rack.initialize_locks(&parameters);
+        }
         self.listen_gain = listen_gain;
         self.next.store(Some(Box::new(Edit {
             rack,
             spill,
-            parameters: Parameters::new(&self.preset),
+            parameters,
+            locks: self.locks,
             listen_gain,
         })));
     }
@@ -177,6 +200,11 @@ impl Live {
         } else {
             None
         };
+        if let Some(edit) = &pending {
+            self.globals
+                .update(edit.locks, self.active.format().rate, false);
+        }
+        self.globals.before(&mut self.active, data);
         let replaced = pending.as_ref().is_some_and(|e| e.rack.is_some());
         let mixing = self.remaining > 0;
         if mixing {
@@ -236,6 +264,7 @@ impl Live {
         if mixing {
             add(data, &self.trail_data);
         }
+        self.globals.after(&mut self.active, data);
         let wet = if bypass { 0. } else { 1. };
         if wet != 1. || self.mix != 1. {
             crossfade(&self.dry, data, self.mix, wet);

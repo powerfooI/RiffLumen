@@ -66,6 +66,7 @@ impl Studio {
                                 ("J", "Practice", "练习室"),
                                 ("L", "Open a backing track", "打开伴奏"),
                                 ("R", "Start or finish recording", "开始或结束录音"),
+                                ("F4", "Global locks", "全局锁定"),
                                 ("F9", "Diagnostics", "性能诊断"),
                                 ("G", "Measure in diagnostics", "在诊断页测量电平"),
                                 ("K", "Practice · Metronome", "练习室 · 节拍器"),

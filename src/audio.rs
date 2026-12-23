@@ -75,6 +75,7 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
 pub struct Controls {
     gain: AtomicU32,
     initial_listen: Option<f32>,
+    pub(crate) locks: crate::dsp::locks::Locks,
     input_times: metrics::Timings,
     output_times: metrics::Timings,
     overflows: AtomicU32,
@@ -572,7 +573,7 @@ fn prepare(
 ) -> Result<(Setup, Controller, Practice)> {
     let Format { size, rate } = format;
     let listen = controls.initial_listen.unwrap_or(1.);
-    let (controller, engine) = live::prepare_with_trim(preset, format, 1., listen)?;
+    let (controller, engine) = live::prepare_with_trim(preset, format, 1., listen, controls.locks)?;
     let (practice, player) = practice::pair(rate, size);
     let (tx, rx) = RingBuffer::new(size * 4);
     let setup = Setup {
@@ -700,6 +701,7 @@ mod tests {
             },
             1.,
             0.25,
+            Default::default(),
         )
         .unwrap();
         assert_eq!(engine.listen_gain, 0.25);

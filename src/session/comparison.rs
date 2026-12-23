@@ -131,13 +131,16 @@ impl Session {
                     .filter(|_| self.transport.reamp())
                     .cloned();
                 let format = self.format;
+                let locks = self.locks;
                 let preset = next.clone();
                 cmp.worker = Some(Job {
                     board: next.clone(),
                     stale: false,
                     thread: std::thread::Builder::new()
                         .name("preset-loudness".into())
-                        .spawn(move || loudness::measure(&preset, format, source.as_ref()))?,
+                        .spawn(move || {
+                            loudness::measure_with_locks(&preset, format, source.as_ref(), locks)
+                        })?,
                 });
             }
         }

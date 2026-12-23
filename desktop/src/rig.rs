@@ -11,6 +11,7 @@ mod routing;
 mod slots;
 mod stage;
 pub use practice::Jam;
+use rifflumen::dsp::locks::Lock;
 use rifflumen::{
     editor::{Change, Edit, Global, RouteControl, Slot},
     i18n::Language,
@@ -40,6 +41,7 @@ pub enum Page {
     Add(usize),
     Replace(Slot),
     Tuner,
+    Locks,
     Diagnostics,
     Practice,
     Asset(Slot, bool),
@@ -67,6 +69,10 @@ pub enum Action {
     Language,
     Tuner,
     Diagnostics,
+    Locks,
+    ToggleLock(Lock),
+    LockValue(Lock, usize, i16),
+    UnlockAll,
     Practice,
     PracticeCommand(Jam),
     Calibrate,
@@ -454,6 +460,17 @@ impl Rig {
         Err(self.text("No free copy name", "没有可用的副本名称").into())
     }
 
+    fn change_gain(&mut self, gain: Global, value: i16) -> Result<()> {
+        let mut locks = self.session.locks();
+        if gain == Global::Input && locks.get(Lock::Input).is_some() {
+            locks.set(Lock::Input, Some([value, 0, 0]))?;
+            self.session.set_locks(locks)?;
+        } else {
+            self.session.edit(Edit::Global(gain, Change::Set(value)))?;
+        }
+        Ok(())
+    }
+
     pub fn act(&mut self, action: Action) -> Result<()> {
         use Action::*;
         if self.needs_recovery() && !matches!(action, Recover(_) | Language) {
@@ -553,6 +570,33 @@ impl Rig {
                 Page::Practice
             }),
             PracticeCommand(cmd) => return self.jam(cmd),
+            Locks => self.set_page(if self.page == Page::Locks {
+                Page::Parameters
+            } else {
+                Page::Locks
+            }),
+            UnlockAll => session.set_locks(Default::default())?,
+            ToggleLock(lock) => {
+                let mut locks = session.locks();
+                locks.set(
+                    lock,
+                    locks
+                        .get(lock)
+                        .is_none()
+                        .then(|| lock.source(session.board())),
+                )?;
+                session.set_locks(locks)?;
+            }
+            LockValue(key, i, value) => {
+                let mut locks = session.locks();
+                if let Some(mut v) = locks.get(key) {
+                    if i < key.parameters().len() {
+                        v[i] = value;
+                        locks.set(key, Some(v))?;
+                        session.set_locks(locks)?;
+                    }
+                }
+            }
             Diagnostics => self.set_page(if self.page == Page::Diagnostics {
                 Page::Parameters
             } else {
@@ -564,14 +608,14 @@ impl Rig {
             }
             ApplyGain(gain) => {
                 if let Some(value) = self.suggested_gain(gain) {
-                    self.session.edit(Edit::Global(gain, Change::Set(value)))?;
+                    self.change_gain(gain, value)?;
                     self.calibration = Calibration::Idle;
                 }
             }
             GainGesture(gain, true) => session.begin_global_edit(gain),
             GainGesture(_, false) => session.finish_parameter_edit(),
             Gain(gain, value) => {
-                session.edit(Edit::Global(gain, Change::Set(value)))?;
+                self.change_gain(gain, value)?;
             }
             Route(input, device, channel) => {
                 if input {
@@ -761,7 +805,10 @@ impl Rig {
             Undo => self.history_step(HistoryStep::Undo)?,
             Redo => self.history_step(HistoryStep::Redo)?,
         }
-        self.schedule_levels(matches!(action, SetValue(..) | Gain(..) | Blend(..)));
+        self.schedule_levels(matches!(
+            action,
+            SetValue(..) | Gain(..) | LockValue(..) | Blend(..)
+        ));
         self.checkpoint(true)
     }
 }

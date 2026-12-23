@@ -46,6 +46,8 @@ pub(super) struct State {
     matching: bool,
     #[serde(default)]
     trails_off: bool,
+    #[serde(default)]
+    locks: crate::dsp::locks::Locks,
     compact: bool,
 }
 
@@ -73,6 +75,7 @@ impl State {
             shelf: snapshot.shelf.clone(),
             matching: ses.comparison().enabled,
             trails_off: !ses.trails(),
+            locks: ses.locks(),
             compact: snapshot.compact,
         };
         state
@@ -107,6 +110,7 @@ impl State {
             return Err(Diagnostic::InvalidSession.into());
         }
         state.shelf.validate()?;
+        state.locks.validate()?;
         let language = if explicit.language {
             None
         } else {
@@ -132,6 +136,7 @@ impl State {
             };
             ses.resume_from(state.board, saved, source)?;
         }
+        ses.set_locks(state.locks)?;
         ses.set_matching(state.matching);
         ses.set_trails(!state.trails_off);
         state.shelf.files(|p| home.join(p));

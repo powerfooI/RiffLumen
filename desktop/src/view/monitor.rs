@@ -158,6 +158,10 @@ impl Studio {
                 .gap_4()
                 .child(
                     col()
+                        .id("settings")
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(TILE)))
+                        .on_click(cx.listener(|s, _, _, cx| s.apply(Action::Locks, cx)))
                         .w(px(205.))
                         .pl_5()
                         .flex_shrink_0()
@@ -176,7 +180,24 @@ impl Studio {
                             ),
                             11.,
                             DIM,
-                        )),
+                        ))
+                        .child({
+                            let n = session.locks().count();
+                            let title = if n > 0 {
+                                format!("F4   {} · {n}", r.text("Locked", "已锁定"))
+                            } else {
+                                r.text("F4   Global locks", "F4   全局锁定").into()
+                            };
+                            mono(
+                                title,
+                                11.,
+                                if n > 0 || r.page == Page::Locks {
+                                    GOLD
+                                } else {
+                                    BLUE
+                                },
+                            )
+                        }),
                 )
                 .child(
                     row()
