@@ -910,3 +910,42 @@ fn format_change_is_atomic_while_live_or_after_an_edit() -> Result<()> {
     assert_eq!(driver.block(&[0.1; 64]).len(), 64);
     Ok(())
 }
+
+#[test]
+fn eq_drag_reaches_both_channels_and_undo_restores_flat_output() -> Result<()> {
+    let mut board = Preset::empty("Stereo EQ");
+    board.lanes[0].push(Pedal::new(Kind::Peq));
+    let slot = Slot { lane: 0, index: 0 };
+    let (mut s, mut driver) = start(
+        board,
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    // Exactly four cycles of 1.5 kHz per block, with ample headroom for a boost.
+    let sine =
+        std::array::from_fn::<_, 128, _>(|i| (std::f32::consts::TAU * i as f32 / 32.).sin() * 0.1);
+    driver.block(&sine);
+    s.begin_parameter_edit(slot, 9);
+    for values in [[3000, -4], [1500, 6]] {
+        s.edit(Edit::ParameterPair {
+            slot,
+            parameter: 9,
+            values,
+        })?;
+        let block = driver.block(&sine);
+        assert!((block[104][0] - 0.1).abs() > 0.001);
+    }
+    s.finish_parameter_edit();
+    assert_eq!(s.history(), (1, 0));
+    for v in driver.block(&sine)[104] {
+        assert!((v - 0.1 * db(6.)).abs() < 1e-5);
+    }
+    s.undo()?;
+    driver.block(&sine);
+    for (frame, expected) in driver.block(&sine).iter().zip(sine) {
+        assert_eq!(*frame, [expected; 2]);
+    }
+    Ok(())
+}

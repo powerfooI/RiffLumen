@@ -779,3 +779,39 @@ fn instruments_recall_locks_without_changing_the_program_and_survive_restart() -
     assert_eq!(r.session.locks(), locks);
     Ok(())
 }
+
+#[test]
+fn eq_point_drag_and_cut_edits_are_atomic_and_undoable() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let slot = Slot {
+        lane: 2,
+        index: r.session.board().lanes[2].len(),
+    };
+    r.act(Insert(Kind::Peq, slot))?;
+    let saved = r.session.board().clone();
+    let history = r.session.history().0;
+    r.act(Band(1))?;
+    r.act(Gesture(3, true))?;
+    for hz in [440, 570, 650] {
+        r.act(EqPoint(slot, 1, [hz, -5]))?;
+    }
+    r.act(Gesture(3, false))?;
+    assert_eq!(r.session.history().0, history + 1);
+    assert_eq!(
+        &slot.pedal(r.session.board()).unwrap().values[3..5],
+        &[650, -5]
+    );
+    r.act(Undo)?;
+    assert_eq!(&saved, r.session.board());
+    r.act(Redo)?;
+    r.set_exact(5, "1.4")?;
+    assert!(r.set_exact(5, "NaN").is_err());
+    assert_eq!(slot.pedal(r.session.board()).unwrap().values[5], 14);
+    r.set_exact(13, "16000")?;
+    r.set_exact(13, "OFF")?;
+    assert_eq!(slot.pedal(r.session.board()).unwrap().values[13], 20001);
+    r.act(Reset)?;
+    assert_eq!(&saved, r.session.board());
+    Ok(())
+}

@@ -1,0 +1,134 @@
+//! Log-frequency editor for the four bell sections. The curve describes
+//! their combined response with both cuts, not a live spectrum analyzer.
+use super::*;
+use rifflumen::{
+    dsp::peq::{Response, BANDS},
+    preset::Pedal,
+};
+use ui::{Curve, CurveEvent, Handle};
+
+const COLORS: [u32; BANDS] = [MINT, BLUE, GOLD, LILAC];
+const PLOT_DB: f32 = 18.;
+fn frequency(x: f32) -> f32 {
+    20. * 1000f32.powf(x)
+}
+fn position(hz: f32) -> f32 {
+    (hz / 20.).log10() / 3.
+}
+fn height(db: f32) -> f32 {
+    0.5 + db / (2. * PLOT_DB)
+}
+
+impl Studio {
+    pub(super) fn peq_editor(&self, slot: Slot, fx: &Pedal, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let selected = r.band;
+        let Some(response) = Response::from_pedal(fx, r.session.format().rate) else {
+            return div();
+        };
+        let curve = (0..=320)
+            .map(|i| height(response.gain_db(frequency(i as f32 / 320.))))
+            .collect();
+        let handles = COLORS
+            .iter()
+            .enumerate()
+            .map(|(i, &color)| Handle {
+                x: position(f32::from(fx.values[i * 3])),
+                y: height(f32::from(fx.values[i * 3 + 1])),
+                color,
+            })
+            .collect();
+        let plot = Curve::new(
+            ("peq", slot.lane * 64 + slot.index),
+            curve,
+            handles,
+            selected,
+            cx.listener(move |s, &event, _, cx| match event {
+                CurveEvent::Begin(i) => {
+                    s.rig.band = i;
+                    s.apply(Action::Gesture(i * 3, true), cx);
+                }
+                CurveEvent::Move(i, x, y) => {
+                    let hz = frequency(x).round() as i16;
+                    let gain = ((2. * y - 1.) * PLOT_DB).round() as i16;
+                    s.apply(Action::EqPoint(slot, i, [hz, gain]), cx);
+                }
+                CurveEvent::End => s.apply(Action::Gesture(0, false), cx),
+            }),
+        );
+        let mut tabs = row().gap_1().flex_shrink_0();
+        for (i, color) in COLORS.into_iter().chain([DIM]).enumerate() {
+            let title = if i == BANDS {
+                r.text("Cuts", "高低切").to_owned()
+            } else {
+                format!("B{}", i + 1)
+            };
+            tabs = tabs.child(
+                button(("band", i), title, color, Action::Band(i), cx)
+                    .h(px(25.))
+                    .flex_1()
+                    .bg(rgb(if selected == i { WIRE } else { TILE })),
+            );
+        }
+        let scale = row()
+            .justify_between()
+            .child(mono("20 Hz", 10., DIM))
+            .child(mono("200", 10., DIM))
+            .child(mono("2k", 10., DIM))
+            .child(mono("20k", 10., DIM));
+        let graph = col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .py_2()
+            .pl_3()
+            .gap_1()
+            .child(tabs)
+            .child(
+                row()
+                    .flex_1()
+                    .min_h_0()
+                    .gap_1()
+                    .child(
+                        col()
+                            .h_full()
+                            .justify_between()
+                            .items_end()
+                            .child(mono("+18", 10., SOFT))
+                            .child(mono("0", 10., SOFT))
+                            .child(mono("−18", 10., SOFT)),
+                    )
+                    .child(plot),
+            )
+            .child(scale.ml_5());
+        let mut controls = row().w(px(360.)).h_full().flex_shrink_0();
+        let first = selected * 3;
+        for (i, &value) in fx.values.iter().enumerate().skip(first).take(3) {
+            controls = controls.child(self.parameter_control(
+                Kind::Peq,
+                i,
+                value,
+                COLORS.get(selected).copied().unwrap_or(BLUE),
+                cx,
+            ));
+        }
+        row()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .child(graph)
+            .child(controls)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn frequency_axis_and_centers_round_trip() {
+        for hz in [20., 50., 100., 200., 400., 1600., 6400., 20000.] {
+            assert_eq!(frequency(position(hz)).round(), hz);
+        }
+        assert_eq!([height(-18.), height(0.), height(18.)], [0., 0.5, 1.]);
+    }
+}

@@ -69,6 +69,7 @@ Pass a plain caption, an `Icon`, or a caption with a leading or trailing icon to
 | Effects | `Pedal::tile`, `pedal_icon`, `PedalShape` | Map the effect type and attach selection and drag handlers |
 | Meters | `level_meter` | Pass linear amplitude and limiter state |
 | Tuning | `Pitch`, `Tuning`, `tuner` | Detect pitch and supply localized status text |
+| Curve editor | `Curve`, `Handle`, `CurveEvent` | Supply normalized samples and handles, map drag coordinates from the bottom left and group edits between Begin and End |
 | Waveform | `waveform` | Provide an array of peak bins and a normalized playhead position |
 
 Keep device polling and audio processing in the host. Prepare waveform peaks outside the render loop. Use a separate GPUI entity for frequently changing readouts so that updating a meter does not require rebuilding a whole pedalboard.

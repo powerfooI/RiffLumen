@@ -102,6 +102,8 @@ pub enum Action {
     Move(Slot, Slot),
     Gesture(usize, bool),
     SetValue(usize, i16),
+    Band(usize),
+    EqPoint(Slot, usize, [i16; 2]),
     Reset,
     Blend(i16),
     Undo,
@@ -134,6 +136,7 @@ pub struct Rig {
     pub stage: stage::Stage,
     pub midi: midi::Midi,
     pub selected: Option<Slot>,
+    pub band: usize,
     pub language: Language,
     pub tab: Tab,
     pub browser: browser::Browser,
@@ -221,6 +224,7 @@ impl Rig {
             stage: Default::default(),
             midi: Default::default(),
             selected: None,
+            band: 0,
             language: language.unwrap_or_default(),
             home,
             store: Some(store),
@@ -359,6 +363,17 @@ impl Rig {
             .and_then(|s| s.pedal(self.session.board()))
             .ok_or("Missing effect")?;
         let spec = fx.kind.parameters().get(index).ok_or("Missing parameter")?;
+        if fx.kind == Kind::Peq && spec.unit == "×0.1" {
+            let q = text
+                .trim()
+                .parse::<f32>()
+                .ok()
+                .filter(|v| (0.2..=10.).contains(v))
+                .ok_or_else(|| {
+                    self.text("Enter Q from 0.2 to 10.", "请输入 0.2 到 10 之间的 Q 值。")
+                })?;
+            return self.act(Action::SetValue(index, (q * 10.).round() as i16));
+        }
         let off = fx.kind.off_value(index);
         let disable = text.trim().eq_ignore_ascii_case("off");
         let v = if disable {
@@ -543,7 +558,7 @@ impl Rig {
         let session = &mut self.session;
         if !matches!(
             action,
-            SetValue(..) | Gesture(..) | GainGesture(..) | Gain(..)
+            SetValue(..) | EqPoint(..) | Gesture(..) | GainGesture(..) | Gain(..)
         ) {
             session.finish_parameter_edit();
         }
@@ -792,6 +807,21 @@ impl Rig {
                     session.finish_parameter_edit();
                 }
             }
+            Band(band) => self.band = band.min(rifflumen::dsp::peq::BANDS),
+            EqPoint(slot, band, values) => {
+                if Some(slot) == self.selected
+                    && band < rifflumen::dsp::peq::BANDS
+                    && slot
+                        .pedal(session.board())
+                        .is_some_and(|fx| fx.kind == Kind::Peq)
+                {
+                    session.edit(Edit::ParameterPair {
+                        slot,
+                        parameter: band * 3,
+                        values,
+                    })?;
+                }
+            }
             SetValue(parameter, value) => {
                 if let Some(slot) = self.selected {
                     let edit = Edit::Parameter {
@@ -835,7 +865,7 @@ impl Rig {
         }
         self.schedule_levels(matches!(
             action,
-            SetValue(..) | Gain(..) | LockValue(..) | Blend(..)
+            SetValue(..) | EqPoint(..) | Gain(..) | LockValue(..) | Blend(..)
         ));
         self.checkpoint(true)
     }

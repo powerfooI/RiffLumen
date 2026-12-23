@@ -19,7 +19,7 @@ pub fn family(k: Kind) -> (&'static str, u32) {
         GreenDrive | Distortion | Overdrive => ("DRV", 0x6fda93),
         Crunch | Strike | Brit2204 | Stack | Nam => ("AMP", GOLD),
         Speaker | Ir | V30 => ("CAB", 0xe2bf87),
-        Tilt | Eq | Peak | Wah | MagicWah | Sweep => ("FLT", 0xf88c83),
+        Tilt | Eq | Peq | Peak | Wah | MagicWah | Sweep => ("FLT", 0xf88c83),
         Chorus | Phaser | Tremolo | Flanger | Doubler | Pitch | Voices => ("MOD", 0xf898ca),
         Echo | Delay | Tape | StereoDelay | DualDelay => ("DLY", MINT),
         Reverb | Concert => ("REV", LILAC),

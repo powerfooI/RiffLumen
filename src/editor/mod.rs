@@ -40,6 +40,12 @@ pub enum Edit {
         to: Slot,
     },
     Toggle(Slot),
+    /// Both axes of a dragged point must reach the monitor in the same block.
+    ParameterPair {
+        slot: Slot,
+        parameter: usize,
+        values: [i16; 2],
+    },
     AdjustParameter {
         slot: Slot,
         parameter: usize,
@@ -134,6 +140,15 @@ impl Edit {
             Self::Toggle(slot) => {
                 let fx = slot.pedal_mut(board)?;
                 fx.enabled = !fx.enabled;
+            }
+            Self::ParameterPair {
+                slot,
+                parameter,
+                values,
+            } => {
+                for (offset, value) in values.into_iter().enumerate() {
+                    slot.adjust(board, parameter + offset, Change::Set(value))?;
+                }
             }
             Self::AdjustParameter {
                 slot,

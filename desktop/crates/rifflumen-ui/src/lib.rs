@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 mod components;
 mod controls;
+mod curve;
 mod drawing;
 mod feedback;
 mod icon;
@@ -14,6 +15,7 @@ pub use components::{
     MenuEvent,
 };
 pub use controls::{fader, knob, slider, ValueControl};
+pub use curve::{Curve, CurveEvent, Handle};
 pub use drawing::logo;
 pub use feedback::{context_menu, menu_item, toast, tooltip, Prompt};
 pub use icon::Icon;

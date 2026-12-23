@@ -3,6 +3,7 @@
 mod level;
 pub mod locks;
 mod neural;
+pub mod peq;
 mod rig;
 mod router;
 mod time;
@@ -87,6 +88,7 @@ enum Processor {
     Cabinet(Box<Cabinet>, rig::CabFilter),
     Drive(level::Drive),
     Filter(Box<level::Equalizer>),
+    Peq(Box<peq::Processor>),
     Dynamics(Dynamics),
     Delay(time::Delay),
     Reverb(time::Room),
@@ -146,6 +148,7 @@ impl Unit {
             }
             Gain | Pan | Volume => Processor::Level,
             Overdrive | Distortion => Processor::Drive(level::Drive::new(rate)),
+            Peq => Processor::Peq(Box::default()),
             Tilt | Eq | Peak | Wah | MagicWah => {
                 Processor::Filter(Box::new(level::Equalizer::new(rate)))
             }
@@ -214,6 +217,7 @@ impl Unit {
                 cabs.reset();
             }
             Processor::Drive(f) => *f = level::Drive::new(rate),
+            Processor::Peq(f) => **f = Default::default(),
             Processor::Filter(f) => **f = level::Equalizer::new(rate),
             Processor::Dynamics(f) => *f = Dynamics::new(rate),
             Processor::Delay(f) => f.reset(),
@@ -326,6 +330,7 @@ impl Unit {
                 let gain = p[2] * 0.02;
                 ramp(data, gain, gain);
             }
+            Processor::Peq(f) => f.run(data, rate, &self.values),
             Processor::Filter(f) => f.run(self.kind, data, rate, p),
             Processor::Dynamics(f) => f.run(self.kind, data, p),
             Processor::Delay(f) => f.run(self.kind, data, rate, p),

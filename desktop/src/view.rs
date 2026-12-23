@@ -2,6 +2,7 @@
 mod assets;
 mod chain;
 pub(crate) mod diagnostics;
+mod eq;
 mod instruments;
 mod keys;
 pub(crate) mod library;

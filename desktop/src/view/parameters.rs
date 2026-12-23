@@ -3,7 +3,7 @@ use super::*;
 use rifflumen_ui::{knob, MenuEvent};
 
 impl Studio {
-    fn parameter_control(
+    pub(super) fn parameter_control(
         &self,
         kind: Kind,
         i: usize,
@@ -59,7 +59,9 @@ impl Studio {
                 )
                 .into_any_element();
         }
-        let value = if kind.off_value(i) == Some(current) {
+        let value = if kind == Kind::Peq && spec.unit == "×0.1" {
+            format!("{:.1}", f32::from(current) / 10.)
+        } else if kind.off_value(i) == Some(current) {
             "OFF".to_owned()
         } else {
             format!("{current} {}", spec.unit)
@@ -108,20 +110,25 @@ impl Studio {
             return col();
         };
         let (family, tint) = art::family(fx.kind);
-        let mut controls = row()
-            .id(("knobs", slot.lane * 64 + slot.index))
-            .overflow_x_scroll()
-            .flex_1()
-            .min_h_0()
-            .justify_start();
-        for (i, &value) in fx
-            .values
-            .iter()
-            .take(fx.kind.parameters().len())
-            .enumerate()
-        {
-            controls = controls.child(self.parameter_control(fx.kind, i, value, tint, cx));
-        }
+        let controls = if fx.kind == Kind::Peq {
+            self.peq_editor(slot, fx, cx).into_any_element()
+        } else {
+            let mut controls = row()
+                .id(("knobs", slot.lane * 64 + slot.index))
+                .overflow_x_scroll()
+                .flex_1()
+                .min_h_0()
+                .justify_start();
+            for (i, &value) in fx
+                .values
+                .iter()
+                .take(fx.kind.parameters().len())
+                .enumerate()
+            {
+                controls = controls.child(self.parameter_control(fx.kind, i, value, tint, cx));
+            }
+            controls.into_any_element()
+        };
         let state = if r.session.locks().replaces(fx.kind) {
             Icon::Ring.before(r.text("Global lock", "全局接管"))
         } else if fx.enabled {

@@ -370,6 +370,9 @@ impl Session {
             let same = match &edit {
                 Edit::Parameter {
                     slot, parameter, ..
+                }
+                | Edit::ParameterPair {
+                    slot, parameter, ..
                 } => g.target == Target::Pedal(*slot, *parameter),
                 Edit::Global(global, _) => g.target == Target::Global(*global),
                 _ => false,

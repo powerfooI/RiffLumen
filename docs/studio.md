@@ -37,3 +37,13 @@ An instrument profile holds the input trim and any enabled global locks. For exa
 3. Choose **Load** to switch instruments. An unlocked effect in the profile follows the preset. The preset, master level, interface and sample rate stay as they were. Check the input gain when changing interfaces.
 4. When the settings match the selected profile its name appears in the footer. Editing a held value leaves the saved profile unchanged. Use **Update** to replace it after confirmation or **Load** to return to the saved values.
 5. Use **Rename** or **Delete** to manage up to 32 local profiles. Deleting the current profile leaves the sound in place. Choose **Global locks → Release all** to follow the preset again.
+
+## Four-band parametric equalizer
+
+Click **+** on **POST** and choose **4 Band PEQ** to shape the combined sound. To change only one path, add it to **A** or **B** instead. The new pedal starts flat with both cuts off. The existing single-band **Parametric EQ** stays available.
+
+1. Click **B1** through **B4** or a colored point. Drag left or right to choose a frequency from 20 Hz to 20 kHz. Drag up or down to boost or cut by up to 18 dB. One **⌘Z** undoes the whole drag.
+2. Set **Q** to control the width. Start at 1.0 for a broad adjustment. Raise it to isolate a narrow resonance. Click a number to type an exact value. Q runs from 0.2 to 10.0 in steps of 0.1.
+3. Open **Cuts** to roll off lows below 20–2,000 Hz or highs above 2,000–20,000 Hz. Both filters have a 12 dB per octave slope. Try a low cut at 75 Hz and a high cut at 9,000 Hz, then toggle the pedal to compare. Type **OFF** or double-click a cut knob to disable it.
+4. The gold line shows the combined filter response within the visible ±18 dB range. Each point shows its own band setting, so overlapping bands and cuts can move the line away from a point. Check the output meter when boosting several bands.
+5. Use **Save copy** to keep the settings in a preset. All 14 controls support scenes and MIDI mapping. In the terminal, press **X** and look for **4 Band PEQ** (or **PEQ4**) in the Tone column. A Q value of 10 in units of ×0.1 means 1.0.

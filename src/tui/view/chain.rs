@@ -37,7 +37,7 @@ const BANK: &[Group] = &[
         AMBER,
         &[Brit2204, Crunch, Strike, Nam, Stack, Speaker],
     ),
-    ("EQ", Language::tone, BLUE, &[V30, Ir, Tilt, Eq, Peak]),
+    ("EQ", Language::tone, BLUE, &[V30, Ir, Tilt, Eq, Peak, Peq]),
     (
         "MOD",
         Language::modulation,
@@ -94,6 +94,7 @@ fn name(kind: Kind, w: u16) -> &'static str {
         Strike => "UK800",
         Ir => "Cab",
         Eq => "3 EQ",
+        Peq => "PEQ4",
         Peak => "P-EQ",
         Chorus => "Cho",
         Flanger => "Flng",
