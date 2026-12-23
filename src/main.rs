@@ -176,12 +176,14 @@ fn run() -> Result<()> {
             Some("--echo") => echo = true,
             Some("--stereo") => stereo = true,
             Some("--rate") => {
+                settings.explicit.rate = true;
                 settings.rate = next()?
                     .to_string_lossy()
                     .parse()
                     .map_err(|_| lang.rate_range())?
             }
             Some("--buffer") => {
+                settings.explicit.buffer = true;
                 settings.size = next()?
                     .to_string_lossy()
                     .parse()

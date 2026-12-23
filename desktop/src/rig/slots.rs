@@ -29,7 +29,7 @@ impl Rig {
         let home = self.home.clone();
         self.set_page(Page::Slots);
         self.prepare(
-            move || Ok(std::array::from_fn(|i| ProgramSlot::read(&home, i + 1))),
+            move |_| Ok(std::array::from_fn(|i| ProgramSlot::read(&home, i + 1))),
             |r, slots: [ProgramSlot; PLUGIN_SLOTS]| {
                 r.slots = slots;
                 Ok(())
@@ -40,7 +40,7 @@ impl Rig {
     pub(super) fn read_slot(&mut self, n: usize) -> Result<()> {
         let home = self.home.clone();
         self.prepare(
-            move || PreparedTone::new(library::slot(&home, n)?, FORMAT),
+            move |format| PreparedTone::new(library::slot(&home, n)?, format),
             |r, tone| {
                 r.session.recall_prepared(tone, None)?;
                 r.recall_entry(None);

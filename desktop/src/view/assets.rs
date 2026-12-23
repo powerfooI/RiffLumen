@@ -92,7 +92,7 @@ impl Studio {
                         17.,
                         accent,
                     ))
-                    .child(mono(if is_ir { "WAV" } else { "48 kHz" }, 11., DIM))
+                    .child(mono(if is_ir { "WAV" } else { "NAM" }, 11., DIM))
                     .child(div().flex_1())
                     .child(ui::button(
                         "import-file",

@@ -150,6 +150,7 @@ fn resume_restores_unsaved_board_and_explicit_overrides_win() {
         board: true,
         language: true,
         gain: true,
+        ..Default::default()
     };
     assert!(matches!(cli.open_store(&f.0).access(), Access::Writable));
     assert_eq!(cli.session.board(), &factory(1));

@@ -882,3 +882,31 @@ fn global_gate_and_pitch_work_on_an_empty_rack_and_obey_bypass() -> Result<()> {
     assert_eq!(session.history(), (0, 0));
     Ok(())
 }
+
+#[test]
+fn format_change_is_atomic_while_live_or_after_an_edit() -> Result<()> {
+    let board = Preset::empty("A");
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let next = Format {
+        rate: 44100,
+        size: 64,
+    };
+    let (mut session, mut driver) = start(board.clone(), format);
+    assert!(session
+        .apply_format(PreparedTone::new(board.clone(), next)?)
+        .is_err());
+    assert_eq!(session.format(), format);
+    assert_eq!(driver.block(&[0.1; 128]).len(), 128);
+    session.stop()?;
+    let other = Preset::empty("B");
+    assert!(session
+        .apply_format(PreparedTone::new(other, next)?)
+        .is_err());
+    session.apply_format(PreparedTone::new(board, next)?)?;
+    let mut driver = session.start_offline()?;
+    assert_eq!(driver.block(&[0.1; 64]).len(), 64);
+    Ok(())
+}

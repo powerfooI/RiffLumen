@@ -104,7 +104,7 @@ impl Screen<'_> {
         self.hits.push((rect, Hit::Key(KeyCode::Char(key))));
     }
 
-    fn header(&mut self, p: &Panel, s: &Settings, pad: u16, h: u16) {
+    fn header(&mut self, p: &Panel, _s: &Settings, pad: u16, h: u16) {
         let w = self.buf.area.width;
         let y = h / 2;
         self.paint(Rect::new(0, 0, w, h), BAR);
@@ -177,7 +177,8 @@ impl Screen<'_> {
                 if xruns > 0 { RED } else { DIM },
             );
         }
-        let info = format!("{} kHz   {} fr", s.rate as f32 / 1000., s.size);
+        let format = p.session.format();
+        let info = format!("{} kHz   {} fr", format.rate as f32 / 1000., format.size);
         if right >= pad + 37 + width(&info) {
             right -= width(&info) + 3;
             self.text(right, y, width(&info), &info, DIM);

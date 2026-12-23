@@ -1,6 +1,7 @@
 //! Desktop selections and actions. Session owns the board and all audio changes.
 mod assets;
 mod browser;
+pub(crate) mod format;
 mod loading;
 mod looper;
 mod midi;
@@ -42,6 +43,7 @@ pub enum Page {
     Replace(Slot),
     Tuner,
     Locks,
+    Audio,
     Diagnostics,
     Practice,
     Asset(Slot, bool),
@@ -73,6 +75,10 @@ pub enum Action {
     ToggleLock(Lock),
     LockValue(Lock, usize, i16),
     UnlockAll,
+    Audio,
+    StudioSettings,
+    DraftFormat(Format),
+    ApplyFormat,
     Practice,
     PracticeCommand(Jam),
     Calibrate,
@@ -132,6 +138,7 @@ pub struct Rig {
     pub audition: Option<rifflumen::session::Audition>,
     job: Option<loading::Job>,
     pub page: Page,
+    pub proposed: Format,
     pub entries: Vec<Entry>,
     pub shelf: Shelf,
     pub message: String,
@@ -200,10 +207,11 @@ impl Rig {
             Overrides {
                 board,
                 language: language.is_some(),
-                gain: false,
+                ..Default::default()
             },
         );
         let mut rig = Self {
+            proposed: session.format(),
             session,
             stage: Default::default(),
             midi: Default::default(),
@@ -570,11 +578,19 @@ impl Rig {
                 Page::Practice
             }),
             PracticeCommand(cmd) => return self.jam(cmd),
-            Locks => self.set_page(if self.page == Page::Locks {
+            Locks => self.set_page(Page::Locks),
+            StudioSettings => self.set_page(if matches!(self.page, Page::Locks | Page::Audio) {
                 Page::Parameters
             } else {
                 Page::Locks
             }),
+            Audio => {
+                self.proposed = session.format();
+                self.set_page(Page::Audio);
+            }
+            DraftFormat(next) if self.page == Page::Audio => self.proposed = next,
+            ApplyFormat if self.page == Page::Audio => return self.apply_format(),
+            DraftFormat(_) | ApplyFormat => return Ok(()),
             UnlockAll => session.set_locks(Default::default())?,
             ToggleLock(lock) => {
                 let mut locks = session.locks();

@@ -245,16 +245,26 @@ impl Session {
     /// Resume an edited snapshot without modifying its source file or
     /// adding the initial program to the undo stack.
     pub fn resume(&mut self, board: Preset, saved: Preset) -> Result<()> {
-        self.resume_from(board, saved, None)
+        self.resume_from(board, saved, None, self.format)
     }
     pub(crate) fn resume_from(
         &mut self,
         board: Preset,
         saved: Preset,
         source: Option<Entry>,
+        format: Format,
     ) -> Result<()> {
         saved.validate()?;
-        self.publish(&board)?;
+        if self.format == format {
+            self.publish(&board)?;
+        } else {
+            if self.is_monitoring() {
+                return Err("Cannot resume another format while monitoring".into());
+            }
+            Rack::prepare(&board, format)?;
+            self.format = format;
+            self.comparison.reset_source();
+        }
         let source = source.or_else(|| factory_source(&saved));
         self.edits = Timeline::new(Revision {
             board,

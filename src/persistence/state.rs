@@ -48,6 +48,8 @@ pub(super) struct State {
     trails_off: bool,
     #[serde(default)]
     locks: crate::dsp::locks::Locks,
+    #[serde(default)]
+    format: Option<crate::Format>,
     compact: bool,
 }
 
@@ -76,6 +78,7 @@ impl State {
             matching: ses.comparison().enabled,
             trails_off: !ses.trails(),
             locks: ses.locks(),
+            format: Some(ses.format()),
             compact: snapshot.compact,
         };
         state
@@ -116,6 +119,14 @@ impl State {
         } else {
             Some(Language::parse(&state.language)?)
         };
+        let mut format = state.format.unwrap_or(ses.format());
+        if explicit.rate {
+            format.rate = ses.format().rate;
+        }
+        if explicit.buffer {
+            format.size = ses.format().size;
+        }
+        format.validate()?;
         // Validate every fallible part before replacing the current preferences.
         if !explicit.board {
             let saved = state.saved.unwrap_or_else(|| state.board.clone());
@@ -134,7 +145,12 @@ impl State {
                 }
                 _ => None,
             };
-            ses.resume_from(state.board, saved, source)?;
+            ses.resume_from(state.board, saved, source, format)?;
+        } else if format != ses.format() {
+            ses.apply_format(crate::session::PreparedTone::new(
+                ses.board().clone(),
+                format,
+            )?)?;
         }
         ses.set_locks(state.locks)?;
         ses.set_matching(state.matching);

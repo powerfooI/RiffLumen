@@ -26,6 +26,8 @@ pub struct Overrides {
     pub board: bool,
     pub language: bool,
     pub gain: bool,
+    pub rate: bool,
+    pub buffer: bool,
 }
 
 /// Borrow the active values. Only an actual checkpoint builds an owned snapshot.

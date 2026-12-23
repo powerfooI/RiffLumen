@@ -31,6 +31,20 @@ pub struct Audition {
 }
 
 impl Session {
+    /// Publish a validated format only for the board used by the worker.
+    /// Live streams own fixed-size buffers and cannot be resized in place.
+    pub fn apply_format(&mut self, prepared: PreparedTone) -> Result<()> {
+        if self.is_monitoring() {
+            return Err("Stop monitoring before changing the audio format".into());
+        }
+        if &prepared.board != self.board() {
+            return Err("Preset changed during format preparation".into());
+        }
+        self.format = prepared.rack.format();
+        self.comparison.reset_source();
+        Ok(())
+    }
+
     fn install(&mut self, tone: PreparedTone, recall: bool) -> Result<Preset> {
         self.install_with_trim(tone, recall, self.comparison.trim)
     }

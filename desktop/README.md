@@ -1,6 +1,6 @@
 # RiffLumen for macOS
 
-The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio currently runs at 48 kHz with a 128-frame buffer. The looper, drums and MIDI mappings share their controls and preset format with the terminal app.
+The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio defaults to 48 kHz with a 128-frame buffer. Press **F4** for [studio settings](../docs/studio.md), including global locks and the audio format. The looper, drums and MIDI mappings share their controls and preset format with the terminal app.
 
 ## Launch
 

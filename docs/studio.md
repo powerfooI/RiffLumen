@@ -16,3 +16,14 @@ In RiffLumen Desktop press **F4** or click the lower left block next to the mete
 | Doubler | A single stereo delay after the rack. Width controls the right channel delay. Start at 18 ms and 35% mix. |
 
 Each effect starts with the first enabled pedal of the same type or its standard settings. Transpose starts at unison if absent. Custom Gate uses different controls, so locking the gate on a Custom Gate board starts with standard Noise Gate settings. The global stages have fixed positions. Locking an effect can change its sound if the original pedal was in a different position or on a parallel branch. The dry recording, tuner, backing track and metronome remain independent.
+
+## Audio format
+
+Open **F4 → Audio format**. The upper left value is the applied format. The highlighted buttons and time per block preview your selection.
+
+1. Choose 44.1, 48 or 96 kHz and 64, 128, 256 or 512 frames. Start at 48 kHz / 128 frames. Use the sample rate expected by the active NAM model.
+2. Check both device indicators. RiffLumen reads advertised ranges at device discovery. An unknown range needs verification when the stream starts. Even an advertised combination can fail when another app controls the device.
+3. Save any loop and finish recording before stopping monitoring. Select **Apply** while stopped. RiffLumen prepares the current rack on a worker before committing. A model error leaves the previous format and board intact. Press **Esc** to discard a pending change or **Defaults** and **Apply** to restore the starting format.
+4. Start monitoring and check **F9**. For example, a 128-frame block at 48 kHz gives the processor about 2.67 ms. Total round-trip latency also includes device and queue delays. Try 256 frames if XRUNs increase.
+
+The desktop and terminal restore the last applied format from the session. Explicit terminal `--rate` and `--buffer` options override their respective saved fields. Plugin instances follow the host.
