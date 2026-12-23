@@ -280,13 +280,12 @@ impl Studio {
             .child(title);
         if !active {
             return panel.child(
-                col()
+                ui::panel()
                     .flex_1()
                     .items_center()
                     .justify_center()
-                    .rounded_xl()
-                    .bg(rgb(SURFACE))
                     .gap_4()
+                    .child(ui::emblem(Icon::Double, BLUE))
                     .child(strong(
                         r.text("Path B is empty", "B 路尚未添加效果器"),
                         18.,

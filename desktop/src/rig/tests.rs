@@ -238,6 +238,25 @@ fn named_save_rename_and_overwrite_are_distinct_and_preserve_favorites() -> Resu
 }
 
 #[test]
+fn reselecting_the_current_effect_preserves_edits_and_history() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let slot = r.selected.unwrap();
+    let kind = slot.pedal(r.session.board()).unwrap().kind;
+    r.act(SetValue(0, 76))?;
+    r.act(PickReplacement(slot))?;
+    let edited = r.session.board().clone();
+    let history = r.session.history();
+    r.act(Replace(kind, slot))?;
+    assert!(r.page == Page::Parameters);
+    assert_eq!(r.selected, Some(slot));
+    assert_eq!(slot.pedal(r.session.board()).unwrap().values[0], 76);
+    assert_eq!(r.session.board(), &edited);
+    assert_eq!(r.session.history(), history);
+    Ok(())
+}
+
+#[test]
 fn duplicate_and_replace_are_atomic_and_undoable() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut r = open(tmp.path());
@@ -506,6 +525,10 @@ fn cabinet_insert_and_cancel_do_not_consume_undo_or_change_the_target() -> Resul
     assert_eq!(r.selected, Some(at));
     assert_eq!(r.session.history(), (1, 0));
     assert!(r.message.contains("48000"));
+    r.act(PickReplacement(at))?;
+    r.act(Replace(Kind::Ir, at))?;
+    assert!(r.page == Page::Asset(at, true));
+    assert_eq!(r.session.history(), (1, 0));
     Ok(())
 }
 

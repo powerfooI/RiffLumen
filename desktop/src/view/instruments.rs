@@ -76,8 +76,8 @@ impl Studio {
                 .child(strong(r.text("Saved instruments","已保存的乐器"),15.,FG))
                 .child(mono(format!("{n:02} / {MAX_INSTRUMENTS}"),12.,DIM)));
         if n == 0 {
-            return body.child(col().flex_1().items_center().justify_center().gap_3().rounded_xl().bg(rgb(SURFACE))
-                .child(mono("01   /   02   /   03",14.,MINT))
+            return body.child(ui::panel().flex_1().items_center().justify_center().gap_3()
+                .child(ui::emblem(Icon::Input,MINT))
                 .child(strong(r.text("Set up your first instrument","添加第一把琴"),19.,FG))
                 .child(label(r.text("Calibrate the input in F9, choose global locks, then save a name for this guitar or bass.","在 F9 页面校准输入，选择全局锁定项，再为这把吉他或贝斯命名保存。"),14.,DIM)));
         }

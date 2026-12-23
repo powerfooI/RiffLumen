@@ -2,7 +2,7 @@ use super::*;
 use rifflumen_ui::{pedal_icon, Pedal};
 
 #[derive(Clone, Copy)]
-enum Drag {
+pub(super) enum Drag {
     Pedal(Slot, Kind),
     New(Kind),
 }
@@ -238,94 +238,5 @@ impl Studio {
                     .child(div().h(px(1.)).bg(rgb(DIVIDER)))
                     .child(self.path(2, short, narrow, cx)),
             )
-    }
-
-    pub(super) fn palette(&self, lane: usize, cx: &mut Context<Self>) -> Div {
-        let r = &self.rig;
-        let at = Slot {
-            lane,
-            index: r.session.board().lanes[lane].len(),
-        };
-        let replace = if let Page::Replace(slot) = r.page {
-            Some(slot)
-        } else {
-            None
-        };
-        let mut choices = row()
-            .id("choices")
-            .items_start()
-            .flex_wrap()
-            .overflow_y_scroll()
-            .min_h_0()
-            .gap(px(5.));
-        for (i, &kind) in Kind::ALL.iter().enumerate() {
-            let (family, color) = art::family(kind);
-            let action =
-                replace.map_or(Action::Insert(kind, at), |slot| Action::Replace(kind, slot));
-            choices = choices.child(
-                row()
-                    .id(("new", i))
-                    .px_2()
-                    .gap_2()
-                    .h(px(27.))
-                    .rounded_md()
-                    .bg(rgb(TILE))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(EDGE)))
-                    .child(mono(family, 11., color))
-                    .child(strong(kind.name(), 13., FG))
-                    .on_click(cx.listener(move |s, _, _, cx| s.apply(action, cx)))
-                    .when(replace.is_none(), |s| {
-                        s.on_drag(Drag::New(kind), |d, _, _, cx| cx.new(|_| *d))
-                    }),
-            );
-        }
-        col()
-            .size_full()
-            .px_5()
-            .pb_3()
-            .child(
-                row()
-                    .h(px(51.))
-                    .flex_shrink_0()
-                    .gap_4()
-                    .child(strong(
-                        format!(
-                            "{}   /   {}",
-                            LANES[lane],
-                            if let Some(fx) = replace.and_then(|s| s.pedal(r.session.board())) {
-                                format!("{} {}", r.text("Replace", "替换"), fx.kind.name())
-                            } else {
-                                r.text("Effect bank", "效果器库").to_owned()
-                            }
-                        ),
-                        16.,
-                        FG,
-                    ))
-                    .child(label(
-                        if replace.is_some() {
-                            r.text(
-                                "Choose a new effect for this slot",
-                                "选择一个新效果器替换当前模块",
-                            )
-                        } else {
-                            r.text(
-                                "Click to append or drag onto the chain",
-                                "点击添加至末尾，或拖到链中指定位置",
-                            )
-                        },
-                        13.,
-                        DIM,
-                    ))
-                    .child(div().flex_1())
-                    .child(button(
-                        "back",
-                        Icon::Close.before("Esc"),
-                        DIM,
-                        Action::Back,
-                        cx,
-                    )),
-            )
-            .child(choices)
     }
 }

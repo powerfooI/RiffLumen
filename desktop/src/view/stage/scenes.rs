@@ -23,9 +23,14 @@ impl Studio {
                         v.child(status_label(r.text("Current", "当前"), tint))
                     }),
             )
-            .child(strong(name, if short { 21. } else { 26. }, FG));
+            .child(strong(name, if short { 18. } else { 22. }, FG));
         if let Some(levels) = scene {
-            let mut values = col().gap_2();
+            let mut values =
+                col()
+                    .gap_2()
+                    .bg(rgb(WELL))
+                    .rounded_md()
+                    .p(px(if short { 8. } else { 13. }));
             for (name, value) in [
                 (
                     r.text("Input", "输入增益"),
@@ -84,65 +89,83 @@ impl Studio {
                 col()
                     .items_center()
                     .justify_center()
-                    .h(px(if short { 105. } else { 155. }))
+                    .h(px(if short { 90. } else { 140. }))
                     .bg(rgb(RECESSED))
                     .rounded_lg()
                     .gap_2()
-                    .child(mono("—", 22., SOFT))
-                    .child(label(r.text("Empty scene", "空场景"), 13., DIM)),
+                    .child(ui::emblem(Icon::Plus, tint))
+                    .child(label(
+                        r.text("Store current tone", "存入当前音色"),
+                        13.,
+                        DIM,
+                    ))
+                    .id(("empty-store", i))
+                    .when(!r.loading(), |v| {
+                        v.cursor_pointer()
+                            .hover(|s| s.bg(rgb(TILE)))
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                cx.stop_propagation();
+                                s.store_scene(i, w, cx)
+                            }))
+                    }),
             );
         }
         let enabled = !r.loading();
-        card.child(
-            col()
-                .gap_2()
-                .child(
-                    action_button(
-                        ("recall-scene", i),
-                        if current {
-                            r.text("Current scene", "当前场景")
-                        } else {
-                            r.text("Recall", "调用场景")
-                        },
-                        tint,
-                        Action::Stage(Cue::Recall(i)),
-                        scene.is_some() && !current && enabled,
-                        cx,
-                    )
-                    .w_full()
-                    .when(current, |v| v.bg(rgb(RECESSED))),
-                )
-                .child(
-                    row()
-                        .gap_2()
-                        .child(
-                            ui::button(
-                                ("store-scene", i),
-                                if scene.is_some() {
-                                    r.text("Replace…", "覆盖…")
-                                } else {
-                                    r.text("Store", "存入")
-                                },
-                                FG,
-                                enabled,
-                                cx.listener(move |s, _, w, cx| s.store_scene(i, w, cx)),
-                            )
-                            .flex_1(),
+        card.when(scene.is_some(), |card| {
+            card.child(
+                col()
+                    .gap_2()
+                    .child(
+                        action_button(
+                            ("recall-scene", i),
+                            if current {
+                                r.text("Current scene", "当前场景")
+                            } else {
+                                r.text("Recall", "调用场景")
+                            },
+                            tint,
+                            Action::Stage(Cue::Recall(i)),
+                            scene.is_some() && !current && enabled,
+                            cx,
                         )
-                        .child(
-                            ui::button(
-                                ("clear-scene", i),
-                                r.text("Clear…", "清空…"),
-                                RED,
-                                scene.is_some() && enabled,
-                                cx.listener(move |s, _, w, cx| {
-                                    s.open_prompt(Form::ClearScene(i), w, cx)
-                                }),
+                        .w_full()
+                        .when(current, |v| v.bg(rgb(RECESSED))),
+                    )
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(
+                                ui::button(
+                                    ("store-scene", i),
+                                    if scene.is_some() {
+                                        r.text("Replace…", "覆盖…")
+                                    } else {
+                                        r.text("Store", "存入")
+                                    },
+                                    FG,
+                                    enabled,
+                                    cx.listener(move |s, _, w, cx| s.store_scene(i, w, cx)),
+                                )
+                                .flex_1(),
                             )
-                            .flex_1(),
-                        ),
-                ),
-        )
+                            .child(
+                                ui::button(
+                                    ("clear-scene", i),
+                                    r.text("Clear…", "清空…"),
+                                    RED,
+                                    scene.is_some() && enabled,
+                                    cx.listener(move |s, _, w, cx| {
+                                        s.open_prompt(Form::ClearScene(i), w, cx)
+                                    }),
+                                )
+                                .flex_1(),
+                            ),
+                    ),
+            )
+        })
+        .when(scene.is_none(), |card| {
+            card.child(mono(r.text("EMPTY", "空场景"), 11., SOFT))
+        })
         .id(("scene", i))
         .cursor_pointer()
         .on_click(cx.listener(move |s, _, _, cx| {

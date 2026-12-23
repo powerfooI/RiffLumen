@@ -4,7 +4,7 @@ use crate::{
     mono, row, strong,
     theme::*,
 };
-use gpui::{canvas, div, prelude::*, px, rgb, Div, SharedString};
+use gpui::{canvas, prelude::*, px, rgb, Div, SharedString};
 use std::sync::Arc;
 
 fn dbfs(linear: f32) -> f32 {
@@ -30,17 +30,31 @@ pub fn level_meter(name: impl Into<SharedString>, linear: f32, limiting: bool) -
         .w_full()
         .child(mono(name, CAPTION, DIM).w(px(31.)))
         .child(
-            div()
-                .flex_1()
-                .h(px(6.))
-                .bg(rgb(EDGE))
-                .rounded_sm()
-                .overflow_hidden()
-                .child(div().h_full().w(gpui::relative(f)).bg(rgb(if warning {
-                    GOLD
-                } else {
-                    MINT
-                }))),
+            canvas(
+                |_, _, _| (),
+                move |b, _, w, _| {
+                    let width = f32::from(b.size.width);
+                    let mut p = Pen {
+                        w,
+                        origin: b.origin,
+                    };
+                    p.rect([0., 0., width, 6.], 1., rgb(EDGE));
+                    if f > 0. {
+                        p.rect(
+                            [0., 0., width * f, 6.],
+                            1.,
+                            rgb(if warning { GOLD } else { MINT }),
+                        );
+                    }
+                    // Ten dB divisions and finer subdivisions in the last 10 dB.
+                    for cut in [50., 40., 30., 20., 10., 6., 3.] {
+                        let x = (width * (1. - cut / 60.)).round();
+                        p.rect([x, 0., 1., 6.], 0., rgb(WELL));
+                    }
+                },
+            )
+            .flex_1()
+            .h(px(6.)),
         )
         .child(
             mono(value, CAPTION, if warning { GOLD } else { DIM })
@@ -92,9 +106,12 @@ pub fn tuner(note: Option<Pitch>, status: impl Into<SharedString>) -> Div {
         .gap_5()
         .child(
             col()
+                .bg(rgb(WELL))
+                .rounded_lg()
+                .py_3()
                 .w(px(158.))
                 .items_center()
-                .child(strong(name, 49., color))
+                .child(strong(name, 44., color))
                 .child(mono(frequency, 14., FG)),
         )
         .child(
@@ -143,7 +160,8 @@ pub fn waveform(peaks: Arc<[f32]>, position: f32, tint: u32) -> impl IntoElement
                     .filter(|v| v.is_finite())
                     .fold(0_f32, |p, v| p.max(v.abs()))
                     .min(1.);
-                let height = (peak * h).max(1.);
+                // A square-root display scale keeps quieter passages visible.
+                let height = (peak.sqrt() * h).max(1.);
                 let x = i as f32 * w / columns as f32;
                 p.rect(
                     [

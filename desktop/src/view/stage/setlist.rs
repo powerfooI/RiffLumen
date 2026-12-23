@@ -15,7 +15,7 @@ impl Studio {
                 .px_3()
                 .gap_3()
                 .rounded_md()
-                .bg(rgb(if selected { WARM } else { RECESSED }))
+                .bg(rgb(if selected { SELECTED } else { RECESSED }))
                 .hover(|v| v.bg(rgb(EDGE)))
                 .cursor_pointer()
                 .child(mono(
@@ -81,7 +81,7 @@ impl Studio {
                     .rounded_xl()
                     .bg(rgb(SURFACE))
                     .gap_4()
-                    .child(mono("01    ───    02    ───    03", 15., SOFT))
+                    .child(ui::emblem(Icon::Library, GOLD))
                     .child(strong(r.text("Build a setlist", "创建演出曲目单"), 20., FG))
                     .child(label(
                         r.text(
@@ -160,7 +160,7 @@ impl Studio {
                     .child(mono(format!("{:02}", i + 1), 22., GOLD))
                     .child(strong(board.name.clone(), 19., FG).truncate().min_w_0()),
             )
-            .child(path_rows(board, true))
+            .child(path_rows(board, true, None))
             .child(
                 col()
                     .gap_2()

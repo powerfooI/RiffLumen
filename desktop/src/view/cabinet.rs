@@ -20,20 +20,18 @@ impl Studio {
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_else(|| r.text("Choose from library", "从左侧资源库选择").into())
             };
-            let mut card = col()
+            let mut card = ui::panel()
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .bg(rgb(SURFACE))
-                .rounded_xl()
-                .border_1()
-                .border_color(rgb(if i == d.selected { color } else { EDGE }))
+                .bg(rgb(if i == d.selected { RAISED } else { SURFACE }))
+                .border_color(rgb(if i == d.selected { color } else { LINE }))
                 .p_3()
                 .justify_between()
                 .child(
                     row()
                         .gap_2()
-                        .child(strong(["IR A", "IR B"][i], 16., color))
+                        .child(ui::heading(Icon::Wave, ["IR A", "IR B"][i], color))
                         .child(div().flex_1())
                         .child(button(
                             ("mute-ir", i),
@@ -118,23 +116,44 @@ impl Studio {
             .child(
                 row()
                     .gap_2()
-                    .child(strong(r.text("Dual IR", "双 IR 箱体"), 19., FG))
+                    .child(ui::heading(
+                        Icon::Speaker,
+                        r.text("Dual IR", "双 IR 箱体"),
+                        GOLD,
+                    ))
                     .child(mono(format!("{} Hz", r.session.format().rate), 12., DIM))
                     .child(div().flex_1())
-                    .child(button(
-                        "placement",
-                        if d.visual {
-                            r.text("Mixer", "混音")
-                        } else {
-                            r.text("Microphones", "麦克风")
-                        },
-                        GOLD,
-                        Cab(C::Visual),
-                        cx,
-                    ))
+                    .child(
+                        ui::segments().children(
+                            [r.text("Mixer", "混音"), r.text("Microphones", "麦克风")]
+                                .into_iter()
+                                .enumerate()
+                                .map(|(index, title)| {
+                                    let active = d.visual == (index == 1);
+                                    ui::button(
+                                        ("cabinet-tab", index),
+                                        title,
+                                        if active { GOLD } else { DIM },
+                                        true,
+                                        cx.listener(move |s, _, _, cx| {
+                                            if !active {
+                                                s.apply(Cab(C::Visual), cx)
+                                            }
+                                        }),
+                                    )
+                                    .h(px(27.))
+                                    .bg(rgb(if active {
+                                        EDGE
+                                    } else {
+                                        WELL
+                                    }))
+                                })
+                                .collect::<Vec<_>>(),
+                        ),
+                    )
                     .child(ui::button(
                         "cab-import",
-                        r.text("Import…", "导入文件…"),
+                        Icon::Folder.before(r.text("Import…", "导入文件…")),
                         FG,
                         !r.loading(),
                         cx.listener(|s, _, _, cx| s.import_asset(cx)),
@@ -234,39 +253,38 @@ impl Studio {
         let mic = &d.mix.mics[d.selected];
         let p = mic.model.unwrap_or_default();
         let color = [MINT, LILAC][d.selected];
-        let mut types = row().gap_1();
+        let mut types = ui::segments();
         for (i, label) in MICS.into_iter().enumerate() {
+            let active = mic.model.is_some() && i == p.mic as usize;
             types = types.child(
                 button(
                     ("mic-kind", i),
                     label,
-                    if mic.model.is_some() && i == p.mic as usize {
-                        color
-                    } else {
-                        DIM
-                    },
+                    if active { color } else { DIM },
                     Cab(C::Mic(i as u8)),
                     cx,
                 )
+                .h(px(27.))
                 .flex_1()
-                .px_1(),
+                .px_1()
+                .bg(rgb(if active { EDGE } else { WELL })),
             );
         }
-        let mut boxes = row().gap_1();
+        let mut boxes = ui::segments();
         for (i, label) in CABS.into_iter().enumerate() {
+            let active = mic.model.is_some() && i == p.cabinet as usize;
             boxes = boxes.child(
                 button(
                     ("driver", i),
                     label,
-                    if mic.model.is_some() && i == p.cabinet as usize {
-                        color
-                    } else {
-                        DIM
-                    },
+                    if active { color } else { DIM },
                     Cab(C::Model(i as u8)),
                     cx,
                 )
-                .flex_1(),
+                .h(px(27.))
+                .flex_1()
+                .px_1()
+                .bg(rgb(if active { EDGE } else { WELL })),
             );
         }
         let mut knobs = col()

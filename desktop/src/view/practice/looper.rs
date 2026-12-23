@@ -46,7 +46,10 @@ impl Render for TapeDisplay {
         };
         let fraction = if total > 0. { position / total } else { 0. };
         col()
-            .gap_3()
+            .gap_2()
+            .rounded_md()
+            .bg(rgb(WELL))
+            .p_3()
             .child(
                 row()
                     .justify_between()
@@ -61,7 +64,7 @@ impl Render for TapeDisplay {
             .child(
                 row()
                     .w_full()
-                    .h(px(16.))
+                    .h(px(10.))
                     .gap(px(2.))
                     .children((0..48).map(|i| {
                         div().h_full().flex_1().rounded(px(1.5)).bg(rgb(
@@ -92,7 +95,7 @@ impl Render for Kit {
         } else {
             ["Kick", "Snare", "Hi-hat"]
         };
-        let mut grid = col().gap_2();
+        let mut grid = col().bg(rgb(WELL)).rounded_md().p_3().gap_2();
         for (i, mask) in drum_pattern(self.pattern).into_iter().enumerate() {
             let tint = [GOLD, BLUE, MINT][i];
             let mut lane = row().gap_1().child(label(names[i], 12., DIM).w(px(48.)));
@@ -306,7 +309,7 @@ impl Studio {
     fn drum_controls(&self, short: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let t = r.session.transport();
-        let mut buttons = row().gap_1();
+        let mut buttons = ui::segments();
         for (n, title) in [r.text("Off", "关闭"), "Rock", "Dance", "Funk"]
             .into_iter()
             .enumerate()
@@ -322,7 +325,7 @@ impl Studio {
                 )
                 .px_1()
                 .flex_1()
-                .when(active, |b| b.bg(rgb(WARM))),
+                .bg(rgb(if active { EDGE } else { WELL })),
             );
         }
         panel(short)
@@ -332,7 +335,11 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(strong(r.text("Drum machine", "鼓机"), 16., FG))
+                    .child(ui::heading(
+                        Icon::Drum,
+                        r.text("Drum machine", "鼓机"),
+                        GOLD,
+                    ))
                     .child(mono(format!("{} BPM", t.mix().bpm), 13., GOLD)),
             )
             .child(buttons)

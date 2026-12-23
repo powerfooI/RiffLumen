@@ -840,6 +840,16 @@ impl Rig {
                     self.set_page(Page::Replace(slot));
                 }
             }
+            // Re-selecting a built-in effect should leave the edited pedal intact.
+            // File-backed effects still open the asset chooser above.
+            Replace(kind, slot)
+                if slot
+                    .pedal(session.board())
+                    .is_some_and(|fx| fx.kind == kind) =>
+            {
+                self.selected = Some(slot);
+                self.set_page(Page::Parameters);
+            }
             Replace(kind, slot) => self.alter_chain([Edit::Replace { slot, kind }], slot)?,
             Remove => {
                 if let Some(slot) = self.selected {

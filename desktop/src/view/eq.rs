@@ -73,7 +73,7 @@ impl Studio {
                 .overlay(0x44b897, scaled(&t.after))
                 .overlay(LILAC, scaled(&r.analyzer.peaks));
         }
-        let mut tabs = row().gap_1().flex_shrink_0();
+        let mut tabs = ui::segments().flex_shrink_0();
         for (i, color) in COLORS.into_iter().chain([DIM]).enumerate() {
             let title = if i == BANDS {
                 r.text("Cuts", "高低切").to_owned()
@@ -84,7 +84,7 @@ impl Studio {
                 button(("band", i), title, color, Action::Band(i), cx)
                     .h(px(25.))
                     .flex_1()
-                    .bg(rgb(if selected == i { WIRE } else { TILE })),
+                    .bg(rgb(if selected == i { EDGE } else { WELL })),
             );
         }
         let scale = row()
@@ -143,6 +143,11 @@ impl Studio {
                         Action::Filter(config),
                         cx,
                     )
+                    .bg(rgb(if fx.voicing.bands[selected] == shape {
+                        WARM
+                    } else {
+                        WELL
+                    }))
                     .flex_1()
                     .px_1()
                     .h(px(24.)),
@@ -171,7 +176,7 @@ impl Studio {
                 );
             }
         }
-        let mut controls = row().w(px(360.)).h_full().flex_shrink_0();
+        let mut controls = row().w_full().h_full().flex_shrink_0();
         let first = selected * 3;
         for (i, &value) in fx.values.iter().enumerate().skip(first).take(3) {
             if selected < BANDS && fx.voicing.bands[selected] == Shape::Notch && i == first + 1 {
@@ -182,6 +187,7 @@ impl Studio {
                 i,
                 value,
                 COLORS.get(selected).copied().unwrap_or(BLUE),
+                true,
                 cx,
             ));
         }
@@ -191,6 +197,7 @@ impl Studio {
                 .w(px(360.))
                 .flex_shrink_0()
                 .pt_2()
+                .pr_2()
                 .child(choices)
                 .child(controls.flex_1().min_h_0()),
         )

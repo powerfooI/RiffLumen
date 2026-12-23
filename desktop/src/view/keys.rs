@@ -3,23 +3,28 @@ use super::*;
 impl Studio {
     pub(super) fn key_guide(&self, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
-        let group = |title: &'static str, items: &[(&'static str, &'static str, &'static str)]| {
-            let mut list = col()
-                .gap_2()
-                .min_w_0()
-                .flex_1()
-                .child(strong(title, 15., GOLD));
-            for (key, en, zh) in items {
-                list = list.child(
-                    row()
-                        .gap_2()
-                        .h(px(24.))
-                        .child(mono(*key, 12., BLUE).w(px(79.)))
-                        .child(label(r.text(en, zh), 13., FG)),
-                );
-            }
-            list
-        };
+        let group =
+            |icon, title: &'static str, items: &[(&'static str, &'static str, &'static str)]| {
+                let mut list = col()
+                    .gap(px(5.))
+                    .min_w_0()
+                    .flex_1()
+                    .child(ui::heading(icon, title, GOLD))
+                    .child(ui::divider().my_1());
+                for (key, en, zh) in items {
+                    list =
+                        list.child(
+                            row()
+                                .gap_2()
+                                .h(px(21.))
+                                .child(row().w(px(78.)).flex_shrink_0().child(
+                                    ui::keycap(*key).text_color(rgb(SILVER)).text_size(px(11.)),
+                                ))
+                                .child(label(r.text(en, zh), 12.5, FG)),
+                        );
+                }
+                list
+            };
         ui::dialog(
             ui::dialog_panel()
                 .w(px(940.))
@@ -40,18 +45,22 @@ impl Studio {
                         .items_start()
                         .gap_5()
                         .child(group(
+                            Icon::Sliders,
                             r.text("Pedalboard", "效果器面板"),
                             &[
                                 ("Space", "Start or stop monitoring", "开启或停止监听"),
                                 (
                                     "M  /  B",
-                                    "Mute / bypass outside Practice",
-                                    "静音 / 旁通（练习室外）",
+                                    "Mute / bypass on board",
+                                    "静音 / 旁通（面板）",
                                 ),
                                 ("−  /  +", "Adjust master", "调节总音量"),
                                 ("T", "Tuner", "调音器"),
                                 ("W", "Parallel routing", "并联路由"),
-                                ("⌘F", "Search the library", "搜索资源库"),
+                                ("⌘F", "Search library", "搜索资源库"),
+                                ("↑ ↓  /  ↵", "Select / open result", "搜索 · 选择 / 打开"),
+                                ("←  /  →", "Effect bank category", "效果器库 · 切换分类"),
+                                (r.text("⇧ Drag", "⇧ 拖动"), "Fine-tune knob", "微调旋钮"),
                                 ("↵  /  ⌫", "Toggle / remove pedal", "开关 / 移除效果器"),
                                 ("⌘D", "Duplicate pedal", "复制效果器"),
                                 ("⌘Z  ⇧⌘Z", "Undo / redo", "撤销 / 重做"),
@@ -61,6 +70,7 @@ impl Studio {
                             ],
                         ))
                         .child(group(
+                            Icon::Wave,
                             r.text("Practice and levels", "练习与电平"),
                             &[
                                 ("J", "Practice", "练习室"),
@@ -87,6 +97,7 @@ impl Studio {
                             ],
                         ))
                         .child(group(
+                            Icon::Double,
                             r.text("Comparison and stage", "音色对比与演出"),
                             &[
                                 ("A  /  F7", "Compare / switch sides", "音色对比 / 切换"),
@@ -104,7 +115,7 @@ impl Studio {
                                 ("D", "Board · Setlist", "面板 · 演出曲目"),
                                 ("W  /  ↵", "Setlist · Add / load", "曲目 · 添加 / 载入"),
                                 (
-                                    "↑ ↓  /  ← →",
+                                    "↑ ↓ / ← →",
                                     "Setlist · Select / move",
                                     "曲目 · 选择 / 移动",
                                 ),
