@@ -220,6 +220,9 @@ impl Studio {
         if let Err(e) = monitor_status {
             self.report(e.as_ref(), cx);
         }
+        if self.rig.poll_cabinet() {
+            cx.notify();
+        }
         let preparing = self.rig.loading();
         match self.rig.poll_library() {
             Ok(true) => {
@@ -282,7 +285,7 @@ impl Studio {
         if self.rig.page == Page::Tuner {
             self.refresh_tuner(cx);
         }
-        if live {
+        if live || self.rig.analyzing_cab() {
             Some(33)
         } else if self.rig.pending() {
             Some(125)

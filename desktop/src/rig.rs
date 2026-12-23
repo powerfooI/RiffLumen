@@ -295,6 +295,7 @@ impl Rig {
     }
     pub fn pending(&self) -> bool {
         self.browser.scanning()
+            || self.analyzing_cab()
             || self.stage.measure_at.is_some()
             || self.session.comparison().pending()
             || self.loading()

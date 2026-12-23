@@ -253,8 +253,11 @@ impl CabFilter {
 // Generate a short cabinet or instrument-body impulse off the audio thread.
 // The resonant frequencies, damping and reflection paths are original models.
 pub(super) fn speaker(rate: u32, p: &[i16]) -> Vec<f32> {
+    placed_speaker(rate, p[3] as usize, p[4] as usize, p[5] as f32 * 0.08)
+}
+
+pub(crate) fn placed_speaker(rate: u32, profile: usize, mic_index: usize, edge: f32) -> Vec<f32> {
     let fs = rate as f32;
-    let profile = p[3] as usize;
     let acoustic = profile >= 10;
     // Air resonance, cone/body resonance, upper bandwidth and midrange.
     let (fundamental, color, cutoff, mid) = [
@@ -275,8 +278,7 @@ pub(super) fn speaker(rate: u32, p: &[i16]) -> Vec<f32> {
         (258., 492., 13400., 3.),
         (55., 116., 5100., -1.),
     ][profile];
-    let mic = [1., 0.78, 1.14, 0.88][p[4] as usize];
-    let edge = p[5] as f32 * 0.08;
+    let mic = [1., 0.78, 1.14, 0.88][mic_index];
     let pole_bass = pole(fs, fundamental * 0.56);
     let mut bass = [Low::default(); 2];
     let mut lp =

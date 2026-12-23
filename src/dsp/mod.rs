@@ -4,7 +4,7 @@ mod level;
 pub mod locks;
 mod neural;
 pub mod peq;
-mod rig;
+pub(crate) mod rig;
 mod router;
 mod time;
 

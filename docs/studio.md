@@ -56,3 +56,9 @@ Choose **Cabinet IRs** in the library. Check the lane and Insert or Replace sett
 - Blend is linear. Mute keeps the other channel at its current share. Solo isolates one channel at full share and overrides mute. These choices also affect the exported sound.
 - **Audition** renders the current settings on a worker. Listen with monitoring on. Esc discards the preview and Return keeps it. **Apply** loads the result in one undo step. **Export WAV** writes a new stereo float IR under **Cabinet IRs** without changing your board. The combined impulse including delays must fit in two seconds.
 - Playback uses an ordinary Cabinet IR pedal with the usual initial trim. The latest 32 mixes keep editable settings in this local library. Reopen the generated file and select **Dual IR** to revise it. Keep both source files for editing. Other machines only need the mixed WAV for playback.
+
+### Place virtual microphones
+
+Open **Dual IR → Microphones**. Select **IR A** or **IR B**, choose 1×12, 2×12 or 4×12 and a microphone type. Drag the mic horizontally from center to edge and vertically to change distance from 0 to 40 cm. Fine-tune with the sliders. The cabinet models synthesize a response including distance loss, travel time and a reflection. Each channel has its own placement.
+
+The graph previews the combined stereo response, relative to its strongest displayed frequency over a 48 dB range. Choose both sources or solo the channel you are editing. Use the arrows to cycle through the filtered list of WAVs. Loading a WAV replaces the active model with a fixed response. Return to **Mixer** to set the blend and check the result with **Audition**.

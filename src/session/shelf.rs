@@ -77,7 +77,8 @@ impl Shelf {
             !(0..=100).contains(&m.blend)
                 || m.solo.is_some_and(|i| i > 1)
                 || m.mics.iter().any(|c| {
-                    !(-48..=12).contains(&c.db)
+                    c.model.is_some_and(|p| !p.valid())
+                        || !(-48..=12).contains(&c.db)
                         || !(-100..=100).contains(&c.pan)
                         || !(0..=2048).contains(&c.delay)
                 })

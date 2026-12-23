@@ -8,6 +8,8 @@ mod icon;
 mod input;
 mod instruments;
 mod pedal;
+mod speaker;
+pub use speaker::speaker;
 pub mod theme;
 
 pub use components::{
