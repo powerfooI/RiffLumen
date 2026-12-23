@@ -18,6 +18,10 @@ pub struct Stage {
 #[derive(Clone, Copy)]
 pub enum Cue {
     Compare,
+    ToneMatch,
+    AnalyzeMatch,
+    ApplyMatch,
+    ReplayMatch,
     Swap,
     Keep,
     Match,
@@ -84,6 +88,10 @@ impl Rig {
                     self.set_page(Page::Compare);
                 }
             }
+            ToneMatch => self.open_match(),
+            AnalyzeMatch => self.analyze_match()?,
+            ApplyMatch => self.apply_match()?,
+            ReplayMatch => self.replay_match()?,
             Swap => self.swap()?,
             Match => {
                 let enabled = !self.session.comparison().enabled;

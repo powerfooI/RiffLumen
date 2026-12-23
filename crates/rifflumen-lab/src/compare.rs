@@ -26,36 +26,11 @@ pub(crate) fn read(path: &Path) -> Result<(u32, Vec<Frame>)> {
 }
 
 pub(crate) fn read_bounded(path: &Path, ir: bool) -> Result<(u32, Vec<Frame>)> {
-    let mut file = hound::WavReader::open(path)?;
-    let spec = file.spec();
-    let rate = spec.sample_rate;
-    if !(32000..=192000).contains(&rate)
-        || !(1..=2).contains(&spec.channels)
-        || !(if ir { 1 } else { rate / 10 }..=rate * if ir { 2 } else { 60 })
-            .contains(&file.duration())
-    {
-        return Err(if ir {
-            "Expected a nonempty mono/stereo IR up to two seconds at 32–192 kHz"
-        } else {
-            "Expected 0.1–60 s mono or stereo WAV at 32–192 kHz"
-        }
-        .into());
+    if ir {
+        wav::read_clip(path, 0, 2000)
+    } else {
+        wav::read_clip(path, 100, 60_000)
     }
-    let frames = file.duration() as usize;
-    let mut data = Vec::with_capacity(frames);
-    let mut stream = wav::samples(&mut file);
-    let mut next = || -> Result<f32> {
-        let v = stream.next().ok_or("Truncated WAV")??;
-        if !v.is_finite() || v.abs() > 1e6 {
-            return Err("Invalid WAV amplitude".into());
-        }
-        Ok(v)
-    };
-    for _ in 0..frames {
-        let x = next()?;
-        data.push([x, if spec.channels == 2 { next()? } else { x }]);
-    }
-    Ok((rate, data))
 }
 
 pub fn run(a: &Path, b: &Path, out: &Path, options: &[String]) -> Result<()> {

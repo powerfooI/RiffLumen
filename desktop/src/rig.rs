@@ -9,6 +9,7 @@ mod instruments;
 pub use instruments::InstrumentEdit;
 mod loading;
 mod looper;
+mod matching;
 mod midi;
 pub use looper::LoopCommand;
 pub use midi::MidiCommand;
@@ -42,6 +43,7 @@ pub enum Page {
     Looper,
     Midi,
     Compare,
+    ToneMatch,
     Scenes,
     Setlist,
     Add(usize),
@@ -143,6 +145,7 @@ pub enum Action {
 pub struct Rig {
     pub session: Session,
     pub stage: stage::Stage,
+    pub matching: matching::Matching,
     pub midi: midi::Midi,
     pub selected: Option<Slot>,
     pub band: usize,
@@ -236,6 +239,7 @@ impl Rig {
             proposed: session.format(),
             session,
             stage: Default::default(),
+            matching: Default::default(),
             midi: Default::default(),
             selected: None,
             band: 0,
@@ -375,6 +379,9 @@ impl Rig {
         }
         self.midi.controller.learn = None;
         self.cab = None;
+        if self.page == Page::ToneMatch && page != Page::ToneMatch {
+            self.matching.clear_review();
+        }
         self.page = page;
     }
 
@@ -766,6 +773,7 @@ impl Rig {
             Slots => self.slots()?,
             ReadSlot(n) => self.read_slot(n)?,
             WriteSlot(n) => self.write_slot(n, false)?,
+            Back if self.page == Page::ToneMatch => self.set_page(Page::Compare),
             Back => self.set_page(Page::Parameters),
             Open(i) => self.open_entry(i)?,
             Favorite => {

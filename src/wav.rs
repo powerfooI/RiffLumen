@@ -77,3 +77,35 @@ pub fn render(mut rack: Rack, input: &Path, output: &Path, gain: f32, stereo: bo
     }
     result
 }
+
+/// Read a short, bounded clip for offline analysis. Durations are in milliseconds.
+pub fn read_clip(path: &Path, min_ms: u32, max_ms: u32) -> Result<(u32, Vec<Frame>)> {
+    let mut file = WavReader::open(path)?;
+    let spec = file.spec();
+    let rate = spec.sample_rate;
+    let max_ms = max_ms.min(60_000);
+    let duration = u64::from(file.duration()) * 1000;
+    if !(32000..=192000).contains(&rate)
+        || !(1..=2).contains(&spec.channels)
+        || duration == 0
+        || !(u64::from(min_ms) * u64::from(rate)..=u64::from(max_ms) * u64::from(rate))
+            .contains(&duration)
+    {
+        return Err(crate::Diagnostic::ClipFormat(min_ms, max_ms).into());
+    }
+    let frames = file.duration() as usize;
+    let mut data = Vec::with_capacity(frames);
+    let mut stream = samples(&mut file);
+    let mut next = || -> Result<f32> {
+        let v = stream.next().ok_or("Truncated WAV")??;
+        if !v.is_finite() || v.abs() > 1e6 {
+            return Err("Invalid WAV amplitude".into());
+        }
+        Ok(v)
+    };
+    for _ in 0..frames {
+        let x = next()?;
+        data.push([x, if spec.channels == 2 { next()? } else { x }]);
+    }
+    Ok((rate, data))
+}

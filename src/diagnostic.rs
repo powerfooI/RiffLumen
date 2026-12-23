@@ -12,6 +12,11 @@ pub enum Diagnostic {
     DecoderStopped,
     MonitorRequired,
     AnalysisFailed,
+    ClipFormat(u32, u32),
+    MatchRate(u32),
+    MatchAlignment,
+    MatchQuiet,
+    MatchPeak,
     CalibrationBypassed,
     CalibrationMonitorRequired,
     PlaybackMonitorRequired,
@@ -49,6 +54,16 @@ impl fmt::Display for Diagnostic {
             Self::DecoderBusy => f.write_str("Wait for the current track to load."),
             Self::DecoderStopped => f.write_str("Track decoder stopped unexpectedly."),
             Self::MonitorRequired => f.write_str("Start monitoring before recording."),
+            Self::ClipFormat(lo, hi) => write!(
+                f,
+                "Expected mono or stereo WAV at 32–192 kHz, {lo}–{hi} ms."
+            ),
+            Self::MatchRate(hz) => write!(f, "Both WAVs must use the session rate of {hz} Hz."),
+            Self::MatchAlignment => {
+                f.write_str("Cannot align takes. Use the same audible DI performance.")
+            }
+            Self::MatchQuiet => f.write_str("Too quiet for loudness matching."),
+            Self::MatchPeak => f.write_str("Lower the rack gain before matching."),
             Self::AnalysisFailed => f.write_str("Loudness analysis failed."),
             Self::CalibrationBypassed => f.write_str("Turn off bypass before calibration."),
             Self::CalibrationMonitorRequired => f.write_str("Start monitoring before calibration."),

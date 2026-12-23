@@ -17,6 +17,7 @@ pub mod library;
 pub mod live;
 pub mod practice;
 pub mod spectrum;
+pub mod tone_match;
 
 #[cfg(feature = "audio-devices")]
 pub mod audio;

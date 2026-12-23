@@ -1,5 +1,6 @@
 //! Shared navigation, keyboard controls and presentation for performance pages.
 mod compare;
+mod matching;
 mod scenes;
 mod setlist;
 
@@ -105,7 +106,7 @@ impl Studio {
         .into_iter()
         .enumerate()
         {
-            let selected = page == r.page;
+            let selected = page == r.page || (page == Page::Compare && r.page == Page::ToneMatch);
             let tint = if page == Page::Compare && pair && side_b {
                 BLUE
             } else {
@@ -135,7 +136,8 @@ impl Studio {
     pub(super) fn stage_page(&self, short: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let title = match r.page {
-            Page::Compare => r.text("Tone comparison", "音色对比"),
+            Page::Compare => r.text("Compare", "音色对比"),
+            Page::ToneMatch => r.text("Tone Match", "音色匹配"),
             Page::Scenes => r.text("Scenes", "场景切换"),
             _ => r.text("Setlist", "演出曲目"),
         };
@@ -145,6 +147,7 @@ impl Studio {
             .child(div().flex_1());
         let (head, body, hint) = match r.page {
             Page::Compare => self.compare_page(head, short, cx),
+            Page::ToneMatch => self.match_page(head, short, cx),
             Page::Scenes => self.scenes_page(head, short, cx),
             _ => self.setlist_page(head, short, cx),
         };
@@ -156,7 +159,11 @@ impl Studio {
             .gap(px(if short { 10. } else { 15. }))
             .child(head.child(button(
                 "stage-back",
-                r.text("Esc   Close", "Esc   关闭"),
+                if r.page == Page::ToneMatch {
+                    r.text("Esc   Back", "Esc   返回")
+                } else {
+                    r.text("Esc   Close", "Esc   关闭")
+                },
                 DIM,
                 Action::Back,
                 cx,

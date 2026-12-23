@@ -112,9 +112,6 @@ pub fn measure_with_locks(
     take: Option<&Track>,
     locks: crate::dsp::locks::Locks,
 ) -> Result<Option<f32>> {
-    let mut rack = Rack::prepare(board, format)?;
-    rack.initialize_locks(&locks.parameters(board));
-    let mut globals = crate::dsp::locks::GlobalFx::new(format, locks)?;
     let rate = format.rate as usize;
     let mut audio: Vec<Frame> = if let Some(t) = take.filter(|t| t.reamp) {
         let ratio = t.rate as f64 / rate as f64;
@@ -132,6 +129,19 @@ pub fn measure_with_locks(
     } else {
         reference(format.rate).into_iter().map(|v| [v; 2]).collect()
     };
+    render(board, format, locks, &mut audio)?;
+    Ok(integrated(&audio, format.rate))
+}
+
+pub(crate) fn render(
+    board: &Preset,
+    format: Format,
+    locks: crate::dsp::locks::Locks,
+    audio: &mut Vec<Frame>,
+) -> Result<()> {
+    let mut rack = Rack::prepare(board, format)?;
+    rack.initialize_locks(&locks.parameters(board));
+    let mut globals = crate::dsp::locks::GlobalFx::new(format, locks)?;
     let len = audio.len();
     audio.resize(len.div_ceil(format.size) * format.size, [0.; 2]);
     for block in audio.chunks_exact_mut(format.size) {
@@ -139,7 +149,8 @@ pub fn measure_with_locks(
         rack.process(block);
         globals.after(&mut rack, block);
     }
-    Ok(integrated(&audio[..len], format.rate))
+    audio.truncate(len);
+    Ok(())
 }
 
 #[cfg(test)]

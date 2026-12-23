@@ -7,18 +7,7 @@ use rifflumen::{
 };
 use std::{fs, path::Path};
 
-fn score(reference: &[f32; 10], actual: &[f32; 10]) -> f32 {
-    let mut error = 0.;
-    let mut total = 0.;
-    for (&a, &b) in reference.iter().zip(actual) {
-        // Keep quiet or absent bands from dominating the fit.
-        let weight = ((a.max(b) + 60.) / 40.).clamp(0., 1.);
-        error += weight * (a.max(-70.) - b.max(-70.)).powi(2);
-        total += weight;
-    }
-    (error / total.max(1.)).sqrt()
-}
-
+use rifflumen::tone_match::score;
 fn process(p: &Preset, f: Format, src: &[Frame]) -> Result<Vec<Frame>> {
     let mut rack = Rack::prepare(p, f)?;
     let mut dst = src.to_vec();

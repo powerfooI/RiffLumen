@@ -54,6 +54,15 @@ impl Language {
         }
         if self == Self::Chinese {
             match error.downcast_ref::<crate::Diagnostic>() {
+                Some(ClipFormat(lo, hi)) => {
+                    return format!("请使用 32–192 kHz 的单声道或立体声 WAV，时长 {lo}–{hi} 毫秒。")
+                }
+                Some(MatchRate(hz)) => return format!("两个 WAV 的采样率都应为 {hz} Hz。"),
+                Some(MatchAlignment) => {
+                    return "录音无法对齐。请使用有信号的同一段干声及其目标录音。".into()
+                }
+                Some(MatchQuiet) => return "录音电平过低，无法匹配响度。".into(),
+                Some(MatchPeak) => return "请降低效果链增益后重新分析。".into(),
                 Some(PresetChanged) => return "原预设已被修改或移除，请另存副本。".into(),
                 Some(PresetNameTaken) => return "这个名称已被使用，请换一个名称。".into(),
                 Some(EmptySlot(n)) => return format!("User {n} 为空"),

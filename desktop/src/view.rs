@@ -290,7 +290,12 @@ impl Studio {
             | Page::Midi => None,
             Page::Asset(..) if self.rig.cab.is_some() => None,
             Page::Asset(slot, replace) => Some(self.asset_panel(slot, replace, cx)),
-            Page::Routing | Page::Slots | Page::Compare | Page::Scenes | Page::Setlist => None,
+            Page::Routing
+            | Page::Slots
+            | Page::Compare
+            | Page::ToneMatch
+            | Page::Scenes
+            | Page::Setlist => None,
             Page::Parameters => Some(self.inspector(cx)),
             Page::Add(lane) | Page::Replace(Slot { lane, .. }) => Some(self.palette(lane, cx)),
             Page::Tuner => Some(col().size_full().child(self.tuner.clone())),
@@ -334,7 +339,10 @@ impl Studio {
                 )
         } else if let Some(draft) = &self.rig.cab {
             self.cabinet_page(draft, short, cx)
-        } else if matches!(self.rig.page, Page::Compare | Page::Scenes | Page::Setlist) {
+        } else if matches!(
+            self.rig.page,
+            Page::Compare | Page::ToneMatch | Page::Scenes | Page::Setlist
+        ) {
             self.stage_page(short, cx)
         } else if matches!(self.rig.page, Page::Locks | Page::Audio | Page::Instruments) {
             self.setup_page(short, cx)
