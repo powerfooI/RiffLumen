@@ -5,7 +5,6 @@ use overlays::{Choice, Form};
 use rifflumen::{
     editor::{Binding, ExpressionEnd},
     midi::Message,
-    preset::SCENES,
 };
 use ui::MenuEvent;
 
@@ -185,7 +184,7 @@ impl Studio {
             ));
         }
         let mut scenes = row().gap_1();
-        for i in 0..SCENES {
+        for (i, scene) in board.scenes.iter().enumerate() {
             let target = Binding::Scene(i);
             let selected = current == Some(target);
             scenes = scenes.child(
@@ -194,7 +193,7 @@ impl Studio {
                     format!("{:02}  {}", i + 1, cc_text(target, r)),
                     if selected { GOLD } else { LILAC },
                     Action::Midi(MidiCommand::Target(target)),
-                    board.scenes[i].is_some(),
+                    scene.is_some(),
                     cx,
                 )
                 .flex_1()
