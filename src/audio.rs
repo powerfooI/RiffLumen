@@ -285,7 +285,9 @@ impl Input {
                 );
                 let listen = if bypass { 1. } else { self.engine.listen_gain };
                 self.practice
-                    .after_with_trim(&mut self.block, self.listen, listen);
+                    .after_monitored(&mut self.block, self.listen, listen, |x| {
+                        self.engine.listen_band(x)
+                    });
                 self.listen = listen;
                 crate::dsp::ramp(&mut self.block, self.master, gain);
                 self.master = gain;

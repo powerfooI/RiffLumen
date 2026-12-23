@@ -392,9 +392,19 @@ impl Player {
     }
 
     pub(crate) fn after_with_trim(&mut self, block: &mut [Frame], from: f32, to: f32) {
+        self.after_monitored(block, from, to, |_| {});
+    }
+    pub(crate) fn after_monitored(
+        &mut self,
+        block: &mut [Frame],
+        from: f32,
+        to: f32,
+        filter: impl FnOnce(&mut [Frame]),
+    ) {
         self.looper.mix(block, &self.bars, true);
         self.looper.publish();
         self.capture.send(&self.dry, block);
+        filter(block);
         if from == to {
             crate::dsp::ramp(block, from, to);
         } else {

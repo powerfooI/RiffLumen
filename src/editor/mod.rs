@@ -40,6 +40,7 @@ pub enum Edit {
         to: Slot,
     },
     Toggle(Slot),
+    Voicing(Slot, crate::dsp::peq::Voicing),
     /// Both axes of a dragged point must reach the monitor in the same block.
     ParameterPair {
         slot: Slot,
@@ -140,6 +141,13 @@ impl Edit {
             Self::Toggle(slot) => {
                 let fx = slot.pedal_mut(board)?;
                 fx.enabled = !fx.enabled;
+            }
+            Self::Voicing(slot, config) => {
+                let fx = slot.pedal_mut(board)?;
+                if fx.kind != Kind::Peq {
+                    return Err("Expected a parametric EQ".into());
+                }
+                fx.voicing = config;
             }
             Self::ParameterPair {
                 slot,

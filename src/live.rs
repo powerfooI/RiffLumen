@@ -22,6 +22,7 @@ type Mailbox = Arc<AtomicCell<Option<Box<Edit>>>>;
 const _: () = assert!(AtomicCell::<Option<Box<Edit>>>::is_lock_free());
 
 pub struct Controller {
+    spectrum: crate::spectrum::Reader,
     preset: Preset,
     format: Format,
     next: Mailbox,
@@ -31,6 +32,7 @@ pub struct Controller {
 }
 
 pub struct Live {
+    tap: crate::spectrum::Tap,
     active: Rack,
     globals: GlobalFx,
     next: Mailbox,
@@ -62,8 +64,10 @@ pub(crate) fn prepare_with_trim(
     active.initialize_locks(&locks.parameters(preset));
     let next = Arc::new(AtomicCell::new(None));
     let (tx, rx) = RingBuffer::new(4);
+    let (tap, spectrum) = crate::spectrum::connect(format.size);
     Ok((
         Controller {
+            spectrum,
             preset: preset.clone(),
             format,
             next: next.clone(),
@@ -72,6 +76,7 @@ pub(crate) fn prepare_with_trim(
             listen_gain,
         },
         Live {
+            tap,
             active,
             globals: GlobalFx::new(format, locks)?,
             next,
@@ -89,6 +94,16 @@ pub(crate) fn prepare_with_trim(
     ))
 }
 impl Controller {
+    /// Select a pedal by flattened A, B, POST index. None stops analysis.
+    pub fn spectrum(
+        &mut self,
+        target: Option<(usize, Option<usize>)>,
+    ) -> Option<crate::spectrum::Trace> {
+        self.spectrum.poll(
+            self.format.rate,
+            target.filter(|(i, _)| *i < crate::preset::MAX_PEDALS),
+        )
+    }
     pub fn preset(&self) -> &Preset {
         &self.preset
     }
@@ -185,6 +200,10 @@ impl Controller {
     }
 }
 impl Live {
+    /// Run after recording and before mixing in backing tracks.
+    pub fn listen_band(&mut self, block: &mut [Frame]) {
+        self.tap.band.apply(block);
+    }
     pub fn format(&self) -> Format {
         self.active.format()
     }
@@ -254,7 +273,12 @@ impl Live {
                 self.retire(edit);
             }
         }
-        self.active.process(data);
+        if self.tap.begin(bypass) {
+            self.active
+                .process_tapped(data, data.len(), Some(&mut self.tap));
+        } else {
+            self.active.process(data);
+        }
         if spill {
             ramp(data, 0., 1.);
             add(data, &self.previous);

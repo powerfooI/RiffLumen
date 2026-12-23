@@ -975,3 +975,64 @@ fn cycling_previews_restores_original_and_does_not_store_monitor_trim() -> Resul
     }
     Ok(())
 }
+
+#[test]
+fn selected_eq_spectrum_taps_only_that_slot_and_solo_is_monitor_only() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut board = Preset::empty("Tap");
+    board.lanes[0].push(Pedal::new(Kind::Gain).with(&[-6]));
+    board.lanes[2].push(Pedal::new(Kind::Peq).with(&[1500, 6, 10]));
+    let slot = Slot { lane: 2, index: 0 };
+    let (mut s, mut driver) = start(
+        board,
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    let target = Some((slot, None));
+    s.spectrum(target);
+    let sine = |period: f32| {
+        std::array::from_fn::<_, 128, _>(|i| {
+            0.1 * (std::f32::consts::TAU * i as f32 / period).sin()
+        })
+    };
+    for _ in 0..48 {
+        driver.block(&sine(32.));
+    }
+    let start = Instant::now();
+    let trace = loop {
+        if let Some(t) = s.spectrum(target) {
+            break t;
+        }
+        assert!(start.elapsed().as_secs() < 3);
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    for (curve, expected) in [(trace.before, -26.), (trace.after, -20.)] {
+        let peak = curve.into_iter().fold(-120., f32::max);
+        assert!((peak - expected).abs() < 0.2, "{peak} vs {expected}");
+    }
+    s.spectrum(Some((slot, Some(0))));
+    s.toggle_recording(dir.path())?;
+    for _ in 0..8 {
+        driver.block(&sine(4.));
+    }
+    let heard = driver.block(&sine(4.))[125][0];
+    assert!(heard.abs() < 0.012);
+    s.toggle_recording(dir.path())?;
+    let wet = s
+        .transport()
+        .last_take()
+        .unwrap()
+        .to_string_lossy()
+        .replace("-dry.wav", "-wet.wav");
+    let mut file = hound::WavReader::open(wet)?;
+    let samples = file
+        .samples::<f32>()
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    assert!(samples[samples.len() - 6].abs() > 0.045);
+    s.spectrum(None);
+    driver.block(&sine(4.));
+    assert!(driver.block(&sine(4.))[125][0].abs() > 0.045);
+    Ok(())
+}

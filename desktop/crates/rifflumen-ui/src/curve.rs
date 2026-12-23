@@ -78,9 +78,14 @@ pub struct Curve {
     handles: Vec<Handle>,
     selected: usize,
     listener: Listener,
+    overlays: Vec<(u32, Vec<f32>)>,
 }
 
 impl Curve {
+    pub fn overlay(mut self, color: u32, values: Vec<f32>) -> Self {
+        self.overlays.push((color, values));
+        self
+    }
     pub fn new(
         id: impl Into<ElementId>,
         samples: Vec<f32>,
@@ -94,6 +99,7 @@ impl Curve {
             handles,
             selected,
             listener: Rc::new(listener),
+            overlays: vec![],
         }
     }
 }
@@ -146,6 +152,17 @@ impl RenderOnce for Curve {
                                 1.,
                                 if i == 2 { WIRE } else { EDGE },
                             );
+                        }
+                        for (color, data) in self.overlays {
+                            if data.len() > 1 {
+                                pen.line(
+                                    data.iter().enumerate().map(|(i, &v)| {
+                                        plot.xy(i as f32 / (data.len() - 1) as f32, v)
+                                    }),
+                                    1.,
+                                    color,
+                                );
+                            }
                         }
                         let width = self.samples.len().saturating_sub(1).max(1) as f32;
                         pen.line(

@@ -148,7 +148,11 @@ impl Unit {
             }
             Gain | Pan | Volume => Processor::Level,
             Overdrive | Distortion => Processor::Drive(level::Drive::new(rate)),
-            Peq => Processor::Peq(Box::default()),
+            Peq => {
+                let mut eq = peq::Processor::default();
+                eq.voicing = p.voicing;
+                Processor::Peq(Box::new(eq))
+            }
             Tilt | Eq | Peak | Wah | MagicWah => {
                 Processor::Filter(Box::new(level::Equalizer::new(rate)))
             }
@@ -217,7 +221,7 @@ impl Unit {
                 cabs.reset();
             }
             Processor::Drive(f) => *f = level::Drive::new(rate),
-            Processor::Peq(f) => **f = Default::default(),
+            Processor::Peq(f) => f.reset(),
             Processor::Filter(f) => **f = level::Equalizer::new(rate),
             Processor::Dynamics(f) => *f = Dynamics::new(rate),
             Processor::Delay(f) => f.reset(),
@@ -372,12 +376,15 @@ pub(crate) struct Parameters {
     input: f32,
     level: f32,
     blend: f32,
+    voicings: [peq::Voicing; MAX_PEDALS],
     pedals: [(bool, [i16; MAX_PARAMS]); MAX_PEDALS],
 }
 impl Parameters {
     pub fn new(p: &Preset) -> Self {
+        let mut voicings = [peq::Voicing::default(); MAX_PEDALS];
         let mut pedals = [(false, [0; MAX_PARAMS]); MAX_PEDALS];
-        for (dst, x) in pedals.iter_mut().zip(p.pedals()) {
+        for (i, (dst, x)) in pedals.iter_mut().zip(p.pedals()).enumerate() {
+            voicings[i] = x.voicing;
             *dst = (x.enabled, values(x));
         }
         Self {
@@ -385,6 +392,7 @@ impl Parameters {
             level: db(p.level_db as f32),
             blend: p.blend as f32 * 0.01,
             pedals,
+            voicings,
         }
     }
 }
@@ -550,7 +558,16 @@ impl Rack {
 
     pub(crate) fn apply(&mut self, state: &Parameters) {
         self.targets = [state.input, state.level, state.blend];
-        for (fx, (on, p)) in self.paths.iter_mut().flatten().zip(state.pedals) {
+        for (i, (fx, (on, p))) in self
+            .paths
+            .iter_mut()
+            .flatten()
+            .zip(state.pedals)
+            .enumerate()
+        {
+            if let Processor::Peq(eq) = &mut fx.processor {
+                eq.voicing = state.voicings[i];
+            }
             fx.values = p.map(f32::from);
             if on && !fx.on {
                 fx.reset(self.format.rate);
@@ -562,7 +579,30 @@ impl Rack {
         self.process_valid(block, block.len());
     }
     pub(crate) fn process_valid(&mut self, block: &mut [Frame], valid: usize) {
+        self.process_tapped(block, valid, None);
+    }
+    pub(crate) fn process_tapped(
+        &mut self,
+        block: &mut [Frame],
+        valid: usize,
+        mut tap: Option<&mut crate::spectrum::Tap>,
+    ) {
         assert_eq!(block.len(), self.format.size);
+        let mut index = 0;
+        let mut run =
+            |unit: &mut Unit, data: &mut [Frame], tmp: &mut Scratch, valid: usize, rate: f32| {
+                let selected = tap
+                    .as_deref_mut()
+                    .filter(|t| t.target == Some(index) && unit.kind == Kind::Peq);
+                index += 1;
+                if let Some(t) = selected {
+                    t.before(data);
+                    unit.run(data, tmp, valid, rate);
+                    t.after(data, &unit.values, rate);
+                } else {
+                    unit.run(data, tmp, valid, rate);
+                }
+            };
         let rate = self.format.rate as f32;
         let [input, level, blend] = self.targets;
         ramp(block, self.input, input);
@@ -571,7 +611,7 @@ impl Rack {
         let count = self.router.as_ref().map_or(0, |r| r.prefix.min(a.len()));
         let (pre, a) = a.split_at_mut(count);
         for unit in pre {
-            unit.run(block, &mut self.tmp, valid, rate);
+            run(unit, block, &mut self.tmp, valid, rate);
         }
         if let Some(r) = &mut self.router {
             r.split(block, &mut self.parallel);
@@ -579,11 +619,11 @@ impl Rack {
             self.parallel.copy_from_slice(block);
         }
         for unit in a {
-            unit.run(block, &mut self.tmp, valid, rate);
+            run(unit, block, &mut self.tmp, valid, rate);
         }
         if !b.is_empty() {
             for unit in b {
-                unit.run(&mut self.parallel, &mut self.tmp, valid, rate);
+                run(unit, &mut self.parallel, &mut self.tmp, valid, rate);
             }
             if let Some(r) = &mut self.router {
                 r.mix(block, &mut self.parallel);
@@ -592,7 +632,7 @@ impl Rack {
         }
         self.blend = blend;
         for unit in post {
-            unit.run(block, &mut self.tmp, valid, rate);
+            run(unit, block, &mut self.tmp, valid, rate);
         }
         ramp(block, self.level, level);
         self.level = level;

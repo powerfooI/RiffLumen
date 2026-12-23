@@ -70,3 +70,11 @@ Select **NAM models**. Search by filename, architecture, rate, gear, creator, to
 Use the arrows to step through search results. With monitoring on, choose **Match level** before **Audition** to measure the complete candidate with reference plucks and your current global locks. Only the audition is attenuated toward −21 LUFS. There is no boost for a quiet candidate. Check the displayed attenuation and lower the master before keeping a loud candidate. The preview adjustment ends on Keep or Esc.
 
 During audition, use left and right to hear other models. Known rate mismatches are skipped. Esc returns to the initial sound. Return keeps just the selected model in one undo step. A model that fails preparation leaves the last playable sound in place.
+
+### Spectrum and band listening
+
+While monitoring, select a **4 Band PEQ**. The blue and mint traces show the signal immediately before and after this pedal. Both use a −90 to 0 dBFS vertical scale. The gold curve uses the ±18 dB filter gain scale. **Hold** retains the highest output values in purple. Turn it off to clear the peaks. Analysis uses a 4,096-sample Hann window on a separate worker while the editor is visible.
+
+Pick **Bell**, **Low shelf**, **High shelf** or **Notch**. A notch rejects its center frequency, so only frequency and Q are shown. In **Cuts**, click each slope to cycle between 6, 12 and 24 dB/octave. Shapes and slopes are preset settings shared by that pedal across scenes. Old presets start with four bells and 12 dB/octave cuts.
+
+**Solo** isolates a band around the selected frequency at the monitor output. It uses that band's Q and leaves wet recordings and the backing track untouched. Leaving the EQ editor ends solo.

@@ -1,4 +1,5 @@
 //! Desktop selections and actions. Session owns the board and all audio changes.
+mod analyzer;
 mod assets;
 mod cabinet;
 pub use cabinet::{CabCommand, CabDraft};
@@ -105,6 +106,9 @@ pub enum Action {
     Gesture(usize, bool),
     SetValue(usize, i16),
     Band(usize),
+    Filter(rifflumen::dsp::peq::Voicing),
+    HoldPeaks,
+    ListenBand,
     EqPoint(Slot, usize, [i16; 2]),
     Reset,
     Blend(i16),
@@ -142,6 +146,7 @@ pub struct Rig {
     pub midi: midi::Midi,
     pub selected: Option<Slot>,
     pub band: usize,
+    pub analyzer: analyzer::Analyzer,
     pub language: Language,
     pub tab: Tab,
     pub browser: browser::Browser,
@@ -234,6 +239,7 @@ impl Rig {
             midi: Default::default(),
             selected: None,
             band: 0,
+            analyzer: Default::default(),
             language: language.unwrap_or_default(),
             home,
             store: Some(store),
@@ -839,6 +845,20 @@ impl Rig {
                     session.finish_parameter_edit();
                 }
             }
+            Filter(config) => {
+                if let Some(slot) = self.selected {
+                    session.edit(Edit::Voicing(slot, config))?;
+                }
+            }
+            HoldPeaks => {
+                self.analyzer.hold ^= true;
+                self.analyzer.peaks.clear();
+            }
+            ListenBand => {
+                if self.band < 4 && session.is_monitoring() {
+                    self.analyzer.solo ^= true;
+                }
+            }
             Band(band) => self.band = band.min(rifflumen::dsp::peq::BANDS),
             EqPoint(slot, band, values) => {
                 if Some(slot) == self.selected
@@ -882,12 +902,18 @@ impl Rig {
                         .kind
                         .parameters()
                         .len();
+                    let shape = slot
+                        .pedal(session.board())
+                        .filter(|fx| fx.kind == Kind::Peq)
+                        .map(|_| Edit::Voicing(slot, Default::default()));
                     self.alter_chain(
-                        (0..count).map(|parameter| Edit::Parameter {
-                            slot,
-                            parameter,
-                            change: Change::Reset,
-                        }),
+                        (0..count)
+                            .map(|parameter| Edit::Parameter {
+                                slot,
+                                parameter,
+                                change: Change::Reset,
+                            })
+                            .chain(shape),
                         slot,
                     )?;
                 }

@@ -1,8 +1,7 @@
-//! Log-frequency editor for the four bell sections. The curve describes
-//! their combined response with both cuts, not a live spectrum analyzer.
+//! Log-frequency editor with an optional pre/post analyzer overlay.
 use super::*;
 use rifflumen::{
-    dsp::peq::{Response, BANDS},
+    dsp::peq::{Response, Shape, Slope, BANDS},
     preset::Pedal,
 };
 use ui::{Curve, CurveEvent, Handle};
@@ -34,11 +33,15 @@ impl Studio {
             .enumerate()
             .map(|(i, &color)| Handle {
                 x: position(f32::from(fx.values[i * 3])),
-                y: height(f32::from(fx.values[i * 3 + 1])),
+                y: if fx.voicing.bands[i] == Shape::Notch {
+                    0.
+                } else {
+                    height(f32::from(fx.values[i * 3 + 1]))
+                },
                 color,
             })
             .collect();
-        let plot = Curve::new(
+        let mut plot = Curve::new(
             ("peq", slot.lane * 64 + slot.index),
             curve,
             handles,
@@ -50,12 +53,26 @@ impl Studio {
                 }
                 CurveEvent::Move(i, x, y) => {
                     let hz = frequency(x).round() as i16;
-                    let gain = ((2. * y - 1.) * PLOT_DB).round() as i16;
+                    let gain = if let Some(fx) = slot
+                        .pedal(s.rig.session.board())
+                        .filter(|fx| fx.voicing.bands[i] == Shape::Notch)
+                    {
+                        fx.values[i * 3 + 1]
+                    } else {
+                        ((2. * y - 1.) * PLOT_DB).round() as i16
+                    };
                     s.apply(Action::EqPoint(slot, i, [hz, gain]), cx);
                 }
                 CurveEvent::End => s.apply(Action::Gesture(0, false), cx),
             }),
         );
+        if let Some(t) = &r.analyzer.trace {
+            let scaled = |values: &[f32]| values.iter().map(|db| 1. + db / 90.).collect();
+            plot = plot
+                .overlay(0x4d89b7, scaled(&t.before))
+                .overlay(0x44b897, scaled(&t.after))
+                .overlay(LILAC, scaled(&r.analyzer.peaks));
+        }
         let mut tabs = row().gap_1().flex_shrink_0();
         for (i, color) in COLORS.into_iter().chain([DIM]).enumerate() {
             let title = if i == BANDS {
@@ -101,9 +118,65 @@ impl Studio {
                     .child(plot),
             )
             .child(scale.ml_5());
+        let mut config = fx.voicing;
+        let mut choices = row().gap_1().flex_shrink_0();
+        if selected < BANDS {
+            for (i, (shape, title)) in [
+                (Shape::Bell, r.text("Bell", "钟形")),
+                (Shape::LowShelf, r.text("Low shelf", "低架")),
+                (Shape::HighShelf, r.text("High shelf", "高架")),
+                (Shape::Notch, r.text("Notch", "陷波")),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                config.bands[selected] = shape;
+                choices = choices.child(
+                    button(
+                        ("peq-mode", i),
+                        title,
+                        if fx.voicing.bands[selected] == shape {
+                            GOLD
+                        } else {
+                            DIM
+                        },
+                        Action::Filter(config),
+                        cx,
+                    )
+                    .flex_1()
+                    .px_1()
+                    .h(px(24.)),
+                );
+            }
+        } else {
+            for i in 0..2 {
+                let (next, slope) = match config.cuts[i] {
+                    Slope::Six => (Slope::Twelve, 6),
+                    Slope::Twelve => (Slope::TwentyFour, 12),
+                    Slope::TwentyFour => (Slope::Six, 24),
+                };
+                let mut config = fx.voicing;
+                config.cuts[i] = next;
+                choices = choices.child(
+                    button(
+                        ("slope", i),
+                        format!("{}  {slope} dB/oct", ["Low", "High"][i]),
+                        BLUE,
+                        Action::Filter(config),
+                        cx,
+                    )
+                    .flex_1()
+                    .px_1()
+                    .h(px(24.)),
+                );
+            }
+        }
         let mut controls = row().w(px(360.)).h_full().flex_shrink_0();
         let first = selected * 3;
         for (i, &value) in fx.values.iter().enumerate().skip(first).take(3) {
+            if selected < BANDS && fx.voicing.bands[selected] == Shape::Notch && i == first + 1 {
+                continue;
+            }
             controls = controls.child(self.parameter_control(
                 Kind::Peq,
                 i,
@@ -112,12 +185,15 @@ impl Studio {
                 cx,
             ));
         }
-        row()
-            .flex_1()
-            .min_h_0()
-            .gap_2()
-            .child(graph)
-            .child(controls)
+        row().flex_1().min_h_0().gap_2().child(graph).child(
+            col()
+                .h_full()
+                .w(px(360.))
+                .flex_shrink_0()
+                .pt_2()
+                .child(choices)
+                .child(controls.flex_1().min_h_0()),
+        )
     }
 }
 
