@@ -105,6 +105,8 @@ impl Amp {
     }
 
     pub(crate) fn process(&mut self, block: &mut [f32]) {
+        let pre_bias = 0.14_f32.tanh();
+        let power_bias = 0.08_f32.tanh();
         for x in block {
             // Soft downward expansion below the note, before the gain stages.
             let hp = self.input.high(*x);
@@ -112,14 +114,15 @@ impl Amp {
             let gate = self.env / (self.env + 0.00045);
             let input = (hp - 0.5 * self.focus.low(hp)) * gate * gate;
             let step = (input - self.previous) / Self::OS as f32;
-            let mut y = 0.;
-            for i in 1..=Self::OS {
-                let boosted = ((self.previous + step * i as f32) * 11.7).tanh();
-                let pre = (boosted * 3.8 + 0.14).tanh() - 0.14_f32.tanh();
+            let power: [f32; Self::OS] = std::array::from_fn(|i| {
+                let boosted = ((self.previous + step * (i + 1) as f32) * 11.7).tanh();
+                let pre = (boosted * 3.8 + 0.14).tanh() - pre_bias;
                 let ac = self.coupling.high(pre);
-                let power =
-                    (ac * 1.9 + self.bright.high(ac) * 0.77 - 0.08).tanh() + 0.08_f32.tanh();
-                y = self.rolloff.tick(self.speaker.tick(self.bias.high(power)));
+                (ac * 1.9 + self.bright.high(ac) * 0.77 - 0.08).tanh() + power_bias
+            });
+            let mut y = 0.;
+            for sample in power {
+                y = self.rolloff.tick(self.speaker.tick(self.bias.high(sample)));
             }
             self.previous = input;
             *x = self.bite.tick(self.mids.tick(self.bass.tick(y))) * 0.185;

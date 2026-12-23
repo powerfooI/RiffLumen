@@ -39,10 +39,12 @@ impl Crunch {
             let drive = 62. * (high - 0.54 * self.low_mid);
             // Interpolate into the nonlinearity, then filter before decimation.
             let step = (drive - self.previous) / Self::OS as f32;
+            // Group the independent saturation calls before the two feedback filters.
+            let clipped: [f32; Self::OS] =
+                std::array::from_fn(|i| (self.previous + step * (i + 1) as f32).tanh());
             let mut y = 0.;
-            for i in 1..=Self::OS {
-                let clipped = (self.previous + step * i as f32).tanh();
-                y = self.rolloff.tick(self.speaker.tick(clipped));
+            for sample in clipped {
+                y = self.rolloff.tick(self.speaker.tick(sample));
             }
             self.previous = drive;
             *x = y * 0.18;

@@ -25,7 +25,7 @@ Plug into an audio interface and play through ten built-in presets, or load your
 
 ## Quick start
 
-Install Rust through rustup. The repository selects Rust 1.98. On macOS, install the Xcode Command Line Tools. On Debian or Ubuntu, install `pkg-config` and `libasound2-dev`. On Windows, use the MSVC toolchain.
+Install Rust through rustup. The repository selects Rust 1.100.1. On macOS, install the Xcode Command Line Tools. On Debian or Ubuntu, install `pkg-config` and `libasound2-dev`. On Windows, use the MSVC toolchain.
 
 ```sh
 cargo build --release --locked

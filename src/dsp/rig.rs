@@ -70,11 +70,15 @@ impl Green {
         let level = 0.009 * p[2];
         self.0.process(block, |c, v| {
             let step = (v - c.prev) / OS as f32;
-            let mut y = 0.;
-            for i in 1..=OS {
-                let s = c.prev + step * i as f32;
+            // The high-pass state advances in order and does not depend on the tone filter.
+            let samples: [f32; OS] = std::array::from_fn(|i| {
+                let s = c.prev + step * (i + 1) as f32;
                 let clipped = 0.23 * (c.high.high(s, high) * gain / 0.23).tanh();
-                y = c.aa.tick(c.tone.tick(s + clipped, tone));
+                s + clipped
+            });
+            let mut y = 0.;
+            for sample in samples {
+                y = c.aa.tick(c.tone.tick(sample, tone));
             }
             c.prev = v;
             y * level
@@ -142,6 +146,8 @@ impl Head {
         let low = pole(fs, cutoff);
         let coupling = pole(fs, if cutoff < 40. { 20. } else { 48. });
         let dc = pole(fs, 28.);
+        let cold_bias = 0.42_f32.tanh();
+        let pre_bias = 0.12_f32.tanh();
         let follow = pole(fs, 4.);
         let drive = 7.5 * db((p[0] - 50.) * 0.36) * (p[0] / 5.).min(1.) * input_gain;
         let master = p[2] * 0.024;
@@ -149,19 +155,19 @@ impl Head {
         for frame in block {
             let input = (frame[0] + frame[1]) * 0.5;
             let step = (input - self.prev) / OS as f32;
-            let mut y = 0.;
-            for i in 1..=OS {
-                let x = self.prev + step * i as f32;
+            let power: [f32; OS] = std::array::from_fn(|i| {
+                let x = self.prev + step * (i + 1) as f32;
                 let bright_x = x + boost * self.bright.high(x, bright);
                 let first = (bright_x * drive).tanh();
                 // Asymmetric cold stage and AC coupling ahead of the master.
-                let cold =
-                    (self.interstage.high(first, low) * stage + 0.42).tanh() - 0.42_f32.tanh();
-                let pre =
-                    (self.coupling.high(cold, coupling) * 1.85 - 0.12).tanh() + 0.12_f32.tanh();
+                let cold = (self.interstage.high(first, low) * stage + 0.42).tanh() - cold_bias;
+                let pre = (self.coupling.high(cold, coupling) * 1.85 - 0.12).tanh() + pre_bias;
                 self.sag += follow * (pre.abs() - self.sag);
-                let power = (pre * master / (1. + 0.25 * self.sag)).tanh();
-                let filtered = self.aa[0].tick(self.dc.high(power, dc));
+                (pre * master / (1. + 0.25 * self.sag)).tanh()
+            });
+            let mut y = 0.;
+            for sample in power {
+                let filtered = self.aa[0].tick(self.dc.high(sample, dc));
                 y = self.aa[1].tick(filtered);
             }
             self.prev = input;
