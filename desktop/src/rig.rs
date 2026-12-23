@@ -2,6 +2,8 @@
 mod assets;
 mod browser;
 pub(crate) mod format;
+mod instruments;
+pub use instruments::InstrumentEdit;
 mod loading;
 mod looper;
 mod midi;
@@ -43,6 +45,7 @@ pub enum Page {
     Replace(Slot),
     Tuner,
     Locks,
+    Instruments,
     Audio,
     Diagnostics,
     Practice,
@@ -77,6 +80,8 @@ pub enum Action {
     UnlockAll,
     Audio,
     StudioSettings,
+    Instruments,
+    LoadInstrument(usize),
     DraftFormat(Format),
     ApplyFormat,
     Practice,
@@ -579,11 +584,18 @@ impl Rig {
             }),
             PracticeCommand(cmd) => return self.jam(cmd),
             Locks => self.set_page(Page::Locks),
-            StudioSettings => self.set_page(if matches!(self.page, Page::Locks | Page::Audio) {
-                Page::Parameters
-            } else {
-                Page::Locks
-            }),
+            Instruments => self.set_page(Page::Instruments),
+            LoadInstrument(i) => {
+                self.shelf.instruments.load(session, i)?;
+                self.calibration = Calibration::Idle;
+            }
+            StudioSettings => self.set_page(
+                if matches!(self.page, Page::Locks | Page::Audio | Page::Instruments) {
+                    Page::Parameters
+                } else {
+                    Page::Locks
+                },
+            ),
             Audio => {
                 self.proposed = session.format();
                 self.set_page(Page::Audio);

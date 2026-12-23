@@ -92,6 +92,11 @@ impl Studio {
                 r.text("Global locks", "全局锁定"),
             ),
             (
+                Page::Instruments,
+                Action::Instruments,
+                r.text("Instruments", "乐器档案"),
+            ),
+            (
                 Page::Audio,
                 Action::Audio,
                 r.text("Audio format", "音频格式"),
@@ -135,6 +140,9 @@ impl Studio {
                 Action::Back,
                 cx,
             )));
+        if r.page == Page::Instruments {
+            return body.child(self.instrument_page(short, cx));
+        }
         if r.page == Page::Audio {
             return body.child(self.format_page(short, cx));
         }

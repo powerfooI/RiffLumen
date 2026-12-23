@@ -27,3 +27,13 @@ Open **F4 → Audio format**. The upper left value is the applied format. The hi
 4. Start monitoring and check **F9**. For example, a 128-frame block at 48 kHz gives the processor about 2.67 ms. Total round-trip latency also includes device and queue delays. Try 256 frames if XRUNs increase.
 
 The desktop and terminal restore the last applied format from the session. Explicit terminal `--rate` and `--buffer` options override their respective saved fields. Plugin instances follow the host.
+
+## Instrument profiles
+
+An instrument profile holds the input trim and any enabled global locks. For example, a guitar with high-output pickups may need less trim than a passive bass. A second guitar may need a different gate threshold and tuning.
+
+1. Connect the instrument. In **F4 → Global locks**, turn on **Input trim** to keep calibration separate from your preset. Open **F9**, measure while playing, then apply the suggested input trim or adjust it manually.
+2. Hold any additional settings you want. Open **F4 → Instruments** and check the current values. **Save new** captures the input trim even when it was previously unlocked. Give the profile a unique name of up to 48 characters. Saving also activates it.
+3. Choose **Load** to switch instruments. An unlocked effect in the profile follows the preset. The preset, master level, interface and sample rate stay as they were. Check the input gain when changing interfaces.
+4. When the settings match the selected profile its name appears in the footer. Editing a held value leaves the saved profile unchanged. Use **Update** to replace it after confirmation or **Load** to return to the saved values.
+5. Use **Rename** or **Delete** to manage up to 32 local profiles. Deleting the current profile leaves the sound in place. Choose **Global locks → Release all** to follow the preset again.

@@ -2,6 +2,7 @@
 mod assets;
 mod chain;
 pub(crate) mod diagnostics;
+mod instruments;
 mod keys;
 pub(crate) mod library;
 mod midi;
@@ -279,6 +280,7 @@ impl Studio {
         let narrow = size.width < px(1190.);
         let inspector = match self.rig.page {
             Page::Locks
+            | Page::Instruments
             | Page::Audio
             | Page::Practice
             | Page::Diagnostics
@@ -311,7 +313,7 @@ impl Studio {
                 )
         } else if matches!(self.rig.page, Page::Compare | Page::Scenes | Page::Setlist) {
             self.stage_page(short, cx)
-        } else if matches!(self.rig.page, Page::Locks | Page::Audio) {
+        } else if matches!(self.rig.page, Page::Locks | Page::Audio | Page::Instruments) {
             self.setup_page(short, cx)
         } else if self.rig.page == Page::Routing {
             self.route_page(short, cx)

@@ -1,6 +1,6 @@
 //! Transient desktop UI. The rig rechecks editable targets on submission.
 use super::*;
-use crate::rig::Cue;
+use crate::rig::{Cue, InstrumentEdit};
 use gpui::{Entity, KeyDownEvent, Pixels, Point, Task, Timer};
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ enum Menu {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Form {
+    Instrument(InstrumentEdit),
     SaveAs,
     Rename,
     Overwrite,
@@ -277,6 +278,12 @@ impl Studio {
         }
         let board = r.session.board();
         let (title, hint, initial) = match form {
+            Form::Instrument(edit) => {
+                let Some(fields) = r.instrument_prompt(edit) else {
+                    return;
+                };
+                fields
+            }
             Form::SaveAs => (
                 r.text("Save preset as", "另存为新预设").into(),
                 r.text("Choose a new name for this sound.", "输入新的音色名称。")
@@ -443,6 +450,7 @@ impl Studio {
             .map(|input| input.read(cx).value())
             .unwrap_or_default();
         let result = match p.form {
+            Form::Instrument(edit) => self.rig.edit_instrument(edit, text),
             Form::SaveAs => self.rig.save_named(text, false),
             Form::Rename => self.rig.save_named(text, true),
             Form::Route(c) => self.rig.exact_route(c, text),
@@ -472,6 +480,10 @@ impl Studio {
     fn prompt_panel(&self, p: &Prompt, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let confirm = match p.form {
+            Form::Instrument(InstrumentEdit::Save) => r.text("Save", "保存"),
+            Form::Instrument(InstrumentEdit::Rename(_)) => r.text("Rename", "重命名"),
+            Form::Instrument(InstrumentEdit::Update(_)) => r.text("Update", "更新"),
+            Form::Instrument(InstrumentEdit::Remove(_)) => r.text("Delete", "删除"),
             Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
             Form::KeepSide => r.text("Keep", "保留"),
@@ -494,6 +506,7 @@ impl Studio {
             destructive: matches!(
                 p.form,
                 Form::Overwrite
+                    | Form::Instrument(InstrumentEdit::Remove(_) | InstrumentEdit::Update(_))
                     | Form::Slot(_)
                     | Form::StoreScene(_)
                     | Form::ClearLoop

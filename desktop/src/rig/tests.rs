@@ -730,3 +730,52 @@ fn wrong_model_rate_does_not_commit_the_new_format() -> Result<()> {
     assert_eq!(r.session.format().size, 64);
     Ok(())
 }
+
+#[test]
+fn instruments_recall_locks_without_changing_the_program_and_survive_restart() -> Result<()> {
+    use InstrumentEdit as I;
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Gain(Global::Input, -4))?;
+    r.act(Instruments)?;
+    r.edit_instrument(I::Save, "  Bass  ")?;
+    assert_eq!(r.session.locks().get(Lock::Input), Some([-4, 0, 0]));
+    assert!(r.edit_instrument(I::Save, "BASS").is_err());
+    assert!(r.edit_instrument(I::Save, "  ").is_err());
+    r.act(ToggleLock(Lock::Transpose))?;
+    r.act(LockValue(Lock::Transpose, 0, -2))?;
+    r.act(Gain(Global::Input, 2))?;
+    assert_eq!(r.shelf.instruments.active(&r.session), None);
+    r.edit_instrument(I::Save, "主音吉他")?;
+    r.act(Open(0))?;
+    settle(&mut r)?;
+    r.act(Instruments)?;
+    let board = r.session.board().clone();
+    let history = r.session.history();
+    r.act(Master(-10))?;
+    let db = r.session.master_db();
+    r.act(LoadInstrument(0))?;
+    assert!(r.session.locks().get(Lock::Transpose).is_none());
+    assert_eq!(r.session.locks().get(Lock::Input), Some([-4, 0, 0]));
+    r.edit_instrument(I::Rename(0), "Bass DI")?;
+    r.act(LoadInstrument(1))?;
+    assert_eq!(r.session.locks().get(Lock::Transpose), Some([-2, 100, 0]));
+    r.act(ToggleLock(Lock::Gate))?;
+    r.edit_instrument(I::Update(1), "")?;
+    assert_eq!(r.session.board(), &board);
+    assert_eq!(r.session.history(), history);
+    assert_eq!(r.session.master_db(), db);
+    assert!(!r.session.dirty());
+    let locks = r.session.locks();
+    r.finish()?;
+    let mut r = open(tmp.path());
+    r.act(Instruments)?;
+    assert_eq!(r.shelf.instruments.entries()[0].name, "Bass DI");
+    assert_eq!(r.shelf.instruments.active(&r.session), Some(1));
+    r.edit_instrument(I::Remove(0), "")?;
+    assert_eq!(r.shelf.instruments.active(&r.session), Some(0));
+    r.edit_instrument(I::Remove(0), "")?;
+    assert!(r.shelf.instruments.entries().is_empty());
+    assert_eq!(r.session.locks(), locks);
+    Ok(())
+}
