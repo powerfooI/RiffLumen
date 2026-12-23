@@ -674,6 +674,15 @@ impl Screen<'_> {
                 .is_some_and(|d| is_stomp(&d.name, d.channels))
         {
             (self.lang.ampero_out(), AMBER)
+        } else if p.session.locks().count() > 0 {
+            (
+                if self.lang == Language::Chinese {
+                    "全局锁定中 · Ctrl+G 全部解锁"
+                } else {
+                    "Global locks active · Ctrl+G releases all"
+                },
+                AMBER,
+            )
         } else if !p.session.is_monitoring() {
             (self.lang.start_hint(), AMBER)
         } else if p

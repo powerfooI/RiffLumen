@@ -103,7 +103,18 @@ pub fn integrated(samples: &[Frame], rate: u32) -> Option<f32> {
 /// Measure up to six seconds of the unshifted dry take, or use the shared
 /// reference when playing live. A silent take never suggests a boost.
 pub fn measure(board: &Preset, format: Format, take: Option<&Track>) -> Result<Option<f32>> {
+    measure_with_locks(board, format, take, Default::default())
+}
+
+pub(crate) fn measure_with_locks(
+    board: &Preset,
+    format: Format,
+    take: Option<&Track>,
+    locks: crate::dsp::locks::Locks,
+) -> Result<Option<f32>> {
     let mut rack = Rack::prepare(board, format)?;
+    rack.initialize_locks(&locks.parameters(board));
+    let mut globals = crate::dsp::locks::GlobalFx::new(format, locks)?;
     let rate = format.rate as usize;
     let mut audio: Vec<Frame> = if let Some(t) = take.filter(|t| t.reamp) {
         let ratio = t.rate as f64 / rate as f64;
@@ -124,7 +135,9 @@ pub fn measure(board: &Preset, format: Format, take: Option<&Track>) -> Result<O
     let len = audio.len();
     audio.resize(len.div_ceil(format.size) * format.size, [0.; 2]);
     for block in audio.chunks_exact_mut(format.size) {
+        globals.before(&mut rack, block);
         rack.process(block);
+        globals.after(&mut rack, block);
     }
     Ok(integrated(&audio[..len], format.rate))
 }

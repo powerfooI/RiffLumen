@@ -11,6 +11,7 @@ mod parameters;
 pub(crate) mod practice;
 mod programs;
 mod routing;
+mod setup;
 mod stage;
 use super::{
     art,
@@ -277,7 +278,7 @@ impl Studio {
         let short = size.height < px(790.);
         let narrow = size.width < px(1190.);
         let inspector = match self.rig.page {
-            Page::Practice | Page::Diagnostics | Page::Looper | Page::Midi => None,
+            Page::Locks | Page::Practice | Page::Diagnostics | Page::Looper | Page::Midi => None,
             Page::Asset(slot, replace) => Some(self.asset_panel(slot, replace, cx)),
             Page::Routing | Page::Slots | Page::Compare | Page::Scenes | Page::Setlist => None,
             Page::Parameters => Some(self.inspector(cx)),
@@ -305,6 +306,8 @@ impl Studio {
                 )
         } else if matches!(self.rig.page, Page::Compare | Page::Scenes | Page::Setlist) {
             self.stage_page(short, cx)
+        } else if self.rig.page == Page::Locks {
+            self.setup_page(short, cx)
         } else if self.rig.page == Page::Routing {
             self.route_page(short, cx)
         } else if self.rig.page == Page::Slots {

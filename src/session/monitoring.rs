@@ -3,7 +3,7 @@
 use super::{monitor_gain, Selection, Session, MASTER_LIMIT_DB};
 use crate::{
     audio::{self, calibration::Report, Monitor, Performance},
-    dsp::db,
+    dsp::{db, locks::Locks},
     practice::{looper, Note},
     Diagnostic, Result,
 };
@@ -99,6 +99,24 @@ impl Session {
         Ok(driver)
     }
 
+    pub fn locks(&self) -> Locks {
+        self.locks
+    }
+
+    /// Global performance settings live outside the preset's undo and save timeline.
+    pub fn set_locks(&mut self, locks: Locks) -> Result<()> {
+        if self.locks == locks {
+            return Ok(());
+        }
+        locks.validate()?;
+        self.comparison.reset_source();
+        if let Some(m) = &mut self.monitor {
+            m.controller.set_locks(locks);
+        }
+        self.locks = locks;
+        Ok(())
+    }
+
     pub fn start(&mut self) -> Result<()> {
         if self.monitor.is_some() {
             return Ok(());
@@ -123,7 +141,8 @@ impl Session {
         self.attach(monitor)
     }
     pub(super) fn initial_controls(&self) -> audio::Controls {
-        let controls = audio::Controls::with_listen_gain(monitor_gain(self.comparison.trim));
+        let mut controls = audio::Controls::with_listen_gain(monitor_gain(self.comparison.trim));
+        controls.locks = self.locks;
         self.update(&controls);
         controls
     }

@@ -15,6 +15,7 @@ const MAX_WAIT: Duration = Duration::from_secs(10);
 
 pub(super) struct Writer {
     board: Preset,
+    locks: crate::dsp::locks::Locks,
     saved: Preset,
     source: Option<crate::library::Entry>,
     shelf: Shelf,
@@ -26,6 +27,7 @@ impl Writer {
     pub(super) fn new(session: &Session, shelf: Option<&Shelf>) -> Self {
         Self {
             board: session.board().clone(),
+            locks: session.locks(),
             saved: session.saved().clone(),
             source: session.source().cloned(),
             shelf: shelf.cloned().unwrap_or_default(),
@@ -41,7 +43,8 @@ impl Writer {
     // Compare only on user input, never on a meter tick. Browsing the
     // library, moving a cursor or changing a transient filter is not an edit.
     pub(super) fn update_baseline(&mut self, session: &Session, shelf: &Shelf) -> bool {
-        let mut changed = false;
+        let mut changed = self.locks != session.locks();
+        self.locks = session.locks();
         if &self.board != session.board() {
             self.board.clone_from(session.board());
             changed = true;

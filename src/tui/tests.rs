@@ -510,3 +510,20 @@ fn meters_keep_pre_and_post_limiter_peaks_separate() {
     assert_eq!(deck.meters.each_ref().map(|m| m.level), [0.; 3]);
     assert!(!deck.limiting);
 }
+
+#[test]
+fn release_desktop_locks_from_the_board() {
+    let mut locks = rifflumen::dsp::locks::Locks::default();
+    locks
+        .set(rifflumen::dsp::locks::Lock::Input, Some([5, 0, 0]))
+        .unwrap();
+    let settings = Settings::default();
+    let mut p = panel();
+    p.session.set_locks(locks).unwrap();
+    p.dispatch(
+        KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+        &settings,
+    )
+    .unwrap();
+    assert_eq!(p.session.locks().count(), 0);
+}

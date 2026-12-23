@@ -188,6 +188,9 @@ impl Panel {
                 let (undo, redo) = self.session.history();
                 self.message = self.lang.history(undo, redo);
             }
+            KeyCode::Char('g') if k.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.session.set_locks(Default::default())?;
+            }
             KeyCode::F(7) => self.swap()?,
             KeyCode::Char('v' | 'V') if matches!(self.tools.page, Page::Board | Page::Scenes) => {
                 self.tools.open(Page::Scenes);
