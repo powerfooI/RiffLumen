@@ -64,7 +64,15 @@ impl Rig {
             Tab::Recent => Some(self.shelf.recent()),
             _ => None,
         };
-        b.catalog.filter_collection(&b.query, collection);
+        b.catalog.filter_tagged(&b.query, collection, |e| match e {
+            Entry::File(p) => self
+                .shelf
+                .model_tags
+                .get(p)
+                .map(|t| t.to_lowercase())
+                .unwrap_or_default(),
+            _ => String::new(),
+        });
         self.entries = (0..b.catalog.len())
             .filter_map(|i| b.catalog.get(i))
             .filter(|e| self.tab != Tab::Local || matches!(e, Entry::File(_)))
@@ -185,5 +193,82 @@ impl Rig {
             },
         }
         Ok(())
+    }
+}
+
+impl Rig {
+    pub fn model_info(&self) -> Option<&library::model::ModelInfo> {
+        self.browser.catalog.model(self.asset.as_ref()?)
+    }
+    pub fn tags(&self) -> &str {
+        self.asset
+            .as_ref()
+            .and_then(|p| self.shelf.model_tags.get(p))
+            .map_or("", String::as_str)
+    }
+    pub fn tag_model(&mut self, tags: &str) -> Result<()> {
+        if self.browser.kind() != Some(Kind::Nam)
+            || self.loading()
+            || !matches!(self.page, Page::Asset(..))
+        {
+            return Ok(());
+        }
+        let path = self.asset.clone().ok_or("No model")?;
+        let tags = tags.trim();
+        if tags.chars().count() > 96 || tags.chars().any(char::is_control) {
+            return Err(self
+                .text("Use up to 96 characters.", "标签不能超过 96 个字符。")
+                .into());
+        }
+        if tags.is_empty() {
+            self.shelf.model_tags.remove(&path);
+        } else if self.shelf.model_tags.len() >= 1024 && !self.shelf.model_tags.contains_key(&path)
+        {
+            return Err("Model tag list is full".into());
+        } else {
+            self.shelf.model_tags.insert(path, tags.into());
+        }
+        self.refilter();
+        self.checkpoint(true)
+    }
+    pub(super) fn step_model(&mut self, forward: bool) -> Result<()> {
+        if self.browser.kind() != Some(Kind::Nam) || !matches!(self.page, Page::Asset(..)) {
+            return Ok(());
+        }
+        let n = self.entries.len();
+        if n == 0 {
+            return Ok(());
+        }
+        let current = self
+            .entries
+            .iter()
+            .position(|e| matches!(e, Entry::File(p) if Some(p)==self.asset.as_ref()));
+        let start = current.unwrap_or(if forward { n - 1 } else { 0 });
+        for step in 1..=n {
+            let i = if forward {
+                (start + step) % n
+            } else {
+                (start + n - step) % n
+            };
+            let Entry::File(path) = &self.entries[i] else {
+                continue;
+            };
+            if self.audition.is_some() {
+                if Some(i) == current
+                    || self.browser.catalog.model(path).is_some_and(|m| {
+                        m.sample_rate
+                            .is_some_and(|rate| rate != self.session.format().rate as f64)
+                    })
+                {
+                    continue;
+                }
+                return self.apply_asset(true, Some(path.clone()));
+            }
+            self.asset = Some(path.clone());
+            return Ok(());
+        }
+        Err(self
+            .text("No other compatible model.", "暂无其他兼容的模型。")
+            .into())
     }
 }

@@ -120,6 +120,8 @@ pub enum Action {
     Star(usize),
     PickAsset(Kind, Option<(Slot, bool)>),
     Cabinet(CabCommand),
+    StepModel(bool),
+    MatchPreview,
     UseAsset(bool),
     AssetTarget(Slot, bool),
     EndAudition(bool),
@@ -144,6 +146,8 @@ pub struct Rig {
     pub tab: Tab,
     pub browser: browser::Browser,
     pub asset: Option<PathBuf>,
+    pub match_preview: bool,
+    pub preview_trim: Option<f32>,
     pub cab: Option<CabDraft>,
     preview_ir: Option<tempfile::TempPath>,
     pub draft: Option<rifflumen::preset::Preset>,
@@ -238,6 +242,8 @@ impl Rig {
             browser: Default::default(),
             asset: None,
             cab: None,
+            match_preview: false,
+            preview_trim: None,
             preview_ir: None,
             draft: None,
             slots: Default::default(),
@@ -513,9 +519,23 @@ impl Rig {
         if self.needs_recovery() && !matches!(action, Recover(_) | Language) {
             return Ok(());
         }
-        if self.audition.is_some() && !matches!(action, EndAudition(_) | Master(_) | Mute | Listen)
+        if self.audition.is_some()
+            && !matches!(
+                action,
+                EndAudition(_) | StepModel(_) | Master(_) | Mute | Listen
+            )
         {
             return Ok(());
+        }
+        if self.loading()
+            && self.audition.is_some()
+            && matches!(action, EndAudition(false) | Listen)
+        {
+            self.cancel_load();
+            self.finish_audition(false)?;
+            if matches!(action, EndAudition(false)) {
+                return Ok(());
+            }
         }
         if self.loading()
             && !(matches!(action, Listen) && self.session.is_monitoring())
@@ -722,7 +742,9 @@ impl Rig {
                 }
             }
             Cabinet(cmd) => return self.cab_command(cmd),
-            UseAsset(preview) => self.apply_asset(preview)?,
+            StepModel(forward) => return self.step_model(forward),
+            MatchPreview => self.match_preview ^= true,
+            UseAsset(preview) => self.apply_asset(preview, self.asset.clone())?,
             EndAudition(keep) => self.finish_audition(keep)?,
             Routing => {
                 if self.page == Page::Routing {

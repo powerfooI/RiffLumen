@@ -59,10 +59,34 @@ impl Studio {
                 current.map_or("—", |p| p.kind.name())
             )
         };
-        let can_use = name.is_some() && !r.loading();
+        let info = r.model_info();
+        let mismatch = info
+            .and_then(|m| m.sample_rate)
+            .is_some_and(|hz| hz != r.session.format().rate as f64);
+        let full = info.is_some_and(|m| m.kind() == "Full Rig");
+        let double = full
+            && board.lanes.iter().enumerate().any(|(lane, path)| {
+                (lane == slot.lane || lane == 2)
+                    && path.iter().enumerate().any(|(i, fx)| {
+                        fx.enabled
+                            && (lane != slot.lane || i >= slot.index + usize::from(replace))
+                            && matches!(fx.kind, Kind::Ir | Kind::Speaker | Kind::V30)
+                    })
+            });
+        let can_use = name.is_some() && !r.loading() && !mismatch;
         let live = r.session.is_monitoring() && !r.session.bypassed() && !r.session.muted();
         let bypassed = replace && current.is_some_and(|p| !p.enabled);
-        let hint = if bypassed {
+        let hint = if mismatch {
+            r.text(
+                "Sample rate mismatch. Check F4.",
+                "采样率不匹配，请在 F4 中检查。",
+            )
+        } else if double {
+            r.text(
+                "Full Rig with a second cabinet. Check routing.",
+                "Full Rig 后还有箱体，请检查信号链。",
+            )
+        } else if bypassed {
             r.text(
                 "Enable the target pedal to audition.",
                 "请先启用目标效果器再试听。",
@@ -78,7 +102,7 @@ impl Studio {
         col()
             .size_full()
             .px_5()
-            .py_4()
+            .py_2()
             .justify_between()
             .child(
                 row()
@@ -94,6 +118,42 @@ impl Studio {
                     ))
                     .child(mono(if is_ir { "WAV" } else { "NAM" }, 11., DIM))
                     .child(div().flex_1())
+                    .when(!is_ir, |v| {
+                        v.child(button(
+                            "prev-nam",
+                            Icon::Left,
+                            FG,
+                            Action::StepModel(false),
+                            cx,
+                        ))
+                        .child(button(
+                            "next-nam",
+                            Icon::Right,
+                            FG,
+                            Action::StepModel(true),
+                            cx,
+                        ))
+                        .child(ui::button(
+                            "tag-model",
+                            r.text("Tags", "标签"),
+                            BLUE,
+                            can_use || mismatch,
+                            cx.listener(|s, _, w, cx| {
+                                s.open_prompt(super::overlays::Form::ModelTags, w, cx)
+                            }),
+                        ))
+                        .child(button(
+                            "match-nam",
+                            if r.match_preview {
+                                r.text("Match ✓", "匹配 ✓")
+                            } else {
+                                r.text("Match level", "试听匹配")
+                            },
+                            if r.match_preview { MINT } else { DIM },
+                            Action::MatchPreview,
+                            cx,
+                        ))
+                    })
                     .when(is_ir, |v| {
                         v.child(button(
                             "mix",
@@ -192,10 +252,40 @@ impl Studio {
                         cx,
                     )),
             )
+            .when_some(info, |v, info| {
+                let md = info.metadata.as_ref();
+                let db = |val: Option<f32>| {
+                    val.map(|n| format!("{n:+.1}"))
+                        .unwrap_or_else(|| "—".into())
+                };
+                let rate = info
+                    .sample_rate
+                    .map(|n| format!("{n:.0} Hz"))
+                    .unwrap_or_else(|| "—".into());
+                let detail = format!(
+                    "{}  ·  {}  ·  {}  ·  IN {} / OUT {} dBu  ·  RMS {} dBFS",
+                    info.architecture,
+                    rate,
+                    info.kind(),
+                    db(md.and_then(|m| m.input_level_dbu)),
+                    db(md.and_then(|m| m.output_level_dbu)),
+                    db(md.and_then(|m| m.loudness))
+                );
+                v.child(mono(detail, 12., if mismatch { RED } else { MINT }).truncate())
+                    .child(
+                        label(format!("{}   {}", info.description(), r.tags()), 12., DIM)
+                            .truncate(),
+                    )
+            })
             .child(
                 row()
                     .gap_2()
-                    .child(label(hint, 12., DIM).flex_1().min_w_0().truncate())
+                    .child(
+                        label(hint, 12., if double || mismatch { GOLD } else { DIM })
+                            .flex_1()
+                            .min_w_0()
+                            .truncate(),
+                    )
                     .child(action_button(
                         "preview-file",
                         r.text("Audition", "试听"),
@@ -235,6 +325,39 @@ impl Studio {
             ui::dialog_panel()
                 .child(strong(r.text("Auditioning", "正在试听"), 17., MINT))
                 .child(strong(name.into_owned(), 16., FG).truncate())
+                .when(r.browser.kind() == Some(Kind::Nam), |v| {
+                    v.child(
+                        row()
+                            .gap_2()
+                            .child(action_button(
+                                "prev-preview",
+                                Icon::Left,
+                                BLUE,
+                                Action::StepModel(false),
+                                !r.loading(),
+                                cx,
+                            ))
+                            .child(action_button(
+                                "next-preview",
+                                Icon::Right,
+                                BLUE,
+                                Action::StepModel(true),
+                                !r.loading(),
+                                cx,
+                            ))
+                            .child(mono(
+                                if r.loading() {
+                                    r.text("Preparing…", "准备中…").into()
+                                } else if let Some(t) = r.preview_trim {
+                                    format!("{}  {t:.1} dB", r.text("Preview", "仅试听"))
+                                } else {
+                                    r.text("Original level", "原始电平").into()
+                                },
+                                12.,
+                                MINT,
+                            )),
+                    )
+                })
                 .child(label(
                     r.text(
                         "Keep this sound or return to the current preset.",

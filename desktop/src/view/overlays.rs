@@ -12,6 +12,7 @@ enum Menu {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Form {
+    ModelTags,
     Instrument(InstrumentEdit),
     SaveAs,
     Rename,
@@ -278,6 +279,15 @@ impl Studio {
         }
         let board = r.session.board();
         let (title, hint, initial) = match form {
+            Form::ModelTags => (
+                r.text("Model tags", "模型标签").into(),
+                r.text(
+                    "Up to 96 characters. Clear to remove.",
+                    "最多 96 个字符，留空即可清除。",
+                )
+                .into(),
+                Some(r.tags().into()),
+            ),
             Form::Instrument(edit) => {
                 let Some(fields) = r.instrument_prompt(edit) else {
                     return;
@@ -457,6 +467,7 @@ impl Studio {
             .map(|input| input.read(cx).value())
             .unwrap_or_default();
         let result = match p.form {
+            Form::ModelTags => self.rig.tag_model(text),
             Form::Instrument(edit) => self.rig.edit_instrument(edit, text),
             Form::SaveAs => self.rig.save_named(text, false),
             Form::Rename => self.rig.save_named(text, true),
@@ -491,7 +502,7 @@ impl Studio {
             Form::Instrument(InstrumentEdit::Rename(_)) => r.text("Rename", "重命名"),
             Form::Instrument(InstrumentEdit::Update(_)) => r.text("Update", "更新"),
             Form::Instrument(InstrumentEdit::Remove(_)) => r.text("Delete", "删除"),
-            Form::SaveAs => r.text("Save", "保存"),
+            Form::ModelTags | Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
             Form::KeepSide => r.text("Keep", "保留"),
             Form::ClearScene(_) | Form::ClearLoop => r.text("Clear", "清空"),

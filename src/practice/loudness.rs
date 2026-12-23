@@ -106,7 +106,7 @@ pub fn measure(board: &Preset, format: Format, take: Option<&Track>) -> Result<O
     measure_with_locks(board, format, take, Default::default())
 }
 
-pub(crate) fn measure_with_locks(
+pub fn measure_with_locks(
     board: &Preset,
     format: Format,
     take: Option<&Track>,

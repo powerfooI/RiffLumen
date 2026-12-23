@@ -173,15 +173,38 @@ impl Session {
     }
 
     pub fn audition(&mut self, original: PreparedTone, preview: PreparedTone) -> Result<Audition> {
+        self.audition_at(original, preview, self.comparison.trim)
+    }
+
+    pub fn audition_at(
+        &mut self,
+        original: PreparedTone,
+        preview: PreparedTone,
+        trim: f32,
+    ) -> Result<Audition> {
         if &original.board != self.board() || original.rack.format() != self.format {
             return Err("Preset changed before audition".into());
         }
         self.finish_parameter_edit();
-        let candidate = self.install(preview, false)?;
+        let candidate = self.install_with_trim(preview, false, trim.clamp(-60., 0.))?;
         Ok(Audition {
             original,
             candidate,
         })
+    }
+
+    /// Keep the initial return rack and history while cycling through prepared candidates.
+    pub fn replace_audition(
+        &mut self,
+        current: &mut Audition,
+        next: PreparedTone,
+        trim: f32,
+    ) -> Result<()> {
+        if &current.original.board != self.board() {
+            return Err("Preset changed during audition".into());
+        }
+        current.candidate = self.install_with_trim(next, false, trim.clamp(-60., 0.))?;
+        Ok(())
     }
 
     pub fn finish_audition(&mut self, preview: Audition, keep: bool) -> Result<()> {
@@ -190,6 +213,7 @@ impl Session {
         }
         if keep {
             self.remember_edit(preview.candidate);
+            self.listen_trim(self.comparison.trim);
         } else if self.is_monitoring() {
             self.install(preview.original, false)?;
         }
