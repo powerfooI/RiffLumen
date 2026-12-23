@@ -120,7 +120,7 @@ pub(crate) fn bands(data: &[Frame], rate: usize) -> [f32; 10] {
 
 // The caller supplies the frequency of a sustained sine. Estimate harmonic
 // amplitudes by projecting the center second onto each harmonic, per channel.
-fn distortion(data: &[Frame], rate: usize, hz: f32) -> Option<f32> {
+pub(crate) fn distortion(data: &[Frame], rate: usize, hz: f32) -> Option<f32> {
     if data.len() < rate {
         return None;
     }

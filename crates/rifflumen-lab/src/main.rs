@@ -4,6 +4,8 @@ mod bench;
 mod calibrate;
 mod compare;
 mod report;
+mod signals;
+mod suite;
 
 use rifflumen::{practice::loudness, Frame, Result};
 use std::{fs, path::Path};
@@ -14,6 +16,7 @@ const HELP: &str = "RiffLumen Lab • offline audio tools
   blend A.wav B.wav OUTPUT.wav MIX_PERCENT OFFSET_FRAMES [--invert]
   calibrate DRY.wav REFERENCE.wav PRESET.json NEW_DIR
   bench builtin|ampero|PRESET_DIR NEW_DIR [--rate HZ] [--block FRAMES] [--baseline report.json]
+  suite builtin|ampero|PRESET_DIR NEW_DIR [--rate HZ] [--block FRAMES] [--baseline baseline.json] [--audio]
   compare REFERENCE.wav CANDIDATE.wav NEW_DIR [--offset FRAMES] [--tone HZ]
 
 Offset is positive when the candidate starts late. Use --tone only with a steady sine.
@@ -57,6 +60,7 @@ fn run(args: &[String]) -> Result<()> {
         [] => println!("{HELP}"),
         [cmd] if matches!(cmd.as_str(), "-h" | "--help") => println!("{HELP}"),
         [cmd, bank, out, opts @ ..] if cmd == "bench" => bench::run(bank, Path::new(out), opts)?,
+        [cmd, bank, out, opts @ ..] if cmd == "suite" => suite::run(bank, Path::new(out), opts)?,
         [cmd, dry, reference, preset, out] if cmd == "calibrate" => calibrate::run(
             dry.as_ref(),
             reference.as_ref(),

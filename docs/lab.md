@@ -33,7 +33,46 @@ target/release/rifflumen-lab bench ./my-presets other --rate 44100 --block 64
 
 Use the same machine and a release build when comparing timing. The default is 48 kHz and 128 stereo frames. Each rack gets 32 warm-up blocks, a reset, then two seconds of synthetic plucks and two seconds of silence rounded up to whole blocks. The timer covers only `Rack::process`. The ranking reports mean, P99 and maximum processing time, late blocks, sample peak and integrated loudness. A late block here is an offline budget overrun. Device latency, XRUNs, the monitor mix, loading and live transitions need separate tests.
 
-The optional baseline compares matching filenames at the same format. Added and missing presets, peak drift over 0.5 dB, RMS drift over 0.25 dB, loudness drift over 0.3 LU, band drift over 1 dB or more than two envelope bins differing by over 2 dB cause a non-zero exit **after** writing the report. Floors of −80 dB for levels, −55 dB for relative bands and −65 dB for envelope bins reduce sensitivity to tiny changes. Timing never gates tests. The workspace test checks a small reference of levels and bands for the built-in boards. Review intentional sound changes by ear before updating that reference.
+The optional baseline compares matching filenames at the same format. Added and missing presets, peak drift over 0.5 dB, RMS drift over 0.25 dB, loudness drift over 0.3 LU, band drift over 1 dB or more than two envelope bins differing by over 2 dB cause a non-zero exit **after** writing the report. Floors of −80 dB for levels, −55 dB for relative bands and −65 dB for envelope bins reduce sensitivity to tiny changes. Timing never gates tests. The workspace test compares the built-in plucks against the stored tone baseline, including envelope and stereo levels. Review intentional sound changes by ear before updating that reference.
+
+## Check the factory tones
+
+Run this before and after a DSP edit. The macOS workflow runs the same command with a release build.
+
+```sh
+target/release/rifflumen-lab suite builtin factory-check
+open factory-check/index.html
+```
+
+At 48 kHz and 128 frames this checks ten presets against the [reviewed baseline](../crates/rifflumen-lab/src/suite/builtin.json). Each preset gets seven deterministic mono signals on both channels. The processor warms up and resets before each take. Each take has two seconds of excitation and two seconds for tails, with zero padding to a full block.
+
+| Signal | What to listen for |
+| --- | --- |
+| `plucks` | The same reference notes as `bench`, including release and reverb tails |
+| `palm-mute` | Repeated E2s at four levels to reveal gating and drive changes |
+| `strum` | Soft and hard strokes across a six-note E chord |
+| `bend` | A continuous pitch rise of two semitones |
+| `harmonics` | Four high partials picked separately |
+| `bass` | Low E, A, D and G notes |
+| `sine` | A steady 1 kHz signal at −20 dBFS peak for a harmonic check |
+
+The suite uses the level, spectrum and envelope limits from `bench`. It compares the envelope in groups of four peak bins (about 56 ms at the default format). Left, right and side RMS may drift by up to 0.5 dB above a −65 dBFS floor. The side signal is (L − R) / 2. Only the sine measures THD, using the center second of **active** signal. A change over the larger of 0.1 percentage points and 5% of the reference value, or gaining or losing a valid THD reading, triggers review. Distortion can be intentional. Passing means the measured features stayed within tolerance. Audition the result with real playing too.
+
+### Compare a local bank or another format
+
+Other banks and formats start in capture mode. Supply the previous `baseline.json` to check them. Rate, block size and signal version must match. The output directory must be new. The optional `--audio` flag writes dry inputs and raw stereo 32-bit float renders (about 113 MiB for the default factory run). These can exceed full scale. For a listening test use the attenuated previews from `compare`.
+
+```sh
+target/release/rifflumen-lab suite ./my-presets before --audio
+# Rebuild after changing the processor or edit a preset, then run again.
+target/release/rifflumen-lab suite ./my-presets after --baseline before/baseline.json --audio
+target/release/rifflumen-lab compare before/001-strum.wav after/001-strum.wav listen --offset 0
+open listen/index.html
+```
+
+Verify that the numbered files refer to the same preset in both reports. The suite writes the report and exits nonzero on changed, added or missing cases. `report.json` includes per-case timings and change labels. `baseline.json` contains only audio measurements and input format. Wall-clock timing never fails an audio check. The tool never writes to the source bank or updates the committed reference.
+
+For an intentional factory change, first review the report and listen at matched loudness. Copy the approved default run’s `baseline.json` to `crates/rifflumen-lab/src/suite/builtin.json`, review the per-probe diff and **rebuild** Lab before verifying. Bump the suite version if a signal definition or measurement convention changes.
 
 ## Offline buffer check
 
