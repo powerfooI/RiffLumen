@@ -202,6 +202,8 @@ open "desktop/target/bundles/RiffLumen UI.app"
 
 ## Development
 
+From the repository root, run `cargo check-gpui` for a quick check, `cargo build-gpui` to build the app binary, or `cargo play-gpui` to build and launch it. The latter two use the [play profile](../CONTRIBUTING.md#fast-development-loop) and reuse `desktop/target/play`. Use the signed app described under [Launch](#launch) to verify the packaged app and microphone permissions.
+
 The desktop client has its own Cargo workspace and lockfile to keep GPUI out of the terminal and plugin builds. Run these checks from the repository root.
 
 ```sh

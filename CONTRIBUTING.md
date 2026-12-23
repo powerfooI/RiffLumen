@@ -19,6 +19,23 @@ Read [the architecture notes](docs/architecture.md) before changing device owner
 
 Put shared user actions in the library so another frontend can call them without terminal events. Keep key bindings, layout-specific text and drawing in the client. Add unit tests beside the implementation and public API integration tests in the package's `tests/` directory. For a bug, include a reproduction that fails on the original revision. Separate behavior changes from file moves so reviewers can verify each step.
 
+## Fast development loop
+
+Run these shortcuts from the repository root. Choose the smallest target that covers the change. The check commands skip final code generation and linking. The build and run commands use the incremental `play` profile.
+
+| Working on | Check | Build | Run |
+| --- | --- | --- | --- |
+| Core library and DSP, without device support | `cargo check-dsp` | `cargo build-dsp` | Library |
+| Session, devices, MIDI, media and sharing, without a UI | `cargo check-session` | `cargo build-session` | Library |
+| Terminal app | `cargo check-tui` | `cargo build-tui` | `cargo play-tui` |
+| macOS desktop app | `cargo check-gpui` | `cargo build-gpui` | `cargo play-gpui` |
+
+For terminal layout edits, use `cargo build --locked` to rebuild the default TUI with the faster `dev` settings. Switch to `cargo play-tui` when you want to hear the result.
+
+Pass application arguments after `--`. For example, `cargo play-tui -- doctor --strike --seconds 5` exercises the signal path offline. To open the desktop app with a disposable library, run `cargo play-gpui -- --home "$(mktemp -d)" --factory 5`.
+
+Both workspaces read [the shared Cargo configuration](.cargo/config.toml). The `play` profile inherits development checks and incremental compilation, keeps line tables for backtraces, and optimizes the `rifflumen` package (including its TUI), FFT and NAM code. GPUI and the desktop shell keep development optimization settings. The first build creates a separate cache under `target/play` or `desktop/target/play`. Keep using the same profile while iterating. Use release builds for performance comparisons and packaging.
+
 ## Local checks
 
 Use the toolchain in rust-toolchain.toml. Linux builds require ALSA development headers and pkg-config. The macOS plugin build also uses the native C++ toolchain. A core-only build works without audio devices.

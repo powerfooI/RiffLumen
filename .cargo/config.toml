@@ -1,3 +1,30 @@
 # Use the current index only if the local Cargo config already selects rsproxy.
 [source.rsproxy]
 registry = "sparse+https://rsproxy.cn/index/"
+
+# Run from the repository root. Each command uses its workspace's lockfile.
+[alias]
+check-dsp = "check --locked --lib --no-default-features"
+check-session = "check --locked --lib --no-default-features --features devices,media,sharing"
+check-tui = "check --locked --bin rifflumen"
+check-gpui = "check --locked --manifest-path desktop/Cargo.toml --bin rifflumen-desktop"
+build-dsp = "build --locked --profile play --lib --no-default-features"
+build-session = "build --locked --profile play --lib --no-default-features --features devices,media,sharing"
+build-tui = "build --locked --profile play --bin rifflumen"
+build-gpui = "build --locked --profile play --manifest-path desktop/Cargo.toml --bin rifflumen-desktop"
+play-tui = "run --locked --profile play --bin rifflumen"
+play-gpui = "run --locked --profile play --manifest-path desktop/Cargo.toml --bin rifflumen-desktop"
+
+# Both workspaces share this profile. Keep the desktop shell cheap to rebuild.
+[profile.play]
+inherits = "dev"
+debug = "line-tables-only"
+
+[profile.play.package.rifflumen]
+opt-level = 2
+
+[profile.play.package.rustfft]
+opt-level = 3
+
+[profile.play.package.nam-rs]
+opt-level = 3
