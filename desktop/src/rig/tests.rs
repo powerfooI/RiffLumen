@@ -894,3 +894,85 @@ fn mic_motion_uses_latest_response_and_never_edits_the_board() -> Result<()> {
     assert!(!r.analyzing_cab());
     Ok(())
 }
+
+#[test]
+fn model_catalog_search_tags_and_cycle_are_non_destructive() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let folder = tmp.path().join("models");
+    std::fs::create_dir_all(&folder)?;
+    let model = String::from_utf8(LINEAR.to_vec())?.replace(
+        "{\"version",
+        r#"{"metadata":{"gear_type":"full_rig","input_level_dbu":12.0,"tags":["bright"]},"version"#,
+    );
+    std::fs::write(folder.join("A.nam"), model)?;
+    std::fs::write(folder.join("B.nam"), LINEAR)?;
+    let mut r = open(tmp.path());
+    r.act(Category(library::Category::Model))?;
+    settle(&mut r)?;
+    r.act(StepModel(true))?;
+    let start = r.asset.clone();
+    assert_eq!(r.model_info().unwrap().kind(), "Full Rig");
+    assert_eq!(
+        r.model_info()
+            .unwrap()
+            .metadata
+            .as_ref()
+            .unwrap()
+            .input_level_dbu,
+        Some(12.)
+    );
+    r.tag_model("Stage lead")?;
+    r.filter("bright LEAD linear".into());
+    assert_eq!(r.entries.len(), 1);
+    r.filter(String::new());
+    r.act(StepModel(false))?;
+    assert_ne!(r.asset, start);
+    r.act(StepModel(false))?;
+    assert_eq!(r.asset, start);
+    assert_eq!(r.tags(), "Stage lead");
+    r.tag_model("")?;
+    assert!(r.tags().is_empty());
+    assert_eq!(r.session.history(), (0, 0));
+    Ok(())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn model_audition_cycle_cancels_or_keeps_once() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let folder = tmp.path().join("models");
+    std::fs::create_dir_all(&folder)?;
+    for name in ["A", "B"] {
+        std::fs::write(folder.join(format!("{name}.nam")), LINEAR)?;
+    }
+    let mut r = open(tmp.path());
+    let at = Slot { lane: 0, index: 3 };
+    let mut driver = r.session.start_offline()?;
+    let original = r.session.board().clone();
+    r.act(PickAsset(Kind::Nam, Some((at, true))))?;
+    settle(&mut r)?;
+    r.act(MatchPreview)?;
+    for keep in [false, true] {
+        r.act(Open(0))?;
+        r.act(UseAsset(true))?;
+        settle(&mut r)?;
+        driver.block(&[0.1; 128]);
+        assert!(r.audition.is_some() && r.preview_trim.is_some());
+        r.act(StepModel(true))?;
+        settle(&mut r)?;
+        driver.block(&[0.1; 128]);
+        assert!(r.asset.as_ref().unwrap().ends_with("B.nam"));
+        assert_eq!(r.session.board(), &original);
+        r.act(EndAudition(keep))?;
+        driver.block(&[0.1; 128]);
+        assert_eq!(r.session.history(), (usize::from(keep), 0));
+    }
+    assert!(at
+        .pedal(r.session.board())
+        .unwrap()
+        .file
+        .as_ref()
+        .unwrap()
+        .ends_with("B.nam"));
+    Ok(())
+}

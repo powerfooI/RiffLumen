@@ -316,6 +316,7 @@ impl Studio {
         }
         if self.rig.audition.is_some() {
             match k.key.as_str() {
+                "left" | "right" if !e.is_held => self.apply(StepModel(k.key == "right"), cx),
                 "escape" => self.apply(EndAudition(false), cx),
                 "enter" if !e.is_held => self.apply(EndAudition(true), cx),
                 "m" if !e.is_held => self.apply(Mute, cx),

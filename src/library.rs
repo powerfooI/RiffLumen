@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod model;
 #[cfg(feature = "sharing")]
 pub mod sharing;
 
@@ -215,6 +216,7 @@ pub enum Entry {
 /// Cache lowercase relative paths once so live search never re-scans the disk.
 #[derive(Default)]
 pub struct Catalog {
+    models: std::collections::HashMap<PathBuf, model::ModelInfo>,
     rows: Vec<(Entry, String)>,
     visible: Vec<usize>,
 }
@@ -223,8 +225,16 @@ impl Catalog {
     pub fn open(root: &Path, category: Category) -> Result<Self> {
         let parent = root.join(category.folder());
         let mut rows = Vec::new();
+        let mut models = std::collections::HashMap::new();
         for path in scan(root, category)? {
-            let key = path.strip_prefix(&parent)?.to_string_lossy().to_lowercase();
+            let mut key = path.strip_prefix(&parent)?.to_string_lossy().to_lowercase();
+            if category == Category::Model {
+                if let Some(info) = model::ModelInfo::read(&path) {
+                    key.push(' ');
+                    key.push_str(&info.keywords().to_lowercase());
+                    models.insert(path.clone(), info);
+                }
+            }
             rows.push((Entry::File(path), key));
         }
         if category == Category::Preset {
@@ -233,6 +243,7 @@ impl Catalog {
             }
         }
         Ok(Self {
+            models,
             visible: (0..rows.len()).collect(),
             rows,
         })
@@ -245,6 +256,17 @@ impl Catalog {
     /// A curated list can only select files that still exist in this index.
     /// Neither its ordering nor searching it affects MIDI program numbers.
     pub fn filter_collection(&mut self, query: &str, collection: Option<&[Entry]>) {
+        self.filter_tagged(query, collection, |_| String::new());
+    }
+    pub fn model(&self, path: &Path) -> Option<&model::ModelInfo> {
+        self.models.get(path)
+    }
+    pub fn filter_tagged(
+        &mut self,
+        query: &str,
+        collection: Option<&[Entry]>,
+        tags: impl Fn(&Entry) -> String,
+    ) {
         let query = query.to_lowercase();
         let terms: Vec<_> = query.split_whitespace().collect();
         self.visible.clear();
@@ -261,7 +283,9 @@ impl Catalog {
                 .enumerate()
                 .filter_map(|(index, (entry, key))| {
                     (rank.as_ref().is_none_or(|m| m.contains_key(entry))
-                        && terms.iter().all(|s| key.contains(s)))
+                        && terms
+                            .iter()
+                            .all(|s| key.contains(s) || tags(entry).contains(s)))
                     .then_some(index)
                 }),
         );

@@ -13,6 +13,8 @@ pub struct Shelf {
     pub instruments: super::Instruments,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cabinets: Vec<(PathBuf, crate::cab_mix::Mix)>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub model_tags: std::collections::BTreeMap<PathBuf, String>,
     favorites: Vec<Entry>,
     #[serde(default)]
     setlist: Vec<Preset>,
@@ -73,6 +75,14 @@ impl Shelf {
 
     pub(crate) fn validate(&self) -> Result<()> {
         self.instruments.validate()?;
+        if self.model_tags.len() > 1024
+            || self
+                .model_tags
+                .values()
+                .any(|s| s.chars().count() > 96 || s.chars().any(char::is_control))
+        {
+            return Err(Diagnostic::InvalidSession.into());
+        }
         if self.cabinets.iter().any(|(_, m)| {
             !(0..=100).contains(&m.blend)
                 || m.solo.is_some_and(|i| i > 1)
@@ -95,6 +105,10 @@ impl Shelf {
     }
 
     pub(crate) fn files(&mut self, mut f: impl FnMut(&Path) -> PathBuf) {
+        self.model_tags = std::mem::take(&mut self.model_tags)
+            .into_iter()
+            .map(|(k, v)| (f(&k), v))
+            .collect();
         for (name, mix) in &mut self.cabinets {
             *name = f(name);
             for path in mix.mics.iter_mut().filter_map(|m| m.file.as_mut()) {

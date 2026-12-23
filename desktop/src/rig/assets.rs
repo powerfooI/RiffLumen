@@ -118,14 +118,16 @@ impl Rig {
         )
     }
 
-    pub(super) fn apply_asset(&mut self, preview: bool) -> Result<()> {
+    pub(super) fn apply_asset(&mut self, preview: bool, asset: Option<PathBuf>) -> Result<()> {
         let Page::Asset(slot, replace) = self.page else {
             return Ok(());
         };
         let Some(kind) = self.browser.kind() else {
             return Ok(());
         };
-        let asset = self.asset.clone();
+        let cycling = self.audition.is_some();
+        let matching = preview && kind == Kind::Nam && self.match_preview;
+        let locks = self.session.locks();
         let mix = self.cab.as_ref().map(|d| d.mix.clone());
         if mix.is_none() && asset.is_none() {
             return Ok(());
@@ -155,7 +157,7 @@ impl Rig {
                 .into());
         }
         let mut board = self.session.board().clone();
-        let original = preview.then(|| board.clone());
+        let original = (preview && !cycling).then(|| board.clone());
         self.prepare(
             move |format| {
                 let generated = mix
@@ -183,16 +185,33 @@ impl Rig {
                 if replace && old == Some(false) {
                     board.lanes[slot.lane][slot.index].enabled = false;
                 }
+                let trim = if matching {
+                    rifflumen::practice::loudness::measure_with_locks(&board, format, None, locks)?
+                        .map(|v| (-21. - v).clamp(-60., 0.))
+                } else {
+                    None
+                };
                 let next = PreparedTone::new(board, format)?;
                 let previous = original.map(|b| PreparedTone::new(b, format)).transpose()?;
-                Ok((next, previous, feedback, generated))
+                Ok((next, previous, feedback, generated, path, trim))
             },
-            move |r, (next, previous, feedback, generated)| {
-                if let Some(original) = previous {
+            move |r, (next, previous, feedback, generated, path, trim)| {
+                if preview {
                     if !r.session.is_monitoring() || r.session.muted() || r.session.bypassed() {
                         return Ok(());
                     }
-                    r.audition = Some(r.session.audition(original, next)?);
+                    let gain = trim.unwrap_or(r.session.comparison().trim);
+                    if let Some(original) = previous {
+                        r.audition = Some(r.session.audition_at(original, next, gain)?);
+                    } else if let Some(current) = &mut r.audition {
+                        r.session.replace_audition(current, next, gain)?;
+                    } else {
+                        return Ok(());
+                    }
+                    if kind == Kind::Nam {
+                        r.asset = Some(path);
+                    }
+                    r.preview_trim = trim;
                     r.preview_ir = generated;
                 } else {
                     if let Some(file) = generated {
@@ -227,6 +246,7 @@ impl Rig {
     }
 
     pub(super) fn finish_audition(&mut self, keep: bool) -> Result<()> {
+        self.preview_trim = None;
         if let Some(a) = self.audition.take() {
             if let Some(file) = self.preview_ir.take() {
                 if keep {

@@ -949,3 +949,29 @@ fn eq_drag_reaches_both_channels_and_undo_restores_flat_output() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn cycling_previews_restores_original_and_does_not_store_monitor_trim() -> Result<()> {
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let base = Preset::empty("Initial");
+    let (mut s, mut driver) = start(base.clone(), format);
+    let tone = |name| PreparedTone::new(Preset::empty(name), format);
+    for keep in [false, true] {
+        let mut a = s.audition_at(tone("Initial")?, tone("First")?, -6.)?;
+        driver.block(&[0.1; 128]);
+        assert!((driver.block(&[0.1; 128])[127][0] - 0.1 * db(-6.)).abs() < 1e-5);
+        s.replace_audition(&mut a, tone("Second")?, -12.)?;
+        driver.block(&[0.1; 128]);
+        assert!((driver.block(&[0.1; 128])[127][0] - 0.1 * db(-12.)).abs() < 1e-5);
+        assert_eq!(s.board(), &base);
+        s.finish_audition(a, keep)?;
+        driver.block(&[0.1; 128]);
+        assert_eq!(driver.block(&[0.1; 128])[127], [0.1; 2]);
+        assert_eq!(s.history(), (usize::from(keep), 0));
+        assert_eq!(s.board().name, if keep { "Second" } else { "Initial" });
+    }
+    Ok(())
+}

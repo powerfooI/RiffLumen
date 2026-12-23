@@ -62,3 +62,11 @@ Choose **Cabinet IRs** in the library. Check the lane and Insert or Replace sett
 Open **Dual IR → Microphones**. Select **IR A** or **IR B**, choose 1×12, 2×12 or 4×12 and a microphone type. Drag the mic horizontally from center to edge and vertically to change distance from 0 to 40 cm. Fine-tune with the sliders. The cabinet models synthesize a response including distance loss, travel time and a reflection. Each channel has its own placement.
 
 The graph previews the combined stereo response, relative to its strongest displayed frequency over a 48 dB range. Choose both sources or solo the channel you are editing. Use the arrows to cycle through the filtered list of WAVs. Loading a WAV replaces the active model with a fixed response. Return to **Mixer** to set the blend and check the result with **Audition**.
+
+## Browse and audition NAM models
+
+Select **NAM models**. Search by filename, architecture, rate, gear, creator, tone or tags. **Tags** stores your own labels locally, leaving the NAM file unchanged. The panel shows the reported calibration in dBu and RMS level in dBFS when present. These describe the capture. Check your own input with F9. Unknown metadata stays unclassified. A Full Rig warning means another enabled cabinet follows the target. Review the chain before applying.
+
+Use the arrows to step through search results. With monitoring on, choose **Match level** before **Audition** to measure the complete candidate with reference plucks and your current global locks. Only the audition is attenuated toward −21 LUFS. There is no boost for a quiet candidate. Check the displayed attenuation and lower the master before keeping a loud candidate. The preview adjustment ends on Keep or Esc.
+
+During audition, use left and right to hear other models. Known rate mismatches are skipped. Esc returns to the initial sound. Return keeps just the selected model in one undo step. A model that fails preparation leaves the last playable sound in place.
