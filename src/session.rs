@@ -1,6 +1,7 @@
 //! Shared desktop session. A frontend drives this from its control loop,
 //! polls device handoffs, and renders its own view of the committed preset.
 mod comparison;
+mod instruments;
 mod looper;
 mod midi;
 mod monitoring;
@@ -15,6 +16,7 @@ mod shelf;
 mod transport;
 
 pub use comparison::Comparison;
+pub use instruments::{Instrument, Instruments, MAX_INSTRUMENTS};
 pub use looper::LoopControl;
 pub use midi::{MidiChange, MidiController, MidiMode, MidiRecall};
 pub use monitoring::{Levels, MonitorStatus};

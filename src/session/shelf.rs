@@ -9,6 +9,8 @@ const MAX_RECENT: usize = 20;
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Shelf {
+    #[serde(default)]
+    pub instruments: super::Instruments,
     favorites: Vec<Entry>,
     #[serde(default)]
     setlist: Vec<Preset>,
@@ -68,6 +70,7 @@ impl Shelf {
     }
 
     pub(crate) fn validate(&self) -> Result<()> {
+        self.instruments.validate()?;
         if self.setlist.len() > MAX_SONGS || self.recent.len() > MAX_RECENT {
             return Err(Diagnostic::InvalidSession.into());
         }

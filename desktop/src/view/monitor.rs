@@ -183,7 +183,10 @@ impl Studio {
                         ))
                         .child({
                             let n = session.locks().count();
-                            let title = if n > 0 {
+                            let bank = &r.shelf.instruments;
+                            let title = if let Some(i) = bank.active(session) {
+                                format!("F4   {}", bank.entries()[i].name)
+                            } else if n > 0 {
                                 format!("F4   {} · {n}", r.text("Locked", "已锁定"))
                             } else {
                                 r.text("F4   Studio", "F4   设置").into()
@@ -191,12 +194,18 @@ impl Studio {
                             mono(
                                 title,
                                 11.,
-                                if n > 0 || matches!(r.page, Page::Locks | Page::Audio) {
+                                if n > 0
+                                    || matches!(
+                                        r.page,
+                                        Page::Locks | Page::Audio | Page::Instruments
+                                    )
+                                {
                                     GOLD
                                 } else {
                                     BLUE
                                 },
                             )
+                            .truncate()
                         }),
                 )
                 .child(
