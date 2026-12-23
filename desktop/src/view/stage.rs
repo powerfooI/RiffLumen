@@ -13,18 +13,17 @@ use rifflumen::{
 };
 
 fn panel(active: bool, tint: u32) -> Div {
-    col()
+    ui::panel()
         .flex_1()
         .min_w_0()
         .min_h_0()
         .p_4()
-        .rounded_xl()
         .bg(rgb(if active { RAISED } else { SURFACE }))
         .border_1()
-        .border_color(rgb(if active { tint } else { EDGE }))
+        .border_color(rgb(if active { tint } else { LINE }))
 }
 
-fn lane_summary(board: &Preset, lane: usize) -> String {
+fn lane_summary(board: &Preset, lane: usize, compact: bool) -> (String, String) {
     let names = board.lanes[lane]
         .iter()
         .filter(|p| p.enabled)
@@ -37,32 +36,85 @@ fn lane_summary(board: &Preset, lane: usize) -> String {
         })
         .collect::<Vec<_>>();
     if names.is_empty() {
-        "—".into()
-    } else {
-        names.join("  ›  ")
+        return ("—".into(), "—".into());
     }
+    let count = if compact { 2 } else { 3 };
+    let full = names.join("  ›  ");
+    let visible = if names.len() > count {
+        format!(
+            "{}   +{}",
+            names[..count].join("  ›  "),
+            names.len() - count
+        )
+    } else {
+        full.clone()
+    };
+    (visible, full)
 }
 
-fn path_rows(board: &Preset, compact: bool) -> Div {
-    let mut paths = col().gap_2();
+/// Each block follows the real slot order, including bypassed effects.
+/// The underlines flag a different effect or settings at the same position.
+fn path_rows(board: &Preset, compact: bool, other: Option<&Preset>) -> Div {
+    let mut paths = col()
+        .gap(px(if compact { 4. } else { 9. }))
+        .p(px(if compact { 7. } else { 12. }))
+        .bg(rgb(WELL))
+        .rounded_md();
     for (i, lane) in LANES.iter().enumerate() {
-        let full = lane_summary(board, i);
-        let max = if compact { 34 } else { 54 };
-        let visible = if full.chars().count() > max {
-            format!(
-                "{}…",
-                full.chars().take(max - 1).collect::<String>().trim_end()
-            )
-        } else {
-            full.clone()
-        };
+        let (visible, full) = lane_summary(board, i, compact);
+        let slots = &board.lanes[i];
+        // Keep matching slot positions aligned even for unequal chain lengths.
+        let columns = other.map_or(slots.len(), |p| slots.len().max(p.lanes[i].len()));
+        let mut strip = row()
+            .min_w_0()
+            .w_full()
+            .gap(px(if columns > 16 { 1. } else { 3. }));
+        for (index, fx) in slots.iter().enumerate() {
+            let changed = other.is_some_and(|b| b.lanes[i].get(index) != Some(fx));
+            let color = if fx.enabled {
+                art::family(fx.kind).1
+            } else {
+                WIRE
+            };
+            strip = strip.child(
+                col()
+                    .gap_1()
+                    .flex_1()
+                    .min_w_0()
+                    .max_w(px(48.))
+                    .child(
+                        div()
+                            .h(px(if compact { 4. } else { 6. }))
+                            .rounded(px(1.5))
+                            .bg(rgb(color)),
+                    )
+                    .when(other.is_some(), |v| {
+                        v.child(div().h(px(2.)).when(changed, |v| v.bg(rgb(FG))))
+                    }),
+            );
+        }
+        for _ in slots.len()..columns {
+            strip = strip.child(div().flex_1().min_w_0().max_w(px(48.)));
+        }
         paths = paths.child(
             row()
-                .id(("path-summary", i))
-                .tooltip(ui::tooltip(full))
                 .gap_2()
-                .child(mono(*lane, 11., [MINT, BLUE, LILAC][i]).w(px(38.)))
-                .child(label(visible, 13., DIM).truncate().flex_1().min_w_0()),
+                .child(mono(*lane, 11., [MINT, BLUE, LILAC][i]).w(px(32.)))
+                .child(
+                    col()
+                        .id(("path-summary", i))
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(3.))
+                        .tooltip(ui::tooltip(full))
+                        .child(
+                            label(visible, 12., if slots.is_empty() { SOFT } else { SILVER })
+                                .w_full()
+                                .truncate(),
+                        )
+                        .when(!slots.is_empty(), |v| v.child(strip)),
+                )
+                .child(mono(format!("{:02}", slots.len()), 11., SOFT)),
         );
     }
     paths
@@ -82,7 +134,7 @@ impl Studio {
         } else {
             "A / B".into()
         };
-        let mut tools = row().gap_1().flex_shrink_0();
+        let mut tools = ui::segments().flex_shrink_0();
         for (i, (page, cue, title, hint)) in [
             (
                 Page::Compare,
@@ -126,7 +178,8 @@ impl Studio {
                     cx,
                 )
                 .px(px(if narrow { 7. } else { 11. }))
-                .bg(rgb(if selected { EDGE } else { SURFACE }))
+                .h(px(27.))
+                .bg(rgb(if selected { EDGE } else { WELL }))
                 .when(self.show_hints(), |v| v.tooltip(ui::tooltip(hint))),
             );
         }
@@ -142,8 +195,17 @@ impl Studio {
             _ => r.text("Setlist", "演出曲目"),
         };
         let head = row()
-            .gap_3()
-            .child(strong(title, 19., FG))
+            .gap_2()
+            .child(ui::heading(
+                match r.page {
+                    Page::Compare => Icon::Swap,
+                    Page::ToneMatch => Icon::Wave,
+                    Page::Scenes => Icon::Double,
+                    _ => Icon::Library,
+                },
+                title,
+                GOLD,
+            ))
             .child(div().flex_1());
         let (head, body, hint) = match r.page {
             Page::Compare => self.compare_page(head, short, cx),

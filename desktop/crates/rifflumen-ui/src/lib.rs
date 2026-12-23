@@ -13,12 +13,12 @@ pub use speaker::speaker;
 pub mod theme;
 
 pub use components::{
-    button, col, dialog, dialog_panel, dropdown, label, mono, row, strong, switch, ButtonLabel,
-    MenuEvent,
+    button, col, dialog, dialog_panel, divider, dropdown, emblem, heading, keycap, label, mono,
+    panel, row, segments, strong, switch, ButtonLabel, MenuEvent,
 };
 pub use controls::{fader, knob, slider, ValueControl};
 pub use curve::{Curve, CurveEvent, Handle};
-pub use drawing::logo;
+pub use drawing::{grille, logo};
 pub use feedback::{context_menu, menu_item, toast, tooltip, Prompt};
 pub use icon::Icon;
 pub use input::TextInput;

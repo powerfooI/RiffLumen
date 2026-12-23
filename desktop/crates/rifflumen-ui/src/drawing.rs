@@ -73,43 +73,86 @@ pub fn logo() -> impl IntoElement {
     .h(px(32.))
 }
 
-pub(crate) fn dial(fraction: f32, tint: u32) -> impl IntoElement {
+/// Rotary control with a neutral marker and a lit arc. Large and compact
+/// variants share the same angular scale and pointer coordinates.
+pub(crate) fn dial(
+    fraction: f32,
+    neutral: f32,
+    default: f32,
+    tint: u32,
+    compact: bool,
+) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |b, _, window, _| {
             let mut p = Pen {
                 w: window,
-                origin: b.origin,
+                origin: b.center(),
             };
+            let k = f32::from(b.size.width) / 100.;
             let pt = |t: f32, r: f32| {
                 let a = (0.75 + t * 1.5) * PI;
-                (48. + a.cos() * r, 48. + a.sin() * r)
+                (a.cos() * r * k, a.sin() * r * k)
             };
-            for i in 0..=30 {
-                let f = i as f32 / 30.;
+            // Tick lengths are different at each tenth of the range.
+            let divisions = if compact { 20 } else { 40 };
+            for i in 0..=divisions {
+                let f = i as f32 / divisions as f32;
+                let major = i % (divisions / 10) == 0;
                 p.line(
-                    [pt(f, 42.), pt(f, if i % 5 == 0 { 46. } else { 44. })],
-                    1.2,
-                    if f <= fraction { tint } else { 0x525965 },
+                    [pt(f, 43.), pt(f, if major { 48. } else { 45. })],
+                    if major { 1.25 } else { 0.85 },
+                    if major { 0x9097a1 } else { 0x4f5661 },
                 );
             }
-            p.line((0..=80).map(|i| pt(i as f32 / 80., 38.)), 3., 0x393f49);
-            if fraction > 0.001 {
+            p.line((0..=80).map(|i| pt(i as f32 / 80., 39.)), 2.2, 0x3e444d);
+            if (fraction - neutral).abs() > 0.001 {
                 p.line(
-                    (0..=80).map(|i| pt(fraction * i as f32 / 80., 38.)),
-                    3.,
+                    (0..=72).map(|i| pt(neutral + (fraction - neutral) * i as f32 / 72., 39.)),
+                    2.6,
                     tint,
                 );
             }
-            p.disk(48., 51., 33., rgb(0x0e1015));
-            p.disk(48., 48., 32., fade(0x686e78, 0x222730));
-            p.disk(48., 48., 30.5, rgb(0x101317));
-            p.disk(48., 48., 28.8, fade(0x454b57, 0x242931));
-            p.disk(48., 48., 23.5, fade(0x2e333d, 0x393f49));
-            p.line([pt(fraction, 14.), pt(fraction, 28.)], 3.3, tint);
+            let (x, y) = pt(default, 45.5);
+            p.disk(x, y, 1.65, rgb(tint));
+            // Recess, raised bevel, turned metal rim and dark center cap.
+            p.disk(0., 2. * k, 35.5 * k, fade(0x08090c, 0x292d33));
+            p.disk(0., 0., 34. * k, rgb(0x090a0d));
+            p.disk(0., 0., 32. * k, fade(0x9198a3, 0x23262b));
+            p.disk(0., 0., 30.8 * k, fade(0x434955, 0x11131a));
+            p.disk(0., 0., 27.5 * k, fade(0x101216, 0x525762));
+            p.disk(0., 0., 26.1 * k, fade(0x575e69, 0x252931));
+            p.disk(0., 0., 24.8 * k, fade(0x3e444f, 0x24272f));
+            p.line([pt(fraction, 15.), pt(fraction, 31.)], 4. * k, 0x16191d);
+            p.line([pt(fraction, 15.), pt(fraction, 31.)], 2.6 * k, 0xf7f5e9);
+            let (x, y) = pt(fraction, 39.);
+            p.disk(x, y, 2.15, rgb(tint));
         },
     )
-    .size(px(96.))
+    .size(px(if compact { 72. } else { 99. }))
+    .flex_shrink_0()
+}
+
+/// A short grille in the unused section of a device faceplate.
+pub fn grille() -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        |b, _, w, _| {
+            let count = (f32::from(b.size.width) / 7.).min(36.) as i32;
+            let mut p = Pen {
+                w,
+                origin: b.center(),
+            };
+            for i in 0..count {
+                let x = 7. * (i as f32 - count as f32 * 0.5) + 2.;
+                p.rect([x, -6., 3., 13.], 1.5, rgb(0x30343b));
+                p.rect([x, -7., 3., 13.], 1.5, rgb(0x101216));
+            }
+        },
+    )
+    .h(px(18.))
+    .min_w_0()
+    .flex_1()
 }
 
 pub(crate) fn tuning_scale(cents: Option<f32>) -> impl IntoElement {

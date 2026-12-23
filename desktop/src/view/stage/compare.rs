@@ -29,81 +29,78 @@ impl Studio {
         } else {
             trim.map_or_else(|| "—".into(), |v| format!("{v:+.1} dB"))
         };
-        let mut card =
-            panel(active, tint)
-                .justify_between()
-                .child(
-                    row()
-                        .gap_3()
-                        .child(
-                            row()
-                                .w(px(40.))
-                                .h(px(40.))
-                                .rounded_lg()
-                                .justify_center()
-                                .bg(rgb(if active { tint } else { TILE }))
-                                .child(strong(
-                                    if b { "B" } else { "A" },
-                                    22.,
-                                    if active { BG } else { tint },
-                                )),
-                        )
-                        .child(
-                            col()
-                                .flex_1()
-                                .min_w_0()
-                                .child(strong(board.name.clone(), 18., FG).truncate())
-                                .child(mono(
-                                    format!(
-                                        "{:02} FX   ·   {:+} dB",
-                                        board.pedals().count(),
-                                        board.level_db
-                                    ),
-                                    11.,
-                                    DIM,
-                                )),
-                        )
-                        .child(if active {
-                            status_label(r.text("Selected", "已选择"), tint)
-                        } else {
-                            label(r.text("Select", "选择"), 12., tint)
-                        }),
-                )
-                .child(path_rows(board, short))
-                .child(
-                    col()
-                        .gap_2()
-                        .child(
-                            row()
-                                .justify_between()
-                                .child(label(r.text("Estimated loudness", "预估响度"), 13., DIM))
-                                .child(
-                                    row()
-                                        .gap_2()
-                                        .child(strong(value, if short { 18. } else { 22. }, tint))
-                                        .child(mono("LUFS", 11., DIM)),
+        let mut card = panel(active, tint)
+            .justify_between()
+            .child(
+                row()
+                    .gap_3()
+                    .child(
+                        row()
+                            .w(px(40.))
+                            .h(px(40.))
+                            .rounded_lg()
+                            .justify_center()
+                            .bg(rgb(if active { tint } else { TILE }))
+                            .child(strong(
+                                if b { "B" } else { "A" },
+                                22.,
+                                if active { BG } else { tint },
+                            )),
+                    )
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(strong(board.name.clone(), 18., FG).truncate())
+                            .child(mono(
+                                format!(
+                                    "{:02} FX   ·   {:+} dB",
+                                    board.pedals().count(),
+                                    board.level_db
                                 ),
-                        )
-                        .child(
-                            div()
-                                .rounded_full()
-                                .overflow_hidden()
-                                .w_full()
-                                .h(px(7.))
-                                .bg(rgb(EDGE))
-                                .child(div().rounded_full().bg(rgb(tint)).h_full().w(
-                                    gpui::relative(
-                                        level.map_or(0., |db| ((db + 60.) / 60.).clamp(0., 1.)),
-                                    ),
-                                )),
-                        )
-                        .child(
-                            row()
-                                .justify_between()
-                                .child(label(r.text("Monitor trim", "监听补偿"), 13., DIM))
-                                .child(mono(correction, 13., FG)),
-                        ),
-                );
+                                11.,
+                                DIM,
+                            )),
+                    )
+                    .child(if active {
+                        status_label(r.text("Selected", "已选择"), tint)
+                    } else {
+                        label(r.text("Select", "选择"), 12., tint)
+                    }),
+            )
+            .child(path_rows(board, short, Some(other)))
+            .child(
+                col()
+                    .gap_2()
+                    .child(
+                        row()
+                            .justify_between()
+                            .child(label(r.text("Estimated loudness", "预估响度"), 13., DIM))
+                            .child(
+                                row()
+                                    .gap_2()
+                                    .child(strong(value, if short { 18. } else { 22. }, tint))
+                                    .child(mono("LUFS", 11., DIM)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .rounded_sm()
+                            .overflow_hidden()
+                            .w_full()
+                            .h(px(5.))
+                            .bg(rgb(EDGE))
+                            .child(div().rounded_sm().bg(rgb(tint)).h_full().w(gpui::relative(
+                                level.map_or(0., |db| ((db + 60.) / 60.).clamp(0., 1.)),
+                            ))),
+                    )
+                    .child(
+                        row()
+                            .justify_between()
+                            .child(label(r.text("Monitor trim", "监听补偿"), 13., DIM))
+                            .child(mono(correction, 13., FG)),
+                    ),
+            );
         if !active && !r.loading() {
             card = card.cursor_pointer().hover(|v| v.bg(rgb(TILE)));
         }
@@ -257,6 +254,14 @@ impl Studio {
             r.text(
                 "No measurement. Check the files or choose a longer dry take with audible signal.",
                 "无法测量。请检查文件，或选择较长且有信号的干声。",
+            )
+        } else if session
+            .alternate()
+            .is_some_and(|other| other.lanes != session.board().lanes)
+        {
+            r.text(
+                "White lines mark changed slots. F7 switches sides. N matches monitor levels.",
+                "白色下划线标出有变化的槽位。F7 切换音色，N 匹配监听响度。",
             )
         } else {
             r.text("Load a preset into the selected side. Matching only turns down the louder side in the monitor.","从左侧为选中一方载入预设。响度匹配仅降低较响一方的监听音量。")

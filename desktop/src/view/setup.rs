@@ -6,7 +6,7 @@ impl Studio {
     fn lock_cards(&self, short: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let locks = r.session.locks();
-        let mut cards = row().flex_1().min_h_0().gap_3();
+        let mut cards = ui::panel().flex_1().min_h_0().overflow_hidden();
         for (i, key) in Lock::ALL.into_iter().enumerate() {
             let (title, stage, color) = match key {
                 Lock::Input => (r.text("Input trim", "输入增益"), "IN", MINT),
@@ -17,30 +17,16 @@ impl Studio {
             let held = locks.get(key);
             let active = held.is_some();
             let values = held.unwrap_or_else(|| key.source(r.session.board()));
-            let mut card = col()
-                .h_full()
-                .min_w_0()
+            let icon = match key {
+                Lock::Input => Icon::Input,
+                Lock::Gate => Icon::Gate,
+                Lock::Transpose => Icon::Tune,
+                Lock::Doubler => Icon::Double,
+            };
+            let mut controls = row()
                 .flex_1()
-                .rounded_xl()
-                .bg(rgb(SURFACE))
-                .border_1()
-                .border_color(rgb(if active { color } else { EDGE }))
-                .p(px(if short { 12. } else { 16. }))
-                .gap(px(if short { 12. } else { 20. }))
-                .child(
-                    row()
-                        .justify_between()
-                        .child(mono(format!("0{}   {stage}", i + 1), 12., color))
-                        .child(ui::switch(
-                            ("hold", i),
-                            active,
-                            color,
-                            cx.listener(move |s, _: &bool, _, cx| {
-                                s.apply(Action::ToggleLock(key), cx)
-                            }),
-                        )),
-                )
-                .child(strong(title, 17., FG));
+                .min_w_0()
+                .gap(px(if short { 18. } else { 26. }));
             for (j, spec) in key.parameters().iter().enumerate() {
                 let name = match spec.name {
                     "Input" => r.text("Trim", "增益"),
@@ -51,34 +37,68 @@ impl Studio {
                     "Width" => r.text("Width", "宽度"),
                     _ => r.text("Mix", "混合"),
                 };
-                card = card.child(
-                    ui::slider(("held", i * 3 + j))
-                        .label(name)
-                        .range(spec.min..=spec.max)
-                        .step(spec.step)
-                        .value(values[j])
-                        .default_value(if key == Lock::Transpose && j == 0 {
-                            0
-                        } else {
-                            spec.default
-                        })
-                        .display(format!("{} {}", values[j], spec.unit))
-                        .accent(color)
-                        .disabled(!active)
-                        .on_change(cx.listener(move |s, &v, _, cx| {
-                            s.apply(Action::LockValue(key, j, v), cx)
-                        })),
+                controls = controls.child(
+                    col().flex_1().min_w_0().max_w(px(260.)).child(
+                        ui::slider(("held", i * 3 + j))
+                            .label(name)
+                            .range(spec.min..=spec.max)
+                            .step(spec.step)
+                            .value(values[j])
+                            .default_value(if key == Lock::Transpose && j == 0 {
+                                0
+                            } else {
+                                spec.default
+                            })
+                            .display(format!("{} {}", values[j], spec.unit))
+                            .accent(color)
+                            .disabled(!active)
+                            .on_change(cx.listener(move |s, &v, _, cx| {
+                                s.apply(Action::LockValue(key, j, v), cx)
+                            })),
+                    ),
                 );
             }
-            cards = cards.child(card.child(div().flex_1()).child(mono(
-                if active {
-                    r.text("LOCKED", "已锁定")
-                } else {
-                    r.text("FOLLOW PRESET", "随预设切换")
-                },
-                11.,
-                if active { color } else { DIM },
-            )));
+            let left = row()
+                .w(px(151.))
+                .gap_3()
+                .flex_shrink_0()
+                .child(ui::emblem(icon, color))
+                .child(col().gap_1().child(strong(title, 14., FG)).child(mono(
+                    format!("0{}  /  {stage}", i + 1),
+                    11.,
+                    DIM,
+                )));
+            let lock = col()
+                .w(px(94.))
+                .items_end()
+                .gap_1()
+                .child(ui::switch(
+                    ("hold", i),
+                    active,
+                    color,
+                    cx.listener(move |s, _: &bool, _, cx| s.apply(Action::ToggleLock(key), cx)),
+                ))
+                .child(label(
+                    if active {
+                        r.text("Locked", "已锁定")
+                    } else {
+                        r.text("Follow preset", "随预设切换")
+                    },
+                    11.,
+                    if active { color } else { DIM },
+                ));
+            cards = cards.child(
+                row()
+                    .flex_1()
+                    .px_5()
+                    .gap_4()
+                    .when(i != 0, |v| v.border_t_1().border_color(rgb(LINE)))
+                    .when(active, |v| v.bg(rgb(RAISED)))
+                    .child(left)
+                    .child(div().h(px(38.)).w(px(1.)).bg(rgb(EDGE)))
+                    .child(controls)
+                    .child(lock),
+            );
         }
         cards
     }
@@ -102,10 +122,10 @@ impl Studio {
                 r.text("Audio format", "音频格式"),
             ),
         ];
-        let mut header = row().gap_2();
+        let mut section = ui::segments();
         for (i, (page, action, title)) in tabs.into_iter().enumerate() {
             let selected = r.page == page;
-            header = header.child(
+            section = section.child(
                 button(
                     ("settings-tab", i),
                     title,
@@ -113,10 +133,15 @@ impl Studio {
                     action,
                     cx,
                 )
-                .bg(rgb(if selected { WARM } else { TILE })),
+                .h(px(28.))
+                .bg(rgb(if selected { EDGE } else { WELL })),
             );
         }
-        header = header.child(div().flex_1());
+        let mut header = row()
+            .gap_3()
+            .child(ui::heading(Icon::Sliders, r.text("Studio", "设置"), GOLD))
+            .child(section)
+            .child(div().flex_1());
         if r.page == Page::Locks {
             header = header.child(action_button(
                 "unlock",
@@ -157,19 +182,15 @@ impl Studio {
         let active = r.session.format();
         let issue = r.format_issue();
         let panel = || {
-            col()
+            ui::panel()
                 .h_full()
                 .min_w_0()
                 .flex_1()
                 .justify_between()
-                .rounded_xl()
-                .border_1()
-                .border_color(rgb(EDGE))
-                .bg(rgb(SURFACE))
                 .p(px(if short { 16. } else { 22. }))
         };
-        let mut rates = row().gap_2();
-        let mut buffers = row().gap_2();
+        let mut rates = ui::segments();
+        let mut buffers = ui::segments();
         for (i, rate) in RATES.into_iter().enumerate() {
             let selected = rate == format.rate;
             rates = rates.child(
@@ -196,8 +217,8 @@ impl Studio {
                     cx,
                 )
                 .flex_1()
-                .h(px(40.))
-                .bg(rgb(if selected { WARM } else { TILE })),
+                .h(px(36.))
+                .bg(rgb(if selected { EDGE } else { WELL })),
             );
         }
         let sides = ["IN", "OUT"];
@@ -221,7 +242,11 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(strong(r.text("Audio engine", "音频引擎"), 18., FG))
+                    .child(ui::heading(
+                        Icon::Wave,
+                        r.text("Audio engine", "音频引擎"),
+                        MINT,
+                    ))
                     .child(mono(current, 12., MINT)),
             )
             .child(
@@ -249,15 +274,15 @@ impl Studio {
                 DIM,
             ));
         let right = panel()
-            .child(strong(
+            .child(ui::heading(
+                Icon::Clock,
                 r.text("Processing time per block", "每个音频块的时间预算"),
-                18.,
-                FG,
+                GOLD,
             ))
             .child(
                 col()
                     .gap_1()
-                    .child(mono(format!("{budget:.2} ms"), 32., GOLD))
+                    .child(mono(format!("{budget:.2} ms"), 29., GOLD))
                     .child(label(
                         r.text("Device latency is additional.", "设备延迟另计。"),
                         13.,

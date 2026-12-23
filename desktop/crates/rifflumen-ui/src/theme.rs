@@ -37,3 +37,10 @@ pub const SCRIM: u32 = 0x040609c2;
 pub const CONTROL_RADIUS: f32 = 6.;
 
 pub const TEXT_SELECTION: u32 = 0x485269;
+
+/// Quiet dividers, inset wells and readout surfaces for editor panels.
+pub const WELL: u32 = 0x101317;
+pub const RAIL: u32 = 0x16191e;
+pub const LINE: u32 = 0x2a2e35;
+pub const SILVER: u32 = 0xd2d7df;
+pub const INACTIVE: u32 = 0x697484;

@@ -122,17 +122,7 @@ impl Studio {
             )
         };
         let pad = if short { 16. } else { 22. };
-        let panel = || {
-            col()
-                .min_w_0()
-                .h_full()
-                .flex_1()
-                .p(px(pad))
-                .rounded_xl()
-                .bg(rgb(SURFACE))
-                .border_1()
-                .border_color(rgb(EDGE))
-        };
+        let panel = || ui::panel().min_w_0().h_full().flex_1().p(px(pad));
         row()
             .flex_1()
             .min_h_0()
@@ -145,7 +135,11 @@ impl Studio {
                     .child(
                         row()
                             .justify_between()
-                            .child(strong(r.text("Gain staging", "增益设置"), 18., FG))
+                            .child(ui::heading(
+                                Icon::Sliders,
+                                r.text("Gain staging", "增益设置"),
+                                MINT,
+                            ))
                             .child(mono("PRESET", 11., GOLD)),
                     )
                     .child(self.gain_slider(Global::Input, cx))
@@ -162,7 +156,11 @@ impl Studio {
                     .child(
                         row()
                             .justify_between()
-                            .child(strong(r.text("Calibration", "电平校准"), 16., FG))
+                            .child(ui::heading(
+                                Icon::Wave,
+                                r.text("Calibration", "电平校准"),
+                                GOLD,
+                            ))
                             .child(action_button(
                                 "measure",
                                 r.text("G   Measure 3 s", "G   测量 3 秒"),
@@ -196,7 +194,11 @@ impl Studio {
                     .child(
                         row()
                             .justify_between()
-                            .child(strong(r.text("Audio performance", "音频性能"), 18., FG))
+                            .child(ui::heading(
+                                Icon::Meter,
+                                r.text("Audio performance", "音频性能"),
+                                BLUE,
+                            ))
                             .child(button(
                                 "exit-stats",
                                 r.text("Esc   Close", "Esc   关闭"),
@@ -223,7 +225,60 @@ impl Render for Stats {
                 .child(label(title.to_string(), 13., DIM))
                 .child(mono(value, 13., color))
         };
-        let rule = || div().h(px(1.)).bg(rgb(EDGE));
+        let rule = ui::divider;
+        let load = s.and_then(|s| budget_share(s.micros, self.budget));
+        let peak = s.and_then(|s| budget_share(s.max_micros, self.budget));
+        let color = match load {
+            Some(v) if v >= 1. => RED,
+            Some(v) if v >= 0.75 => GOLD,
+            _ => MINT,
+        };
+        let gauge = col()
+            .bg(rgb(WELL))
+            .p_3()
+            .rounded_md()
+            .gap_2()
+            .child(
+                row()
+                    .justify_between()
+                    .child(label(
+                        if zh {
+                            "DSP 时间占比"
+                        } else {
+                            "DSP block usage"
+                        },
+                        13.,
+                        SILVER,
+                    ))
+                    .child(mono(
+                        load.map_or_else(|| "—".into(), |x| format!("{:.1} %", 100. * x)),
+                        16.,
+                        color,
+                    )),
+            )
+            .child(
+                div()
+                    .h(px(6.))
+                    .relative()
+                    .rounded_sm()
+                    .overflow_hidden()
+                    .bg(rgb(EDGE))
+                    .when_some(load, |v, x| {
+                        v.child(div().h_full().w(gpui::relative(x.min(1.))).bg(rgb(color)))
+                    })
+                    .when_some(peak, |v, x| {
+                        v.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .h_full()
+                                .left(gpui::relative(x.min(0.99)))
+                                .w(px(2.))
+                                .bg(rgb(if x >= 1. { RED } else { GOLD })),
+                        )
+                    }),
+            )
+            .child(line(l.budget(), micros(Some(self.budget)), DIM));
         let fault = if s.is_some_and(|s| s.xruns > 0) {
             RED
         } else {
@@ -232,7 +287,7 @@ impl Render for Stats {
         col()
             .flex_1()
             .justify_between()
-            .child(line(l.budget(), micros(Some(self.budget)), FG))
+            .child(gauge)
             .child(line(
                 if zh {
                     "DSP  最近一块"
@@ -289,5 +344,24 @@ impl Render for Stats {
                 12.,
                 DIM,
             ))
+    }
+}
+
+// This is time per audio block relative to its deadline, independent of
+// process CPU usage. A missed deadline must remain visible above 100%.
+fn budget_share(micros: f32, budget: f32) -> Option<f32> {
+    (micros.is_finite() && micros >= 0. && budget.is_finite() && budget > 0.)
+        .then(|| micros / budget)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn block_usage_handles_overruns_and_missing_timing() {
+        assert_eq!(budget_share(500., 2000.), Some(0.25));
+        assert_eq!(budget_share(3000., 2000.), Some(1.5));
+        assert_eq!(budget_share(0., 0.), None);
+        assert_eq!(budget_share(f32::NAN, 100.), None);
     }
 }

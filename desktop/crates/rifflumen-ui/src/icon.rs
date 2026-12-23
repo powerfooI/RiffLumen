@@ -24,6 +24,25 @@ pub enum Icon {
     Dot,
     Ring,
     Help,
+    Search,
+    Power,
+    Swap,
+    Library,
+    Sliders,
+    Language,
+    Midi,
+    Folder,
+    Clock,
+    Wave,
+    Tune,
+    Meter,
+    Input,
+    Gate,
+    Double,
+    Speaker,
+    Muted,
+    Bypass,
+    Drum,
 }
 
 impl Icon {
@@ -56,6 +75,178 @@ impl Icon {
         let xy = |x, y| point(px(x), px(y));
         let mut path = PathBuilder::stroke(px(1.5));
         match self {
+            Search | Clock | Power | Midi | Language | Bypass | Drum => {
+                let ring = |p: &mut Pen, x: f32, y: f32, r: f32, lo: f32, hi: f32| {
+                    p.line(
+                        (0..=32).map(|i| {
+                            let a = (lo + (hi - lo) * i as f32 / 32.) * std::f32::consts::PI;
+                            (x + r * a.cos(), y + r * a.sin())
+                        }),
+                        1.35,
+                        tint,
+                    );
+                };
+                match self {
+                    Search => {
+                        ring(p, -1.4, -1.4, 4.2, 0., 2.);
+                        p.line([(1.7, 1.7), (5.6, 5.6)], 1.65, tint);
+                    }
+                    Power => {
+                        ring(p, 0., 0.7, 5., -0.3, 1.3);
+                        p.rect([-0.8, -6., 1.6, 6.5], 0.8, color);
+                    }
+                    _ => {
+                        ring(p, 0., 0., 5.7, 0., 2.);
+                        match self {
+                            Language => {
+                                p.line([(-5., 0.), (5., 0.)], 1., tint);
+                                p.line(
+                                    (0..=32).map(|i| {
+                                        let a = std::f32::consts::PI * i as f32 / 16.;
+                                        (2.6 * a.cos(), 5.5 * a.sin())
+                                    }),
+                                    1.,
+                                    tint,
+                                );
+                            }
+                            Midi => {
+                                for (x, y) in
+                                    [(-3.3, 0.), (-2.3, -2.4), (0., -3.5), (2.3, -2.4), (3.3, 0.)]
+                                {
+                                    p.disk(x, y, 0.92, color);
+                                }
+                                p.rect([-1.4, 3.2, 2.8, 1.6], 0.4, color);
+                            }
+                            Bypass => p.line([(-4., 4.), (4., -4.)], 1.4, tint),
+                            Drum => {
+                                ring(p, 0., 0., 2., 0., 2.);
+                            }
+                            _ => p.line([(0., -3.6), (0., 0.), (2.8, 1.7)], 1.35, tint),
+                        }
+                    }
+                }
+                return;
+            }
+            Swap => {
+                for d in [1., -1.] {
+                    p.line(
+                        [
+                            (-5.5 * d, -2.5 * d),
+                            (4.8 * d, -2.5 * d),
+                            (2.2 * d, -5.1 * d),
+                        ],
+                        1.4,
+                        tint,
+                    );
+                }
+                return;
+            }
+            Library => {
+                for x in [-5.6, -2.3, 1.] {
+                    p.rect([x, -5., 1.45, 10.], 0.4, color);
+                }
+                p.line([(3.5, -4.8), (5.7, 4.8)], 1.5, tint);
+                return;
+            }
+            Folder => {
+                p.line(
+                    [
+                        (-6., 4.5),
+                        (-6., -4.6),
+                        (-1.7, -4.6),
+                        (0., -2.6),
+                        (6., -2.6),
+                        (6., 4.5),
+                        (-6.6, 4.5),
+                    ],
+                    1.35,
+                    tint,
+                );
+                return;
+            }
+            Sliders => {
+                for (y, x) in [(-4., 2.), (0., -2.5), (4., 1.)] {
+                    p.rect([-6., y - 0.6, 12., 1.2], 0.6, color);
+                    p.disk(x, y, 1.7, color);
+                }
+                return;
+            }
+            Wave => {
+                for (i, h) in [3., 8., 12., 6., 9., 3.].into_iter().enumerate() {
+                    p.rect([i as f32 * 2.25 - 6.3, -h / 2., 1.35, h], 0.66, color);
+                }
+                return;
+            }
+            Meter => {
+                for (i, h) in [5., 9., 12., 7.].into_iter().enumerate() {
+                    p.rect([i as f32 * 3. - 5.5, 6. - h, 1.9, h], 0.6, color);
+                }
+                return;
+            }
+            Gate => {
+                p.line([(-6., 4.), (-2., 4.), (1., -4.), (6., -4.)], 1.6, tint);
+                return;
+            }
+            Tune => {
+                for d in [-1., 1.] {
+                    p.line([(-5. * d, 3.), (2. * d, -4.), (2. * d, 0.)], 1.5, tint);
+                }
+                return;
+            }
+            Input => {
+                p.line([(-6., 0.), (1., 0.)], 1.4, tint);
+                p.line([(-1., -3.), (2., 0.), (-1., 3.)], 1.4, tint);
+                p.line([(2., -5.), (5., -5.), (5., 5.), (2., 5.)], 1.4, tint);
+                return;
+            }
+            Double => {
+                for (x, y) in [(-5.5, -5.5), (-1.5, -1.5)] {
+                    p.line(
+                        [
+                            (x, y),
+                            (x + 7., y),
+                            (x + 7., y + 7.),
+                            (x, y + 7.),
+                            (x, y - 0.6),
+                        ],
+                        1.25,
+                        tint,
+                    );
+                }
+                return;
+            }
+            Speaker | Muted => {
+                p.line(
+                    [
+                        (-6., -2.),
+                        (-3.6, -2.),
+                        (-0.5, -4.8),
+                        (-0.5, 4.8),
+                        (-3.6, 2.),
+                        (-6., 2.),
+                        (-6., -2.6),
+                    ],
+                    1.35,
+                    tint,
+                );
+                if self == Muted {
+                    for d in [-1., 1.] {
+                        p.line([(2., d * 2.), (6., -d * 2.)], 1.45, tint);
+                    }
+                } else {
+                    for r in [2.6, 5.4] {
+                        p.line(
+                            (0..=12).map(|i| {
+                                let a = (i as f32 - 6.) * 0.125;
+                                (r * a.cos(), r * a.sin())
+                            }),
+                            1.4,
+                            tint,
+                        );
+                    }
+                }
+                return;
+            }
             Up | Down | Left | Right => {
                 let d = if matches!(self, Up | Left) { -2. } else { 2. };
                 let (a, b, c) = if matches!(self, Up | Down) {

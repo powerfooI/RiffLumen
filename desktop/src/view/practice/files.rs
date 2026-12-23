@@ -154,7 +154,7 @@ impl Studio {
         let t = r.session.transport();
         let live = r.session.is_monitoring();
         let recording = r.recording();
-        let mut tabs = row().gap_1().p_1().bg(rgb(BG)).rounded_lg();
+        let mut tabs = ui::segments();
         for (tab, id, title) in [
             (false, "tracks", r.text("Tracks", "伴奏")),
             (true, "takes", r.text("Takes", "录音")),
@@ -183,8 +183,8 @@ impl Studio {
             r.text("Completed takes appear here.", "录音完成后会显示在这里。")
         } else {
             r.text(
-                "Add audio files to the tracks folder or use Open.",
-                "将伴奏放入 tracks 目录，或点击「打开」。",
+                "Add files to the tracks folder to list them here.",
+                "将伴奏放入 tracks 目录，即可在这里浏览。",
             )
         };
         let has_latest = t.last_take().is_some();
@@ -196,16 +196,22 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(strong(r.text("Practice", "练习室"), 18., FG))
+                    .child(ui::heading(
+                        Icon::Library,
+                        r.text("Practice", "练习室"),
+                        BLUE,
+                    ))
                     .child(
                         ui::button(
                             "refresh",
-                            r.text("Refresh", "刷新"),
+                            Icon::Refresh,
                             DIM,
                             true,
                             cx.listener(|s, _, _, cx| s.scan_audio(cx)),
                         )
-                        .h(px(28.)),
+                        .size(px(28.))
+                        .bg(gpui::transparent_black())
+                        .tooltip(ui::tooltip(r.text("Refresh", "刷新"))),
                     ),
             )
             .child(tabs)
@@ -215,8 +221,17 @@ impl Studio {
                     .min_h_0()
                     .when(files.paths.is_empty(), |v| {
                         v.child(
-                            div()
+                            col()
+                                .items_center()
+                                .justify_center()
+                                .flex_1()
+                                .gap_3()
                                 .text_color(rgb(DIM))
+                                .text_center()
+                                .child(ui::emblem(
+                                    if takes { Icon::Wave } else { Icon::Folder },
+                                    SOFT,
+                                ))
                                 .text_size(px(13.))
                                 .p_2()
                                 .child(hint),
@@ -255,7 +270,9 @@ impl Studio {
                     live,
                     cx,
                 )
-                .when(recording, |v| v.bg(rgb(DANGER_BG))),
+                .when(live, |v| {
+                    v.bg(rgb(if recording { DANGER_BG } else { 0x352529 }))
+                }),
             )
             .child(action_button(
                 "reamp",

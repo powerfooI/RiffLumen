@@ -67,6 +67,7 @@ struct Studio {
     diagnostics: Entity<view::diagnostics::Stats>,
     practice: view::practice::Practice,
     search: view::library::Search,
+    bank: view::bank::Bank,
     songs: gpui::UniformListScrollHandle,
     help: bool,
     polling: bool,
@@ -94,6 +95,7 @@ impl Studio {
             diagnostics: cx.new(|_| Default::default()),
             practice: view::practice::Practice::new(cx),
             search: Default::default(),
+            bank: Default::default(),
             songs: Default::default(),
             help: false,
             polling: false,
@@ -101,9 +103,8 @@ impl Studio {
             routing: None,
             overlays: Default::default(),
         };
-        if studio.rig.pending() {
-            studio.sync(cx);
-        }
+        // Populate child views even when the initial session is already idle.
+        studio.sync(cx);
         studio
     }
     fn shutdown(&mut self) {
@@ -140,6 +141,13 @@ impl Studio {
         }
         if matches!(action, Action::Category(..) | Action::Browse(..)) {
             self.search.top();
+        }
+        if let Action::PickReplacement(slot) = action {
+            if let Some(fx) = slot.pedal(self.rig.session.board()) {
+                self.bank = view::bank::Bank::for_kind(fx.kind);
+            }
+        } else if matches!(action, Action::Add(_)) {
+            self.bank = Default::default();
         }
         match self.rig.act(action) {
             Ok(()) => self.show_feedback(false, cx),
@@ -383,6 +391,15 @@ impl Studio {
             && !k.modifiers.control
             && self.stage_key(k.key.as_str(), window, cx)
         {
+            return;
+        }
+        if matches!(self.rig.page, Page::Add(_) | Page::Replace(_))
+            && !k.modifiers.platform
+            && !k.modifiers.control
+            && matches!(k.key.as_str(), "left" | "right")
+        {
+            self.bank.step(k.key == "right");
+            cx.notify();
             return;
         }
         let action = match k.key.as_str() {

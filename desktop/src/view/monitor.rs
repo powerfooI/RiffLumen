@@ -154,23 +154,27 @@ impl Studio {
                 .bg(rgb(SURFACE))
                 .border_t_1()
                 .border_color(rgb(EDGE))
-                .pr_5()
-                .gap_4()
+                .pr_4()
+                .gap_3()
                 .child(
                     col()
                         .id("settings")
                         .cursor_pointer()
                         .hover(|s| s.bg(rgb(TILE)))
                         .on_click(cx.listener(|s, _, _, cx| s.apply(Action::StudioSettings, cx)))
-                        .w(px(205.))
-                        .pl_5()
+                        .w(px(214.))
+                        .h_full()
+                        .justify_center()
+                        .border_r_1()
+                        .border_color(rgb(LINE))
+                        .pl_4()
                         .flex_shrink_0()
                         .gap_1()
                         .child(
                             row()
                                 .gap_2()
                                 .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
-                                .child(mono(if live { "LIVE" } else { "STOPPED" }, 12., color)),
+                                .child(mono(if live { "LIVE" } else { "STOPPED" }, 11., color)),
                         )
                         .child(mono(
                             format!(
@@ -191,26 +195,31 @@ impl Studio {
                             } else {
                                 r.text("F4   Studio", "F4   设置").into()
                             };
-                            mono(
-                                title,
-                                11.,
-                                if n > 0
-                                    || matches!(
-                                        r.page,
-                                        Page::Locks | Page::Audio | Page::Instruments
-                                    )
-                                {
-                                    GOLD
-                                } else {
-                                    BLUE
-                                },
+                            row().gap_2().child(Icon::Sliders.draw(DIM)).child(
+                                mono(
+                                    title,
+                                    11.,
+                                    if n > 0
+                                        || matches!(
+                                            r.page,
+                                            Page::Locks | Page::Audio | Page::Instruments
+                                        )
+                                    {
+                                        GOLD
+                                    } else {
+                                        BLUE
+                                    },
+                                )
+                                .truncate()
+                                .min_w_0(),
                             )
-                            .truncate()
                         }),
                 )
                 .child(
                     row()
                         .id("diagnostics")
+                        .px_2()
+                        .rounded_md()
                         .cursor_pointer()
                         .flex_1()
                         .min_w_0()
@@ -221,66 +230,85 @@ impl Studio {
                             let tint = if open { GOLD } else { DIM };
                             row()
                                 .gap_1()
-                                .child(mono("F9", 11., tint))
+                                .child(ui::keycap("F9"))
                                 .child(Icon::vertical(!open).draw(tint))
                         })
                         .hover(|s| s.bg(rgb(TILE)))
                         .on_click(cx.listener(|s, _, _, cx| s.apply(Action::Diagnostics, cx))),
                 )
                 .child(
-                    button(
-                        "bypass",
-                        if r.page == Page::Practice {
-                            r.text("Bypass", "旁通")
-                        } else {
-                            r.text("B   Bypass", "B   旁通")
-                        },
-                        if session.bypassed() { GOLD } else { DIM },
-                        Action::Bypass,
-                        cx,
-                    )
-                    .when(session.bypassed(), |s| s.bg(rgb(WARM))),
-                )
-                .child(
-                    button(
-                        "mute",
-                        r.text("M   Mute", "M   静音"),
-                        if session.muted() { RED } else { DIM },
-                        Action::Mute,
-                        cx,
-                    )
-                    .when(session.muted(), |s| s.bg(rgb(DANGER_BG))),
+                    ui::segments()
+                        .child(
+                            button(
+                                "bypass",
+                                Icon::Bypass.before(r.text("Bypass", "旁通")),
+                                if session.bypassed() { GOLD } else { SILVER },
+                                Action::Bypass,
+                                cx,
+                            )
+                            .px_2()
+                            .bg(rgb(if session.bypassed() { WARM } else { WELL }))
+                            .when(r.page != Page::Practice, |v| {
+                                v.tooltip(ui::tooltip(
+                                    r.text("Bypass effects   B", "旁通效果链   B"),
+                                ))
+                            }),
+                        )
+                        .child(
+                            button(
+                                "mute",
+                                Icon::Muted.before(r.text("Mute", "静音")),
+                                if session.muted() { RED } else { SILVER },
+                                Action::Mute,
+                                cx,
+                            )
+                            .px_2()
+                            .bg(rgb(if session.muted() { DANGER_BG } else { WELL }))
+                            .tooltip(ui::tooltip(r.text("Mute output   M", "输出静音   M"))),
+                        ),
                 )
                 .child(div().h(px(32.)).w(px(1.)).bg(rgb(EDGE)))
                 .child(
                     row()
                         .gap_2()
-                        .child(strong(r.text("Master", "总音量"), 13., DIM))
-                        .child(action_button(
-                            "down",
-                            Icon::Minus,
-                            FG,
-                            Action::Master(-1),
-                            master > -MASTER_LIMIT_DB,
-                            cx,
-                        ))
+                        .child(Icon::Speaker.draw(DIM))
+                        .child(label(r.text("Master", "总音量"), 12., DIM))
                         .child(
-                            mono(
-                                format!("{master:+} dB"),
-                                13.,
-                                if master > 0 { GOLD } else { FG },
-                            )
-                            .w(px(62.))
-                            .text_center(),
-                        )
-                        .child(action_button(
-                            "up",
-                            Icon::Plus,
-                            FG,
-                            Action::Master(1),
-                            master < MASTER_LIMIT_DB,
-                            cx,
-                        )),
+                            ui::segments()
+                                .child(
+                                    action_button(
+                                        "down",
+                                        Icon::Minus,
+                                        FG,
+                                        Action::Master(-1),
+                                        master > -MASTER_LIMIT_DB,
+                                        cx,
+                                    )
+                                    .size(px(28.))
+                                    .bg(rgb(RAIL)),
+                                )
+                                .child(
+                                    mono(
+                                        format!("{master:+} dB"),
+                                        13.,
+                                        if master > 0 { GOLD } else { FG },
+                                    )
+                                    .w(px(62.))
+                                    .text_center(),
+                                )
+                                .child(
+                                    action_button(
+                                        "up",
+                                        Icon::Plus,
+                                        FG,
+                                        Action::Master(1),
+                                        master < MASTER_LIMIT_DB,
+                                        cx,
+                                    )
+                                    .size(px(28.))
+                                    .bg(rgb(RAIL)),
+                                ),
+                        ),
                 ),
         )
     }
@@ -307,7 +335,7 @@ impl Render for Meters {
                 col()
                     .items_center()
                     .w(px(54.))
-                    .child(mono("GR", 11., DIM))
+                    .child(mono("GR", 10., DIM))
                     .child(mono(
                         if self.last.is_some() {
                             format!("{:.1} dB", self.reduction)

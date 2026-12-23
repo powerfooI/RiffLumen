@@ -62,7 +62,7 @@ impl Render for Beats {
             bar = bar.child(
                 row()
                     .flex_1()
-                    .h(px(24.))
+                    .h(px(21.))
                     .bg(rgb(color))
                     .justify_center()
                     .rounded_sm()
@@ -84,13 +84,7 @@ impl Render for Beats {
 }
 
 fn panel(short: bool) -> Div {
-    col()
-        .min_w_0()
-        .p(px(if short { 14. } else { 20. }))
-        .bg(rgb(SURFACE))
-        .rounded_xl()
-        .border_1()
-        .border_color(rgb(EDGE))
+    ui::panel().min_w_0().p(px(if short { 14. } else { 18. }))
 }
 
 impl Studio {
@@ -140,7 +134,7 @@ impl Studio {
         let next = Timeline::read(session);
         if !self.practice.timeline.read(cx).matches(&next) {
             self.practice.timeline.update(cx, |t, cx| {
-                *t = next;
+                t.update(next);
                 cx.notify()
             });
         }
@@ -232,13 +226,17 @@ impl Studio {
         let m = r.session.transport().mix();
         let on = m.click > 0;
         panel(short)
-            .h(px(if short { 156. } else { 195. }))
+            .h(px(if short { 154. } else { 178. }))
             .flex_shrink_0()
             .justify_between()
             .child(
                 row()
                     .gap_3()
-                    .child(strong(r.text("Metronome", "节拍器"), 16., FG))
+                    .child(ui::heading(
+                        Icon::Clock,
+                        r.text("Metronome", "节拍器"),
+                        GOLD,
+                    ))
                     .child(ui::switch(
                         "click-toggle",
                         on,
@@ -276,7 +274,7 @@ impl Studio {
             .child(self.practice.beats.clone())
             .child(
                 row()
-                    .gap_5()
+                    .gap_4()
                     .child(self.practice_slider(PracticeControl::Tempo, cx))
                     .child(self.practice_slider(PracticeControl::Beats, cx))
                     .child(self.practice_slider(PracticeControl::Click, cx)),
@@ -328,7 +326,8 @@ impl Studio {
             .child(
                 row()
                     .gap_2()
-                    .child(strong(name, 16., FG).min_w_0().truncate())
+                    .child(Icon::Wave.draw(MINT))
+                    .child(strong(name, 15., FG).min_w_0().truncate())
                     .child(div().flex_1())
                     .child(
                         label(status, 12., if t.reamp() || playing { MINT } else { DIM })
@@ -337,7 +336,7 @@ impl Studio {
                     .child(
                         ui::button(
                             "open-audio",
-                            r.text("L   Open…", "L   打开…"),
+                            Icon::Folder.before(r.text("Open…", "打开…")),
                             BLUE,
                             !t.decoding(),
                             cx.listener(|s, _, _, cx| s.choose_track(cx)),
@@ -355,21 +354,25 @@ impl Studio {
                     .when(!loaded, |v| {
                         v.child(
                             col()
+                                .id("open-empty")
                                 .h_full()
-                                .bg(rgb(RECESSED))
+                                .bg(rgb(WELL))
                                 .rounded_lg()
                                 .justify_center()
                                 .items_center()
                                 .gap_1()
+                                .child(ui::emblem(Icon::Folder, BLUE))
                                 .child(strong(
-                                    r.text(
-                                        "Choose a track or open an audio file",
-                                        "从右侧选择伴奏，或打开音频文件",
-                                    ),
+                                    r.text("Open a backing track", "打开伴奏文件"),
                                     14.,
-                                    DIM,
+                                    SILVER,
                                 ))
-                                .child(mono("WAV   MP3   FLAC   OGG   M4A   AAC", 11., SOFT)),
+                                .child(mono("WAV   MP3   FLAC   OGG   M4A   AAC", 11., SOFT))
+                                .when(!t.decoding(), |v| {
+                                    v.cursor_pointer()
+                                        .hover(|s| s.bg(rgb(RECESSED)))
+                                        .on_click(cx.listener(|s, _, _, cx| s.choose_track(cx)))
+                                }),
                         )
                     }),
             )
@@ -388,7 +391,8 @@ impl Studio {
                             MINT,
                             cx,
                         )
-                        .w(px(76.)),
+                        .w(px(76.))
+                        .when(loaded && live, |v| v.bg(rgb(0x183c34))),
                     )
                     .child(play("rewind", "−5 s".into(), SeekBy(-5.), FG, cx))
                     .child(play("forward", "+5 s".into(), SeekBy(5.), FG, cx))
@@ -429,8 +433,11 @@ impl Studio {
             )
             .child(
                 row()
-                    .gap_5()
-                    .mt(px(if short { 10. } else { 20. }))
+                    .gap_4()
+                    .pt(px(if short { 8. } else { 15. }))
+                    .mt(px(if short { 8. } else { 14. }))
+                    .border_t_1()
+                    .border_color(rgb(LINE))
                     .child(self.practice_slider(PracticeControl::Track, cx))
                     .child(self.practice_slider(PracticeControl::Speed, cx))
                     .child(self.practice_slider(PracticeControl::Pitch, cx)),

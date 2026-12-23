@@ -1,5 +1,6 @@
 //! GPUI layout and navigation. Audio work is delegated to the shared Session.
 mod assets;
+pub(crate) mod bank;
 mod cabinet;
 mod chain;
 pub(crate) mod diagnostics;
@@ -296,8 +297,10 @@ impl Studio {
             | Page::ToneMatch
             | Page::Scenes
             | Page::Setlist => None,
-            Page::Parameters => Some(self.inspector(cx)),
-            Page::Add(lane) | Page::Replace(Slot { lane, .. }) => Some(self.palette(lane, cx)),
+            Page::Parameters => Some(self.inspector(narrow, cx)),
+            Page::Add(lane) | Page::Replace(Slot { lane, .. }) => {
+                Some(self.palette(lane, narrow, cx))
+            }
             Page::Tuner => Some(col().size_full().child(self.tuner.clone())),
         };
         let content = if let Some(inspector) = inspector {

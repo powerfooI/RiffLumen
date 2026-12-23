@@ -3,7 +3,7 @@
 use crate::{
     col,
     drawing::{dial, Pen},
-    mono, row, strong,
+    label, mono, row,
     theme::*,
 };
 use gpui::{
@@ -56,6 +56,7 @@ enum Gesture {
     Dial {
         origin: Pixels,
         initial: i16,
+        fine: bool,
     },
     Track {
         bounds: Bounds<Pixels>,
@@ -66,7 +67,18 @@ enum Gesture {
 impl Gesture {
     fn value(self, scale: Scale, p: Point<Pixels>) -> i16 {
         match self {
-            Self::Dial { origin, initial } => scale.drag(initial, (origin - p.y).into()),
+            Self::Dial {
+                origin,
+                initial,
+                fine,
+            } => {
+                let pixels = f32::from(origin - p.y);
+                if fine {
+                    scale.shift(initial, pixels / 10.)
+                } else {
+                    scale.drag(initial, pixels)
+                }
+            }
             Self::Track { bounds, vertical } => {
                 let fraction = if vertical {
                     1. - f32::from(p.y - bounds.origin.y) / f32::from(bounds.size.height).max(1.)
@@ -94,6 +106,7 @@ pub struct ValueControl {
     display: Option<SharedString>,
     tint: u32,
     disabled: bool,
+    compact: bool,
     change: Option<Listener<i16>>,
     gesture: Option<Listener<bool>>,
     edit: Option<Listener<gpui::ClickEvent>>,
@@ -126,6 +139,7 @@ impl ValueControl {
             display: None,
             tint: GOLD,
             disabled: false,
+            compact: false,
             change: None,
             gesture: None,
             edit: None,
@@ -161,6 +175,10 @@ impl ValueControl {
         self.tint = color;
         self
     }
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -194,9 +212,14 @@ impl RenderOnce for ValueControl {
         let default = self.default.clamp(scale.min, scale.max);
         let tint = self.tint;
         let fraction = scale.fraction(value);
+        let neutral = if scale.min < 0 && scale.max > 0 {
+            scale.fraction(0)
+        } else {
+            0.
+        };
         let text = mono(
             self.display.unwrap_or_else(|| value.to_string().into()),
-            BODY,
+            12.,
             tint,
         );
         let enabled = self.change.is_some() && !self.disabled && scale.min < scale.max;
@@ -204,7 +227,14 @@ impl RenderOnce for ValueControl {
             .id("readout")
             .when_some(self.edit.filter(|_| enabled), |s, edit| {
                 s.cursor_pointer()
-                    .rounded_sm()
+                    .bg(rgb(WELL))
+                    .min_w(px(if self.compact { 54. } else { 66. }))
+                    .text_center()
+                    .px(px(5.))
+                    .py(px(3.))
+                    .rounded(px(5.))
+                    .border_1()
+                    .border_color(rgb(LINE))
                     .hover(|s| s.bg(rgb(EDGE)))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(move |e, w, cx| {
@@ -212,31 +242,38 @@ impl RenderOnce for ValueControl {
                         edit(e, w, cx)
                     })
             });
-        let caption = strong(self.title, BODY, FG)
+        let caption = label(self.title, if self.compact { 12. } else { BODY }, SILVER)
+            .font_weight(gpui::FontWeight::MEDIUM)
             .id("caption")
             .when_some(self.hint, |s, hint| s.tooltip(crate::tooltip(hint)));
         let bounds = Rc::new(Cell::new(Bounds::default()));
         let content = match self.style {
             Style::Dial => col()
-                .min_w(px(117.))
+                .min_w(px(if self.compact { 75. } else { 105. }))
                 .flex_1()
                 .items_center()
                 .justify_center()
                 .child(caption)
-                .child(dial(fraction, tint))
+                .child(dial(
+                    fraction,
+                    neutral,
+                    scale.fraction(default),
+                    tint,
+                    self.compact,
+                ))
                 .child(text),
             Style::Slider => col()
                 .w_full()
                 .gap_1()
                 .child(row().justify_between().child(caption).child(text))
-                .child(track(bounds.clone(), fraction, tint, false)),
+                .child(track(bounds.clone(), fraction, neutral, tint, false)),
             Style::Fader => col()
                 .h_full()
                 .min_w(px(65.))
                 .items_center()
                 .gap_1()
                 .child(caption)
-                .child(track(bounds.clone(), fraction, tint, true))
+                .child(track(bounds.clone(), fraction, neutral, tint, true))
                 .child(text),
         };
         let root = content.relative().id(self.id.clone());
@@ -244,7 +281,7 @@ impl RenderOnce for ValueControl {
             .change
             .filter(|_| !self.disabled && scale.min < scale.max)
         else {
-            return root.opacity(0.45);
+            return root.opacity(0.68);
         };
         let state = window.use_keyed_state(self.id, cx, |_, _| Cell::new(None::<Gesture>));
         // Several wheel or motion events can arrive before the next render.
@@ -275,6 +312,7 @@ impl RenderOnce for ValueControl {
                     Style::Dial => Gesture::Dial {
                         origin: event.position.y,
                         initial: value,
+                        fine: event.modifiers.shift,
                     },
                     style => {
                         let bounds = bounds.get();
@@ -341,7 +379,13 @@ impl RenderOnce for ValueControl {
     }
 }
 
-fn track(bounds: Rc<Cell<Bounds<Pixels>>>, f: f32, color: u32, vertical: bool) -> impl IntoElement {
+fn track(
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    f: f32,
+    neutral: f32,
+    color: u32,
+    vertical: bool,
+) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |b, _, window, _| {
@@ -365,9 +409,20 @@ fn track(bounds: Rc<Cell<Bounds<Pixels>>>, f: f32, color: u32, vertical: bool) -
                 p.rect([x - 13., y - 1., 26., 2.], 0., rgb(BG));
             } else {
                 let y = h / 2.;
-                p.rect([0., y - 2., w, 4.], 2., rgb(EDGE));
-                p.rect([0., y - 2., w * f, 4.], 2., rgb(color));
-                p.disk(w * f, y, 6., rgb(color));
+                p.rect([0., y - 1.5, w, 3.], 1.5, rgb(WIRE));
+                if f != neutral {
+                    p.rect(
+                        [w * neutral.min(f), y - 1.5, w * (f - neutral).abs(), 3.],
+                        1.5,
+                        rgb(color),
+                    );
+                }
+                if neutral > 0. {
+                    p.rect([w * neutral - 0.5, y - 4., 1., 8.], 0.5, rgb(DIM));
+                }
+                p.disk(w * f, y + 1., 6.5, rgb(WELL));
+                p.disk(w * f, y, 5.4, crate::drawing::fade(0xf3f5fa, 0xb0b6c3));
+                p.disk(w * f, y, 2.6, rgb(color));
             }
         },
     )
@@ -408,6 +463,24 @@ mod tests {
         assert_eq!(value(false, 45., 0.), -45);
         assert_eq!(value(false, 120., 0.), 0);
     }
+    #[test]
+    fn fine_drag_counts_steps_from_the_start_of_the_gesture() {
+        use gpui::point;
+        let scale = Scale {
+            min: 20,
+            max: 20000,
+            step: 10,
+        };
+        let gesture = Gesture::Dial {
+            origin: px(60.),
+            initial: 125,
+            fine: true,
+        };
+        for (y, v) in [(60., 125), (50., 135), (80., 105), (300., 20), (60., 125)] {
+            assert_eq!(gesture.value(scale, point(px(0.), px(y))), v);
+        }
+    }
+
     #[test]
     fn steps_clamp_and_non_aligned_endpoints_remain_reachable() {
         let s = Scale {

@@ -15,16 +15,12 @@ fn cc_text(target: Binding, r: &crate::rig::Rig) -> String {
 }
 
 fn panel(short: bool) -> Div {
-    col()
+    ui::panel()
+        .min_w_0()
         .flex_1()
         .h_full()
-        .min_w_0()
         .gap_3()
-        .p(px(if short { 14. } else { 20. }))
-        .bg(rgb(SURFACE))
-        .rounded_xl()
-        .border_1()
-        .border_color(rgb(EDGE))
+        .p(px(if short { 14. } else { 18. }))
 }
 
 impl Studio {
@@ -79,7 +75,11 @@ impl Studio {
         };
         row()
             .gap_2()
-            .child(strong(r.text("MIDI input", "MIDI 输入"), 18., FG))
+            .child(ui::heading(
+                Icon::Midi,
+                r.text("MIDI input", "MIDI 输入"),
+                LILAC,
+            ))
             .child(
                 self.midi_dropdown(Choice::MidiPort, entries, active, cx)
                     .w(gpui::relative(0.34))
@@ -158,10 +158,10 @@ impl Studio {
                             .px_3()
                             .justify_between()
                             .rounded_md()
-                            .bg(rgb(if selected { WARM } else { RECESSED }))
+                            .bg(rgb(if selected { SELECTED } else { WELL }))
                             .hover(|s| s.bg(rgb(HOVER)))
                             .cursor_pointer()
-                            .child(strong(name, 13., tint))
+                            .child(label(name, 13., tint))
                             .child(mono(
                                 cc_text(target, r),
                                 12.,
@@ -211,7 +211,11 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(strong(r.text("Scene switches", "场景脚踏开关"), 13., FG))
+                    .child(ui::heading(
+                        Icon::Double,
+                        r.text("Scene switches", "场景脚踏开关"),
+                        LILAC,
+                    ))
                     .child(
                         button(
                             "midi-scenes",
@@ -256,7 +260,7 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(strong(name, 18., FG))
+                    .child(ui::heading(Icon::Sliders, name, BLUE))
                     .child(mono(cc_text(target, r), 18., GOLD)),
             )
             .child(

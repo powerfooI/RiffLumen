@@ -62,7 +62,7 @@ pub fn button(
     enabled: bool,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let color = if enabled { tint } else { SOFT };
+    let color = if enabled { tint } else { INACTIVE };
     let base = row()
         .id(id)
         .flex_shrink_0()
@@ -71,7 +71,13 @@ pub fn button(
         .gap(px(6.))
         .rounded(px(CONTROL_RADIUS))
         .bg(rgb(TILE));
-    let caption = |text: SharedString| strong(text, BODY, color);
+    let caption = |text: SharedString| {
+        self::label(text, BODY, color).font_weight(if tint == BG {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+    };
     let control = match label.into() {
         ButtonLabel::Text(text) => base.px_3().child(caption(text)),
         ButtonLabel::Icon(icon) => base.w(px(BUTTON_HEIGHT)).child(icon.draw(color)),
@@ -101,8 +107,8 @@ pub fn switch(
 ) -> Stateful<Div> {
     row()
         .id(id)
-        .w(px(38.))
-        .h(px(22.))
+        .w(px(34.))
+        .h(px(20.))
         .rounded_full()
         .px(px(3.))
         .flex_shrink_0()
@@ -111,9 +117,9 @@ pub fn switch(
         .cursor_pointer()
         .child(
             div()
-                .size(px(16.))
+                .size(px(14.))
                 .rounded_full()
-                .bg(rgb(if checked { BG } else { DIM })),
+                .bg(rgb(if checked { BG } else { SILVER })),
         )
         .on_click(move |_, w, cx| {
             cx.stop_propagation();
@@ -143,7 +149,9 @@ pub fn dropdown(
         .relative()
         .justify_between()
         .gap_3()
-        .bg(rgb(TILE))
+        .bg(rgb(WELL))
+        .border_1()
+        .border_color(rgb(EDGE))
         .rounded(px(CONTROL_RADIUS))
         .h(px(BUTTON_HEIGHT))
         .px_3()
@@ -235,4 +243,43 @@ pub fn dialog(content: impl IntoElement) -> Div {
         .bg(gpui::rgba(SCRIM))
         .occlude()
         .child(content)
+}
+
+/// Group a set of mutually exclusive choices in one recessed strip.
+pub fn segments() -> Div {
+    row().bg(rgb(WELL)).rounded(px(7.)).p(px(3.)).gap(px(2.))
+}
+pub fn panel() -> Div {
+    col()
+        .rounded_lg()
+        .bg(rgb(SURFACE))
+        .border_1()
+        .border_color(rgb(LINE))
+}
+pub fn keycap(title: impl Into<SharedString>) -> Div {
+    mono(title, 10., DIM)
+        .bg(rgb(DIVIDER))
+        .rounded(px(4.))
+        .px(px(5.))
+        .py(px(2.))
+}
+pub fn divider() -> Div {
+    div().h(px(1.)).w_full().flex_shrink_0().bg(rgb(LINE))
+}
+
+/// Section title and icon follow the same alignment as action buttons.
+pub fn heading(icon: Icon, title: impl Into<SharedString>, accent: u32) -> Div {
+    row()
+        .gap_2()
+        .child(icon.draw(accent))
+        .child(strong(title, 15., FG))
+}
+pub fn emblem(icon: Icon, tint: u32) -> Div {
+    row()
+        .size(px(32.))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_lg()
+        .bg(gpui::rgba((tint << 8) | 0x19))
+        .child(icon.draw(tint))
 }

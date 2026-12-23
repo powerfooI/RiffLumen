@@ -9,13 +9,14 @@ impl Studio {
         i: usize,
         current: i16,
         tint: u32,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let spec = kind.parameters()[i];
         let choices = kind.choices(i);
         let discrete = || {
             col()
-                .min_w(px(144.))
+                .min_w(px(if compact { 133. } else { 144. }))
                 .px_2()
                 .flex_1()
                 .items_center()
@@ -67,6 +68,7 @@ impl Studio {
             format!("{current} {}", spec.unit)
         };
         let control = knob(("dial", i))
+            .compact(compact)
             .label(spec.name)
             .range(spec.min..=spec.max)
             .step(spec.step)
@@ -76,8 +78,8 @@ impl Studio {
             .accent(tint);
         let control = if self.show_hints() {
             control.hint(self.rig.text(
-                "Drag vertically · Double-click to reset · Click the value to type",
-                "上下拖动调节 · 双击重置 · 点击数值输入",
+                "Drag · Shift for fine adjustment · Double-click to reset · Click value to type",
+                "上下拖动 · 按住 Shift 微调 · 双击重置 · 点击数值输入",
             ))
         } else {
             control
@@ -91,7 +93,7 @@ impl Studio {
             .into_any_element()
     }
 
-    pub(super) fn inspector(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn inspector(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let Some(slot) = r.selected else {
             return col()
@@ -118,41 +120,101 @@ impl Studio {
                 .overflow_x_scroll()
                 .flex_1()
                 .min_h_0()
-                .justify_start();
+                .px_3()
+                .justify_center();
+            let count = fx.kind.parameters().len();
+            let compact = count >= 8 || narrow && (count >= 7 || fx.kind == Kind::Speaker);
             for (i, &value) in fx
                 .values
                 .iter()
                 .take(fx.kind.parameters().len())
                 .enumerate()
             {
-                controls = controls.child(self.parameter_control(fx.kind, i, value, tint, cx));
+                if (i == 3
+                    && matches!(
+                        fx.kind,
+                        Kind::Brit2204
+                            | Kind::Stack
+                            | Kind::Concert
+                            | Kind::Speaker
+                            | Kind::DualDelay
+                    ))
+                    || (i == 6 && fx.kind == Kind::DualDelay)
+                {
+                    controls =
+                        controls.child(div().h(px(64.)).w(px(1.)).bg(rgb(EDGE)).flex_shrink_0());
+                }
+                controls = controls.child(
+                    row()
+                        .justify_center()
+                        .flex_1()
+                        .max_w(px(188.))
+                        .min_w(px(if !fx.kind.choices(i).is_empty() {
+                            if compact {
+                                133.
+                            } else {
+                                144.
+                            }
+                        } else if compact {
+                            75.
+                        } else {
+                            105.
+                        }))
+                        .child(self.parameter_control(fx.kind, i, value, tint, compact, cx)),
+                );
             }
             controls.into_any_element()
         };
-        let state = if r.session.locks().replaces(fx.kind) {
-            Icon::Ring.before(r.text("Global lock", "全局接管"))
+        let locked = r.session.locks().replaces(fx.kind);
+        let state = if locked {
+            r.text("Global lock", "全局接管")
         } else if fx.enabled {
-            Icon::Dot.before(r.text("Enabled", "已启用"))
+            r.text("Enabled", "已启用")
         } else {
-            Icon::Ring.before(r.text("Bypassed", "已旁通"))
+            r.text("Bypassed", "已旁通")
+        };
+        let peq = fx.kind == Kind::Peq;
+        let glow = if locked {
+            BLUE
+        } else if fx.enabled {
+            tint
+        } else {
+            SOFT
         };
         col()
             .size_full()
             .child(
                 row()
-                    .px_5()
+                    .px_4()
                     .gap_3()
-                    .h(px(if fx.kind == Kind::Peq { 44. } else { 54. }))
+                    .bg(rgb(RAIL))
+                    .h(px(if peq { 44. } else { 48. }))
                     .flex_shrink_0()
                     .border_b_1()
                     .border_color(rgb(EDGE))
+                    .child(
+                        button(
+                            "toggle",
+                            Icon::Power.before(state),
+                            glow,
+                            Action::Toggle(slot),
+                            cx,
+                        )
+                        .h(px(28.))
+                        .px_2()
+                        .bg(rgb(WELL))
+                        .when(self.show_hints(), |v| {
+                            v.tooltip(ui::tooltip(r.text("Toggle effect   ↩", "开关效果器   ↩")))
+                        }),
+                    )
+                    .child(div().w(px(1.)).h(px(16.)).bg(rgb(EDGE)))
                     .child(mono(
-                        format!("{}  {:02}", LANES[slot.lane], slot.index + 1),
-                        12.,
-                        SOFT,
+                        format!("{} {:02}", LANES[slot.lane], slot.index + 1),
+                        11.,
+                        DIM,
                     ))
-                    .child(strong(fx.kind.name(), 17., FG))
-                    .when(fx.kind != Kind::Peq, |v| v.child(mono(family, 11., tint)))
+                    .child(strong(fx.kind.name(), 16., FG))
+                    .when(!peq, |v| v.child(mono(family, 11., tint)))
                     .when_some(fx.file.as_ref(), |v, path| {
                         v.child(
                             button(
@@ -171,16 +233,7 @@ impl Studio {
                             .h(px(26.)),
                         )
                     })
-                    .child(
-                        button(
-                            "toggle",
-                            state,
-                            if fx.enabled { MINT } else { SOFT },
-                            Action::Toggle(slot),
-                            cx,
-                        )
-                        .h(px(26.)),
-                    )
+                    .when(!peq, |v| v.child(ui::grille()))
                     .when(fx.kind == Kind::Peq, |v| {
                         v.gap_2()
                             .px_3()
@@ -212,14 +265,31 @@ impl Studio {
                                 .px_2(),
                             )
                     })
-                    .child(div().flex_1())
-                    .child(button(
-                        "reset",
-                        r.text("Reset", "重置"),
-                        DIM,
-                        Action::Reset,
-                        cx,
-                    ))
+                    .when(peq, |v| v.child(div().flex_1()))
+                    .when(!peq, |v| {
+                        v.child(
+                            button(
+                                "replace",
+                                Icon::Swap.before(r.text("Replace", "替换")),
+                                SILVER,
+                                Action::PickReplacement(slot),
+                                cx,
+                            )
+                            .px_2()
+                            .bg(gpui::transparent_black()),
+                        )
+                    })
+                    .child(
+                        button(
+                            "reset",
+                            Icon::Refresh.before(r.text("Reset", "重置")),
+                            DIM,
+                            Action::Reset,
+                            cx,
+                        )
+                        .px_2()
+                        .bg(gpui::transparent_black()),
+                    )
                     .child(
                         ui::button(
                             "actions",
@@ -230,17 +300,13 @@ impl Studio {
                                 s.effect_menu(slot, e.position(), cx)
                             }),
                         )
+                        .bg(gpui::transparent_black())
                         .when(self.show_hints(), |s| {
-                            s.tooltip(ui::tooltip(r.text("Effect actions", "效果器操作")))
+                            s.tooltip(ui::tooltip(
+                                r.text("Duplicate, replace or remove", "复制、替换或移除"),
+                            ))
                         }),
-                    )
-                    .child(button(
-                        "remove",
-                        r.text("Remove", "移除"),
-                        DIM,
-                        Action::Remove,
-                        cx,
-                    )),
+                    ),
             )
             .child(controls)
     }
