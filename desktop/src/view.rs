@@ -1,5 +1,6 @@
 //! GPUI layout and navigation. Audio work is delegated to the shared Session.
 mod assets;
+mod cabinet;
 mod chain;
 pub(crate) mod diagnostics;
 mod eq;
@@ -287,6 +288,7 @@ impl Studio {
             | Page::Diagnostics
             | Page::Looper
             | Page::Midi => None,
+            Page::Asset(..) if self.rig.cab.is_some() => None,
             Page::Asset(slot, replace) => Some(self.asset_panel(slot, replace, cx)),
             Page::Routing | Page::Slots | Page::Compare | Page::Scenes | Page::Setlist => None,
             Page::Parameters => Some(self.inspector(cx)),
@@ -312,6 +314,8 @@ impl Studio {
                         .border_color(rgb(EDGE))
                         .child(inspector),
                 )
+        } else if let Some(draft) = &self.rig.cab {
+            self.cabinet_page(draft, short, cx)
         } else if matches!(self.rig.page, Page::Compare | Page::Scenes | Page::Setlist) {
             self.stage_page(short, cx)
         } else if matches!(self.rig.page, Page::Locks | Page::Audio | Page::Instruments) {

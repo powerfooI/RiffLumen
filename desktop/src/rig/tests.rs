@@ -815,3 +815,55 @@ fn eq_point_drag_and_cut_edits_are_atomic_and_undoable() -> Result<()> {
     assert_eq!(&saved, r.session.board());
     Ok(())
 }
+
+#[test]
+fn dual_cabinet_exports_one_ir_and_reopens_the_mix() -> Result<()> {
+    use CabCommand as C;
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let at = Slot { lane: 1, index: 0 };
+    r.act(Insert(Kind::Ir, at))?;
+    let src = tmp.path().join("direct.wav");
+    let mut bytes=b"RIFF\x24\x02\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data\0\x02\0\0\0\x40".to_vec();
+    bytes.resize(556, 0);
+    std::fs::write(&src, bytes)?;
+    r.import_file(src)?;
+    settle(&mut r)?;
+    r.act(Cabinet(C::Open))?;
+    r.act(Open(0))?;
+    r.act(Cabinet(C::Invert(1)))?;
+    r.act(UseAsset(false))?;
+    assert!(settle(&mut r).is_err());
+    assert_eq!(r.session.history(), (0, 0));
+    r.act(Cabinet(C::Blend(30)))?;
+    r.act(Cabinet(C::Export))?;
+    settle(&mut r)?;
+    assert_eq!(r.session.history(), (0, 0));
+    let draft = r.cab.as_ref().unwrap().mix.clone();
+    r.act(UseAsset(false))?;
+    r.act(Back)?;
+    settle(&mut r)?;
+    assert_eq!(std::fs::read_dir(tmp.path().join("cabs"))?.count(), 2);
+    r.act(PickAsset(Kind::Ir, Some((at, false))))?;
+    let exported = r.shelf.cabinets[0].0.clone();
+    let index = r
+        .entries
+        .iter()
+        .position(|e| *e == Entry::File(exported.clone()))
+        .unwrap();
+    r.act(Open(index))?;
+    r.act(Cabinet(C::Open))?;
+    r.act(UseAsset(false))?;
+    settle(&mut r)?;
+    let saved = at.pedal(r.session.board()).unwrap().file.as_ref().unwrap();
+    assert!(saved.is_file());
+    assert_eq!(r.session.history(), (1, 0));
+    r.act(PickAsset(Kind::Ir, Some((at, true))))?;
+    r.act(Cabinet(C::Open))?;
+    assert_eq!(r.cab.as_ref().unwrap().mix, draft);
+    r.act(Back)?;
+    r.act(Undo)?;
+    settle(&mut r)?;
+    assert!(at.pedal(r.session.board()).is_none());
+    Ok(())
+}

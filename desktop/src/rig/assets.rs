@@ -105,7 +105,7 @@ impl Rig {
                 if let Some(file) = file {
                     file.persist_noclobber(&dest)?;
                 }
-                r.asset = Some(dest);
+                r.select_asset(dest);
                 r.browser.query.clear();
                 r.message = r
                     .text(
@@ -125,9 +125,12 @@ impl Rig {
         let Some(kind) = self.browser.kind() else {
             return Ok(());
         };
-        let Some(path) = self.asset.clone() else {
+        let asset = self.asset.clone();
+        let mix = self.cab.as_ref().map(|d| d.mix.clone());
+        if mix.is_none() && asset.is_none() {
             return Ok(());
-        };
+        }
+        let home = self.home.clone();
         if preview
             && replace
             && slot
@@ -155,6 +158,15 @@ impl Rig {
         let original = preview.then(|| board.clone());
         self.prepare(
             move |format| {
+                let generated = mix
+                    .as_ref()
+                    .map(|m| cabinet::render(&home, m, format.rate))
+                    .transpose()?;
+                let path = generated
+                    .as_ref()
+                    .map(|p| p.to_path_buf())
+                    .or(asset)
+                    .ok_or("No file")?;
                 let old = slot.pedal(&board).map(|p| p.enabled);
                 let target = if replace {
                     AssetTarget::Replace(slot.index)
@@ -173,15 +185,19 @@ impl Rig {
                 }
                 let next = PreparedTone::new(board, format)?;
                 let previous = original.map(|b| PreparedTone::new(b, format)).transpose()?;
-                Ok((next, previous, feedback))
+                Ok((next, previous, feedback, generated))
             },
-            move |r, (next, previous, feedback)| {
+            move |r, (next, previous, feedback, generated)| {
                 if let Some(original) = previous {
                     if !r.session.is_monitoring() || r.session.muted() || r.session.bypassed() {
                         return Ok(());
                     }
                     r.audition = Some(r.session.audition(original, next)?);
+                    r.preview_ir = generated;
                 } else {
+                    if let Some(file) = generated {
+                        r.keep_mix(file)?;
+                    }
                     r.session.apply_prepared(next)?;
                     r.applied_asset(slot);
                     if let Feedback::Loaded {
@@ -212,6 +228,14 @@ impl Rig {
 
     pub(super) fn finish_audition(&mut self, keep: bool) -> Result<()> {
         if let Some(a) = self.audition.take() {
+            if let Some(file) = self.preview_ir.take() {
+                if keep {
+                    if let Err(e) = self.keep_mix(file) {
+                        self.session.finish_audition(a, false)?;
+                        return Err(e);
+                    }
+                }
+            }
             self.session.finish_audition(a, keep)?;
             if let (true, Page::Asset(slot, _)) = (keep, self.page) {
                 self.applied_asset(slot);

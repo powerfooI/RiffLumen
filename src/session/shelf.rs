@@ -11,6 +11,8 @@ const MAX_RECENT: usize = 20;
 pub struct Shelf {
     #[serde(default)]
     pub instruments: super::Instruments,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cabinets: Vec<(PathBuf, crate::cab_mix::Mix)>,
     favorites: Vec<Entry>,
     #[serde(default)]
     setlist: Vec<Preset>,
@@ -71,7 +73,18 @@ impl Shelf {
 
     pub(crate) fn validate(&self) -> Result<()> {
         self.instruments.validate()?;
-        if self.setlist.len() > MAX_SONGS || self.recent.len() > MAX_RECENT {
+        if self.cabinets.iter().any(|(_, m)| {
+            !(0..=100).contains(&m.blend)
+                || m.solo.is_some_and(|i| i > 1)
+                || m.mics.iter().any(|c| {
+                    !(-48..=12).contains(&c.db)
+                        || !(-100..=100).contains(&c.pan)
+                        || !(0..=2048).contains(&c.delay)
+                })
+        }) || self.cabinets.len() > 32
+            || self.setlist.len() > MAX_SONGS
+            || self.recent.len() > MAX_RECENT
+        {
             return Err(Diagnostic::InvalidSession.into());
         }
         for board in &self.setlist {
@@ -81,6 +94,12 @@ impl Shelf {
     }
 
     pub(crate) fn files(&mut self, mut f: impl FnMut(&Path) -> PathBuf) {
+        for (name, mix) in &mut self.cabinets {
+            *name = f(name);
+            for path in mix.mics.iter_mut().filter_map(|m| m.file.as_mut()) {
+                *path = f(path);
+            }
+        }
         for entry in self.favorites.iter_mut().chain(&mut self.recent) {
             if let Entry::File(path) = entry {
                 *path = f(path);

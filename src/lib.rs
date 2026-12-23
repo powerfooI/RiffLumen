@@ -1,4 +1,5 @@
 //! RiffLumen's host-independent guitar processor. See [preset] and [Rack].
+pub mod cab_mix;
 mod cabinet;
 pub use cabinet::{inspect_ir, IrInfo};
 mod crunch;
