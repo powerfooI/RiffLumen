@@ -407,16 +407,23 @@ impl Studio {
                 let off = fx.kind.off_value(i);
                 let min = spec.min + i16::from(off == Some(spec.min));
                 let max = spec.max - i16::from(off == Some(spec.max));
-                let hint = format!(
-                    "{min} – {max} {}{}",
-                    spec.unit,
-                    if off.is_some() { "   ·   OFF" } else { "" }
-                );
+                let q = fx.kind == Kind::Peq && spec.unit == "×0.1";
+                let hint = if q {
+                    "0.2 – 10.0".into()
+                } else {
+                    format!(
+                        "{min} – {max} {}{}",
+                        spec.unit,
+                        if off.is_some() { "   ·   OFF" } else { "" }
+                    )
+                };
                 let current = fx.values[i];
                 (
                     format!("{}   /   {}", fx.kind.name(), spec.name),
                     hint,
-                    Some(if off == Some(current) {
+                    Some(if q {
+                        format!("{:.1}", f32::from(current) / 10.)
+                    } else if off == Some(current) {
                         "OFF".into()
                     } else {
                         current.to_string()

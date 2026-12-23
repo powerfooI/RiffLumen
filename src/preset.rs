@@ -4,11 +4,12 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod bindings;
 mod scenes;
 pub use scenes::{PedalScene, Scene, SCENES};
 
 pub const MAX_PEDALS: usize = 32;
-pub const MAX_PARAMS: usize = 9;
+pub const MAX_PARAMS: usize = 14;
 pub const LANES: [&str; 3] = ["A", "B", "POST"];
 
 #[derive(Clone, Copy, Debug)]
@@ -94,6 +95,13 @@ catalog! {
     Gain => "Gain" [param("Trim","dB",-36,18,0,1)],
     Tilt => "Tone" [pct("Tilt",50)],
     Eq => "3 Band EQ" [db("120 Hz",0),db("800 Hz",0),db("3.2 kHz",0)],
+    Peq => "4 Band PEQ" [
+        param("B1 Freq","Hz",20,20000,100,1),db("B1 Gain",0),param("B1 Q","×0.1",2,100,10,1),
+        param("B2 Freq","Hz",20,20000,400,1),db("B2 Gain",0),param("B2 Q","×0.1",2,100,10,1),
+        param("B3 Freq","Hz",20,20000,1600,1),db("B3 Gain",0),param("B3 Q","×0.1",2,100,10,1),
+        param("B4 Freq","Hz",20,20000,6400,1),db("B4 Gain",0),param("B4 Q","×0.1",2,100,10,1),
+        param("Low Cut","Hz",19,2000,19,1),param("High Cut","Hz",2000,20001,20001,1)
+    ],
     Peak => "Parametric EQ" [param("Freq","Hz",30,16000,1000,10),db("Gain",0),param("Q","×0.1",2,100,10,1)],
     Wah => "Wah" [pct("Pedal",50),param("Q","×0.1",4,80,23,1),MIX],
     Chorus => "Chorus" [RATE,DEPTH,MIX],
@@ -185,8 +193,8 @@ impl Kind {
     /// Some filter endpoints explicitly disable the filter.
     pub fn off_value(self, param: usize) -> Option<i16> {
         match (self, param) {
-            (Self::Speaker | Self::V30, 1) => Some(self.parameters()[param].min),
-            (Self::Speaker | Self::V30, 2) => Some(self.parameters()[param].max),
+            (Self::Peq, 12) | (Self::Speaker | Self::V30, 1) => Some(self.parameters()[param].min),
+            (Self::Peq, 13) | (Self::Speaker | Self::V30, 2) => Some(self.parameters()[param].max),
             _ => None,
         }
     }
@@ -215,10 +223,10 @@ pub struct Pedal {
     /// Original v1 bindings: first three knobs, then the footswitch.
     #[serde(default, skip_serializing_if = "unassigned")]
     pub midi: [Option<u8>; 4],
-    #[serde(default, skip_serializing_if = "unassigned")]
+    #[serde(default, with = "bindings", skip_serializing_if = "unassigned")]
     pub extra_midi: [Option<u8>; MAX_PARAMS - 3],
     /// Optional heel and toe values in the parameter's native units.
-    #[serde(default, skip_serializing_if = "unassigned")]
+    #[serde(default, with = "bindings", skip_serializing_if = "unassigned")]
     pub expression: [Option<[i16; 2]>; MAX_PARAMS],
 }
 fn unassigned<T, const N: usize>(v: &[Option<T>; N]) -> bool {
