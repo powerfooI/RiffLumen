@@ -16,6 +16,7 @@ pub mod i18n;
 pub mod library;
 pub mod live;
 pub mod practice;
+pub mod spectrum;
 
 #[cfg(feature = "audio-devices")]
 pub mod audio;

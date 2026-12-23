@@ -218,6 +218,8 @@ pub struct Pedal {
     pub enabled: bool,
     /// Existing v1 pedals keep their three entries, including padding.
     pub values: Vec<i16>,
+    #[serde(default, skip_serializing_if = "crate::dsp::peq::Voicing::is_default")]
+    pub voicing: crate::dsp::peq::Voicing,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
     /// Original v1 bindings: first three knobs, then the footswitch.
@@ -243,6 +245,7 @@ impl Pedal {
             scenes: Default::default(),
             enabled: true,
             values,
+            voicing: Default::default(),
             file: None,
             midi: [None; 4],
             extra_midi: [None; MAX_PARAMS - 3],
@@ -379,6 +382,9 @@ impl Preset {
         }
         self.validate_scenes()?;
         for pedal in self.pedals() {
+            if pedal.kind != Kind::Peq && !pedal.voicing.is_default() {
+                return Err("Unexpected EQ settings".into());
+            }
             let count = pedal.kind.parameters().len();
             if count > MAX_PARAMS || pedal.values.len() != count.max(3) {
                 return Err(format!("{}: invalid parameter count", pedal.kind.name()).into());

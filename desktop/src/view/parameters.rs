@@ -142,7 +142,7 @@ impl Studio {
                 row()
                     .px_5()
                     .gap_3()
-                    .h(px(54.))
+                    .h(px(if fx.kind == Kind::Peq { 44. } else { 54. }))
                     .flex_shrink_0()
                     .border_b_1()
                     .border_color(rgb(EDGE))
@@ -152,7 +152,7 @@ impl Studio {
                         SOFT,
                     ))
                     .child(strong(fx.kind.name(), 17., FG))
-                    .child(mono(family, 11., tint))
+                    .when(fx.kind != Kind::Peq, |v| v.child(mono(family, 11., tint)))
                     .when_some(fx.file.as_ref(), |v, path| {
                         v.child(
                             button(
@@ -181,6 +181,37 @@ impl Studio {
                         )
                         .h(px(26.)),
                     )
+                    .when(fx.kind == Kind::Peq, |v| {
+                        v.gap_2()
+                            .px_3()
+                            .child(mono("IN", 11., BLUE))
+                            .child(mono("OUT", 11., MINT))
+                            .child(
+                                button(
+                                    "hold",
+                                    r.text("Hold", "保持"),
+                                    if r.analyzer.hold { LILAC } else { DIM },
+                                    Action::HoldPeaks,
+                                    cx,
+                                )
+                                .h(px(26.))
+                                .px_2(),
+                            )
+                            .child(
+                                action_button(
+                                    "band-listen",
+                                    r.text("Solo", "独听"),
+                                    if r.analyzer.solo { GOLD } else { DIM },
+                                    Action::ListenBand,
+                                    r.session.is_monitoring()
+                                        && r.band < 4
+                                        && !r.session.bypassed(),
+                                    cx,
+                                )
+                                .h(px(26.))
+                                .px_2(),
+                            )
+                    })
                     .child(div().flex_1())
                     .child(button(
                         "reset",

@@ -127,3 +127,43 @@ fn legacy_midi_arrays_and_new_cut_bindings_round_trip_with_scenes() -> Result<()
     assert_eq!(board, saved);
     Ok(())
 }
+
+#[test]
+fn shelves_notch_slopes_and_legacy_defaults() -> Result<()> {
+    use rifflumen::dsp::peq::{Shape, Slope};
+    let mut pedal = Pedal::new(Kind::Peq).with(&[1000, 6, 7]);
+    let old = serde_json::to_value(&pedal)?;
+    assert!(old.get("voicing").is_none());
+    assert_eq!(serde_json::from_value::<Pedal>(old)?, pedal);
+    for (shape, hz) in [(Shape::LowShelf, 20.), (Shape::HighShelf, 18000.)] {
+        pedal.voicing.bands[0] = shape;
+        let response = Response::from_pedal(&pedal, 48000).unwrap();
+        assert!((response.gain_db(hz) - 6.).abs() < 0.01);
+        assert!((response.gain_db(1000.) - 3.).abs() < 0.01);
+    }
+    pedal.voicing.bands[0] = Shape::Notch;
+    pedal.set(1, 0);
+    assert!(Response::from_pedal(&pedal, 48000).unwrap().gain_db(1000.) < -90.);
+    pedal.voicing.bands[0] = Shape::Bell;
+    for (slope, db) in [
+        (Slope::Six, 20.),
+        (Slope::Twelve, 40.),
+        (Slope::TwentyFour, 80.),
+    ] {
+        for (slot, hz) in [(12, 1000), (13, 6500)] {
+            pedal.voicing.cuts[slot - 12] = slope;
+            pedal.set(slot, hz);
+            let response = Response::from_pedal(&pedal, 48000).unwrap();
+            assert!((response.gain_db(hz as f32) + 3.0103).abs() < 0.001);
+            if slot == 12 {
+                assert!((response.gain_db(100.) + db).abs() < 0.1);
+            }
+            assert_eq!(
+                serde_json::from_slice::<Pedal>(&serde_json::to_vec(&pedal)?)?,
+                pedal
+            );
+            pedal.set(slot, Kind::Peq.off_value(slot).unwrap());
+        }
+    }
+    Ok(())
+}

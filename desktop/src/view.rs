@@ -303,7 +303,25 @@ impl Studio {
                 .child(
                     col()
                         .flex_shrink_0()
-                        .h(px(if short { 208. } else { 224. }))
+                        .h(px(
+                            if self.rig.page == Page::Parameters
+                                && self
+                                    .rig
+                                    .selected
+                                    .and_then(|s| s.pedal(self.rig.session.board()))
+                                    .is_some_and(|p| p.kind == Kind::Peq)
+                            {
+                                if short {
+                                    220.
+                                } else {
+                                    232.
+                                }
+                            } else if short {
+                                208.
+                            } else {
+                                224.
+                            },
+                        ))
                         .mx_5()
                         .mb_4()
                         .mt_2()

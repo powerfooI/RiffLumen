@@ -255,3 +255,25 @@ impl Session {
         self.monitor.as_ref()?.controls().calibration.report()
     }
 }
+
+impl Session {
+    /// Poll only while the editor is visible. Pass None to disarm the tap.
+    pub fn spectrum(
+        &mut self,
+        target: Option<(crate::editor::Slot, Option<usize>)>,
+    ) -> Option<crate::spectrum::Trace> {
+        let selected = target.and_then(|(slot, solo)| {
+            let p = slot.pedal(self.board())?;
+            if p.kind != crate::preset::Kind::Peq {
+                return None;
+            }
+            let n = self.board().lanes[..slot.lane]
+                .iter()
+                .map(Vec::len)
+                .sum::<usize>()
+                + slot.index;
+            Some((n, solo))
+        });
+        self.monitor.as_mut()?.controller.spectrum(selected)
+    }
+}

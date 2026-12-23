@@ -161,6 +161,7 @@ impl Studio {
             })
             .detach();
         }
+        self.rig.poll_analyzer();
         self.refresh_practice(cx);
         self.refresh_stats(cx);
         if self.rig.page == Page::Tuner {
@@ -219,6 +220,9 @@ impl Studio {
         }
         if let Err(e) = monitor_status {
             self.report(e.as_ref(), cx);
+        }
+        if self.rig.poll_analyzer() {
+            cx.notify();
         }
         if self.rig.poll_cabinet() {
             cx.notify();
