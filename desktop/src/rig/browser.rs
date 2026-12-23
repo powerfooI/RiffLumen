@@ -175,7 +175,7 @@ impl Rig {
                     if !matches!(self.page, Page::Asset(..)) {
                         self.pick_asset(self.browser.kind().unwrap(), None)?;
                     }
-                    self.asset = Some(path);
+                    self.select_asset(path);
                 }
                 Category::Backing | Category::Recording => {
                     let dry = self.browser.category == Category::Recording

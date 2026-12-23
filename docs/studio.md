@@ -47,3 +47,12 @@ Click **+** on **POST** and choose **4 Band PEQ** to shape the combined sound. T
 3. Open **Cuts** to roll off lows below 20–2,000 Hz or highs above 2,000–20,000 Hz. Both filters have a 12 dB per octave slope. Try a low cut at 75 Hz and a high cut at 9,000 Hz, then toggle the pedal to compare. Type **OFF** or double-click a cut knob to disable it.
 4. The gold line shows the combined filter response within the visible ±18 dB range. Each point shows its own band setting, so overlapping bands and cuts can move the line away from a point. Check the output meter when boosting several bands.
 5. Use **Save copy** to keep the settings in a preset. All 14 controls support scenes and MIDI mapping. In the terminal, press **X** and look for **4 Band PEQ** (or **PEQ4**) in the Tone column. A Q value of 10 in units of ×0.1 means 1.0.
+
+## Dual cabinet IRs
+
+Choose **Cabinet IRs** in the library. Check the lane and Insert or Replace setting, then open **Dual IR**. If a WAV was already selected it starts on A. Select each channel before choosing a file in the library or importing a WAV.
+
+- Set the level, stereo balance and delay in samples. **Ø** reverses polarity. **Align peaks** delays the earlier strongest tap to match the later one before adding your delays. Listen for cancellations and adjust manually if needed.
+- Blend is linear. Mute keeps the other channel at its current share. Solo isolates one channel at full share and overrides mute. These choices also affect the exported sound.
+- **Audition** renders the current settings on a worker. Listen with monitoring on. Esc discards the preview and Return keeps it. **Apply** loads the result in one undo step. **Export WAV** writes a new stereo float IR under **Cabinet IRs** without changing your board. The combined impulse including delays must fit in two seconds.
+- Playback uses an ordinary Cabinet IR pedal with the usual initial trim. The latest 32 mixes keep editable settings in this local library. Reopen the generated file and select **Dual IR** to revise it. Keep both source files for editing. Other machines only need the mixed WAV for playback.

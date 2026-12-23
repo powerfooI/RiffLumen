@@ -3,7 +3,7 @@ use super::*;
 use gpui::PathPromptOptions;
 
 impl Studio {
-    fn import_asset(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn import_asset(&mut self, cx: &mut Context<Self>) {
         let category = self.rig.browser.category;
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -94,6 +94,15 @@ impl Studio {
                     ))
                     .child(mono(if is_ir { "WAV" } else { "NAM" }, 11., DIM))
                     .child(div().flex_1())
+                    .when(is_ir, |v| {
+                        v.child(button(
+                            "mix",
+                            r.text("Dual IR", "双 IR"),
+                            LILAC,
+                            Action::Cabinet(crate::rig::CabCommand::Open),
+                            cx,
+                        ))
+                    })
                     .child(ui::button(
                         "import-file",
                         r.text("Import…", "导入文件…"),
@@ -217,6 +226,11 @@ impl Studio {
             .and_then(|p| p.file_name())
             .unwrap_or_default()
             .to_string_lossy();
+        let name = if r.cab.is_some() {
+            std::borrow::Cow::Borrowed(r.text("Cabinet mix", "箱体混合"))
+        } else {
+            name
+        };
         ui::dialog(
             ui::dialog_panel()
                 .child(strong(r.text("Auditioning", "正在试听"), 17., MINT))

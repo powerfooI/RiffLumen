@@ -1,5 +1,7 @@
 //! Desktop selections and actions. Session owns the board and all audio changes.
 mod assets;
+mod cabinet;
+pub use cabinet::{CabCommand, CabDraft};
 mod browser;
 pub(crate) mod format;
 mod instruments;
@@ -117,6 +119,7 @@ pub enum Action {
     Help,
     Star(usize),
     PickAsset(Kind, Option<(Slot, bool)>),
+    Cabinet(CabCommand),
     UseAsset(bool),
     AssetTarget(Slot, bool),
     EndAudition(bool),
@@ -141,6 +144,8 @@ pub struct Rig {
     pub tab: Tab,
     pub browser: browser::Browser,
     pub asset: Option<PathBuf>,
+    pub cab: Option<CabDraft>,
+    preview_ir: Option<tempfile::TempPath>,
     pub draft: Option<rifflumen::preset::Preset>,
     pub slots: [ProgramSlot; library::PLUGIN_SLOTS],
     pub audition: Option<rifflumen::session::Audition>,
@@ -232,6 +237,8 @@ impl Rig {
             tab: Tab::Factory,
             browser: Default::default(),
             asset: None,
+            cab: None,
+            preview_ir: None,
             draft: None,
             slots: Default::default(),
             audition: None,
@@ -354,6 +361,7 @@ impl Rig {
             self.draft = None;
         }
         self.midi.controller.learn = None;
+        self.cab = None;
         self.page = page;
     }
 
@@ -712,6 +720,7 @@ impl Rig {
                     self.set_page(Page::Asset(slot, replace));
                 }
             }
+            Cabinet(cmd) => return self.cab_command(cmd),
             UseAsset(preview) => self.apply_asset(preview)?,
             EndAudition(keep) => self.finish_audition(keep)?,
             Routing => {
