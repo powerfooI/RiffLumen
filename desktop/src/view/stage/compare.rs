@@ -129,8 +129,15 @@ impl Studio {
         let t = session.transport();
         let cmp = session.comparison();
         let head = head
+            .child(button(
+                "tone-match",
+                r.text("Tone Match", "音色匹配"),
+                MINT,
+                Action::Stage(Cue::ToneMatch),
+                cx,
+            ))
             .child(label(
-                r.text("N   Match loudness", "N   响度匹配"),
+                r.text("N   Level match", "N   响度匹配"),
                 13.,
                 if cmp.enabled { MINT } else { DIM },
             ))
@@ -149,7 +156,7 @@ impl Studio {
             ))
             .child(ui::button(
                 "keep-side",
-                r.text("Keep selected…", "保留所选…"),
+                r.text("Keep side…", "保留所选…"),
                 GOLD,
                 !r.loading(),
                 cx.listener(|s, _, w, cx| s.open_prompt(Form::KeepSide, w, cx)),
@@ -196,6 +203,20 @@ impl Studio {
                 t.last_take().is_some() && !t.decoding() && !r.recording(),
                 cx,
             ));
+        if r.matching
+            .replay
+            .as_deref()
+            .is_some_and(|path| !dry || t.path() != Some(path))
+        {
+            transport = transport.child(action_button(
+                "match-di",
+                r.text("Load DI", "载入 DI"),
+                MINT,
+                Action::Stage(Cue::ReplayMatch),
+                !t.decoding() && !r.recording() && !r.loading(),
+                cx,
+            ));
+        }
         if dry {
             transport = transport
                 .child(action_button(
