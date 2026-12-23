@@ -867,3 +867,30 @@ fn dual_cabinet_exports_one_ir_and_reopens_the_mix() -> Result<()> {
     assert!(at.pedal(r.session.board()).is_none());
     Ok(())
 }
+
+#[test]
+fn mic_motion_uses_latest_response_and_never_edits_the_board() -> Result<()> {
+    use CabCommand as C;
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Insert(Kind::Ir, Slot { lane: 1, index: 0 }))?;
+    for c in [C::Open, C::Visual, C::Model(2), C::Solo(0)] {
+        r.act(Cabinet(c))?;
+    }
+    r.poll_cabinet();
+    for x in 0..=70 {
+        r.act(Cabinet(C::Place([x, 22])))?;
+    }
+    let start = Instant::now();
+    while r.analyzing_cab() {
+        r.poll_cabinet();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        assert!(start.elapsed().as_secs() < 5);
+    }
+    let d = r.cab.as_ref().unwrap();
+    assert_eq!(d.curve, d.mix.response(48000)?);
+    assert_eq!(r.session.history(), (0, 0));
+    r.act(Back)?;
+    assert!(!r.analyzing_cab());
+    Ok(())
+}

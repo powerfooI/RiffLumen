@@ -1,5 +1,5 @@
 use super::*;
-use rifflumen::cab_mix::Mix;
+use rifflumen::cab_mix::{Mix, Placement};
 use std::{io::BufWriter, path::Path};
 use tempfile::TempPath;
 
@@ -7,6 +7,10 @@ use tempfile::TempPath;
 pub struct CabDraft {
     pub mix: Mix,
     pub selected: usize,
+    pub visual: bool,
+    pub curve: Vec<f32>,
+    pending: Option<std::thread::JoinHandle<Result<Vec<f32>>>>,
+    dirty: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -23,6 +27,11 @@ pub enum CabCommand {
     Blend(i16),
     Align,
     Export,
+    Visual,
+    Model(u8),
+    Mic(u8),
+    Place([u8; 2]),
+    FileStep(bool),
 }
 
 pub(super) fn render(home: &Path, mix: &Mix, rate: u32) -> Result<TempPath> {
@@ -46,6 +55,8 @@ impl Rig {
     pub(super) fn select_asset(&mut self, path: PathBuf) {
         if let Some(d) = &mut self.cab {
             d.mix.mics[d.selected].file = Some(path.clone());
+            d.mix.mics[d.selected].model = None;
+            d.dirty = true;
         }
         self.asset = Some(path);
     }
@@ -88,9 +99,42 @@ impl Rig {
         let Some(d) = &mut self.cab else {
             return Ok(());
         };
+        d.dirty = true;
         let mix = &mut d.mix;
+        let mic = &mut mix.mics[d.selected];
         match cmd {
             Open => (),
+            Visual => d.visual ^= true,
+            Model(v) => mic.model.get_or_insert_with(Placement::default).cabinet = v,
+            Mic(v) => mic.model.get_or_insert_with(Placement::default).mic = v,
+            Place([position, cm]) => {
+                let p = mic.model.get_or_insert_with(Placement::default);
+                p.position = position;
+                p.cm = cm;
+            }
+            FileStep(forward) => {
+                let files: Vec<_> = self
+                    .entries
+                    .iter()
+                    .filter_map(|e| match e {
+                        Entry::File(p) => Some(p),
+                        _ => None,
+                    })
+                    .collect();
+                if !files.is_empty() {
+                    let index = files
+                        .iter()
+                        .position(|p| Some(*p) == mic.file.as_ref())
+                        .map_or(0, |i| {
+                            if forward {
+                                (i + 1) % files.len()
+                            } else {
+                                (i + files.len() - 1) % files.len()
+                            }
+                        });
+                    self.select_asset(files[index].clone());
+                }
+            }
             Close => self.cab = None,
             Select(i) => d.selected = i,
             Level(i, v) => mix.mics[i].db = v,
@@ -118,5 +162,34 @@ impl Rig {
             }
         }
         Ok(())
+    }
+}
+
+impl Rig {
+    pub fn analyzing_cab(&self) -> bool {
+        self.cab
+            .as_ref()
+            .is_some_and(|d| d.pending.is_some() || (d.dirty && d.visual))
+    }
+    // One analysis in flight. Superseded results never replace the current curve.
+    pub fn poll_cabinet(&mut self) -> bool {
+        let Some(d) = &mut self.cab else { return false };
+        if d.pending.as_ref().is_some_and(|h| h.is_finished()) {
+            let result = d.pending.take().unwrap().join();
+            if !d.dirty {
+                d.curve = result.ok().and_then(Result::ok).unwrap_or_default();
+                return true;
+            }
+        }
+        if d.dirty && d.pending.is_none() && d.visual {
+            let mix = d.mix.clone();
+            let rate = self.session.format().rate;
+            d.dirty = false;
+            d.pending = std::thread::Builder::new()
+                .name("cab-response".into())
+                .spawn(move || mix.response(rate))
+                .ok();
+        }
+        false
     }
 }
