@@ -452,8 +452,8 @@ fn imports_validate_and_preserve_the_original_and_bypass_state() -> Result<()> {
     assert_eq!(r.asset.as_ref(), Some(&dest));
     assert_eq!(*r.session.board(), before);
     std::fs::write(&src, b"changed")?;
-    assert!(assets::import(tmp.path(), Model, &src).is_err());
-    assert!(assets::import(tmp.path(), Cabinet, &src).is_err());
+    assert!(assets::import(tmp.path(), Model, &src, FORMAT).is_err());
+    assert!(assets::import(tmp.path(), Cabinet, &src, FORMAT).is_err());
     assert_eq!(std::fs::read(&dest)?, LINEAR);
     assert!(r.act(UseAsset(true)).is_err());
     r.act(UseAsset(false))?;
@@ -660,5 +660,73 @@ fn locks_survive_recall_and_restart_without_modifying_saved_presets() -> Result<
     assert_eq!(r.session.locks().count(), 0);
     assert_eq!(r.session.board(), &factory(0));
     assert!(!r.session.dirty());
+    Ok(())
+}
+
+#[test]
+fn all_desktop_formats_are_staged_and_follow_asset_programs_and_restart() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let board = r.session.board().clone();
+    r.act(Audio)?;
+    r.act(DraftFormat(Format {
+        rate: 96000,
+        size: 64,
+    }))?;
+    r.act(Back)?;
+    r.act(Audio)?;
+    assert_eq!(r.proposed, FORMAT);
+    for rate in format::RATES {
+        for size in format::BUFFERS {
+            let next = Format { rate, size };
+            r.act(DraftFormat(next))?;
+            r.act(ApplyFormat)?;
+            settle(&mut r)?;
+            assert_eq!(r.session.format(), next);
+            assert_eq!(r.session.board(), &board);
+            assert_eq!(r.session.history(), (0, 0));
+        }
+    }
+    let expected = r.session.format();
+    r.act(DraftFormat(Format { size: 5, ..FORMAT }))?;
+    assert!(r.act(ApplyFormat).is_err());
+    assert_eq!(r.session.format(), expected);
+    let file = tmp.path().join("program.json");
+    library::save(&factory(0), &file, false)?;
+    r.load_preset(file)?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &factory(0));
+    r.finish()?;
+    let r = open(tmp.path());
+    assert_eq!(r.session.format(), expected);
+    Ok(())
+}
+
+#[test]
+fn wrong_model_rate_does_not_commit_the_new_format() -> Result<()> {
+    use rifflumen::preset::{Pedal, Preset};
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("head.nam");
+    std::fs::write(&file, LINEAR)?;
+    let mut board = Preset::empty("Model");
+    board.lanes[0].push(Pedal::asset(Kind::Nam, file));
+    let mut r = open(tmp.path());
+    r.session.recall(board.clone())?;
+    r.act(Audio)?;
+    r.act(DraftFormat(Format {
+        rate: 44100,
+        size: 64,
+    }))?;
+    r.act(ApplyFormat)?;
+    assert!(settle(&mut r).is_err());
+    assert_eq!(r.session.board(), &board);
+    assert_eq!(r.session.format(), FORMAT);
+    r.act(DraftFormat(Format {
+        rate: 48000,
+        size: 64,
+    }))?;
+    r.act(ApplyFormat)?;
+    settle(&mut r)?;
+    assert_eq!(r.session.format().size, 64);
     Ok(())
 }

@@ -15,7 +15,12 @@ pub(super) struct Import {
     dest: PathBuf,
 }
 
-pub(super) fn import(home: &Path, category: Category, source: &Path) -> Result<Import> {
+pub(super) fn import(
+    home: &Path,
+    category: Category,
+    source: &Path,
+    format: Format,
+) -> Result<Import> {
     let (kind, ext) = match category {
         Category::Model => (Kind::Nam, "nam"),
         Category::Cabinet => (Kind::Ir, "wav"),
@@ -49,9 +54,9 @@ pub(super) fn import(home: &Path, category: Category, source: &Path) -> Result<I
         AssetTarget::Insert(0),
         kind,
         file.as_ref().map_or(source, |temp| temp.path()).to_owned(),
-        FORMAT.rate,
+        format.rate,
     )?;
-    Rack::prepare(&test, FORMAT)?;
+    Rack::prepare(&test, format)?;
     Ok(Import { file, dest })
 }
 
@@ -95,7 +100,7 @@ impl Rig {
         let home = self.home.clone();
         let category = self.browser.category;
         self.prepare(
-            move || import(&home, category, &path),
+            move |format| import(&home, category, &path, format),
             |r, Import { file, dest }| {
                 if let Some(file) = file {
                     file.persist_noclobber(&dest)?;
@@ -149,7 +154,7 @@ impl Rig {
         let mut board = self.session.board().clone();
         let original = preview.then(|| board.clone());
         self.prepare(
-            move || {
+            move |format| {
                 let old = slot.pedal(&board).map(|p| p.enabled);
                 let target = if replace {
                     AssetTarget::Replace(slot.index)
@@ -162,12 +167,12 @@ impl Rig {
                     kind,
                     path: path.clone(),
                 }
-                .apply_to(&mut board, FORMAT.rate)?;
+                .apply_to(&mut board, format.rate)?;
                 if replace && old == Some(false) {
                     board.lanes[slot.lane][slot.index].enabled = false;
                 }
-                let next = PreparedTone::new(board, FORMAT)?;
-                let previous = original.map(|b| PreparedTone::new(b, FORMAT)).transpose()?;
+                let next = PreparedTone::new(board, format)?;
+                let previous = original.map(|b| PreparedTone::new(b, format)).transpose()?;
                 Ok((next, previous, feedback))
             },
             move |r, (next, previous, feedback)| {

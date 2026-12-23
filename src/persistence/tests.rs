@@ -165,3 +165,41 @@ fn reverting_to_the_clean_board_after_recovery_counts_as_an_edit() -> Result<()>
     assert_eq!(s.board(), &factory(1));
     Ok(())
 }
+
+#[test]
+fn command_line_format_overrides_are_independent_and_invalid_snapshots_are_atomic() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join(FILE);
+    let source = session();
+    let mut state = State::capture(tmp.path(), snapshot(&source, &Shelf::default()))?;
+    let mut v = serde_json::to_value(&state)?;
+    for (rate, buffer, expected) in [
+        (true, false, (48000, 64)),
+        (false, true, (44100, 128)),
+        (false, false, (44100, 64)),
+    ] {
+        v["format"] = serde_json::json!({"rate":44100,"size":64});
+        std::fs::write(&file, serde_json::to_vec(&v)?)?;
+        let mut s = session();
+        State::read(
+            tmp.path(),
+            FILE,
+            &mut s,
+            Overrides {
+                rate,
+                buffer,
+                ..Default::default()
+            },
+        )?;
+        assert_eq!((s.format().rate, s.format().size), expected);
+    }
+    v["format"]["size"] = 12.into();
+    v["board"] = serde_json::to_value(factory(2))?;
+    state = serde_json::from_value(v)?;
+    state.write(&file)?;
+    let mut s = session();
+    assert!(State::read(tmp.path(), FILE, &mut s, Overrides::default()).is_err());
+    assert_eq!(s.board(), source.board());
+    assert_eq!(s.format(), source.format());
+    Ok(())
+}

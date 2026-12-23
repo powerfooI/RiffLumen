@@ -161,7 +161,7 @@ impl Studio {
                         .id("settings")
                         .cursor_pointer()
                         .hover(|s| s.bg(rgb(TILE)))
-                        .on_click(cx.listener(|s, _, _, cx| s.apply(Action::Locks, cx)))
+                        .on_click(cx.listener(|s, _, _, cx| s.apply(Action::StudioSettings, cx)))
                         .w(px(205.))
                         .pl_5()
                         .flex_shrink_0()
@@ -175,7 +175,7 @@ impl Studio {
                         .child(mono(
                             format!(
                                 "{} kHz  /  {} frames",
-                                session.format().rate / 1000,
+                                session.format().rate as f32 / 1000.,
                                 session.format().size
                             ),
                             11.,
@@ -186,12 +186,12 @@ impl Studio {
                             let title = if n > 0 {
                                 format!("F4   {} · {n}", r.text("Locked", "已锁定"))
                             } else {
-                                r.text("F4   Global locks", "F4   全局锁定").into()
+                                r.text("F4   Studio", "F4   设置").into()
                             };
                             mono(
                                 title,
                                 11.,
-                                if n > 0 || r.page == Page::Locks {
+                                if n > 0 || matches!(r.page, Page::Locks | Page::Audio) {
                                     GOLD
                                 } else {
                                     BLUE

@@ -5,7 +5,7 @@ use rifflumen::session::PreparedTone;
 impl Rig {
     pub(super) fn draft_route(&mut self, control: RouteControl, change: Change) -> Result<()> {
         if let Some(draft) = &mut self.draft {
-            Edit::Route(control, change).apply_to(draft, FORMAT.rate)?;
+            Edit::Route(control, change).apply_to(draft, self.session.format().rate)?;
         }
         Ok(())
     }
@@ -22,7 +22,7 @@ impl Rig {
         let old_len = self.session.board().lanes[0].len();
         let new_len = board.lanes[0].len();
         self.prepare(
-            move || PreparedTone::new(board, FORMAT),
+            move |format| PreparedTone::new(board, format),
             move |r, tone| {
                 r.session.apply_prepared(tone)?;
                 if let Some(slot) = &mut r.selected {
@@ -71,7 +71,7 @@ impl Rig {
         } else {
             return Ok(());
         };
-        Edit::Move { from, to }.apply_to(b, FORMAT.rate)?;
+        Edit::Move { from, to }.apply_to(b, self.session.format().rate)?;
         Ok(())
     }
     pub fn exact_route(&mut self, c: RouteControl, text: &str) -> Result<()> {

@@ -135,7 +135,7 @@ impl Rig {
                 }
                 if let Some(board) = self.session.scene_to_prepare(i)? {
                     self.prepare(
-                        move || PreparedTone::new(board, FORMAT),
+                        move |format| PreparedTone::new(board, format),
                         move |r, tone| {
                             r.session.recall_prepared_scene(i, tone)?;
                             r.after_scene(i);
@@ -204,7 +204,7 @@ impl Rig {
             .cloned()
         {
             self.prepare(
-                move || PreparedTone::new(board, FORMAT),
+                move |format| PreparedTone::new(board, format),
                 |r, tone| {
                     r.session.swap_prepared(tone)?;
                     r.after_swap();
@@ -224,7 +224,7 @@ impl Rig {
         if board.pedals().any(|fx| fx.file.is_some()) {
             let board = board.clone();
             self.prepare(
-                move || PreparedTone::new(board, FORMAT),
+                move |format| PreparedTone::new(board, format),
                 move |r, tone| {
                     r.session.recall_prepared_song(tone)?;
                     r.after_song(index);

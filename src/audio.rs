@@ -32,9 +32,37 @@ pub struct Endpoint {
     pub name: String,
     pub channels: usize,
     device: Device,
+    formats: Vec<cpal::SupportedStreamConfigRange>,
 }
 
 impl Endpoint {
+    /// Read the ranges advertised at discovery without opening a stream.
+    /// Unknown buffer limits must be verified when the device actually starts.
+    pub fn supports(&self, format: Format) -> Option<bool> {
+        let mut verdict = None;
+        for range in &self.formats {
+            if usize::from(range.channels()) != self.channels
+                || range.sample_format() != cpal::SampleFormat::F32
+            {
+                continue;
+            }
+            verdict.get_or_insert(false);
+            if !(range.min_sample_rate()..=range.max_sample_rate()).contains(&format.rate) {
+                continue;
+            }
+            match *range.buffer_size() {
+                cpal::SupportedBufferSize::Range { min, max }
+                    if (min..=max).contains(&(format.size as u32)) =>
+                {
+                    return Some(true)
+                }
+                cpal::SupportedBufferSize::Unknown => return None,
+                _ => {}
+            }
+        }
+        verdict
+    }
+
     pub fn id(&self) -> String {
         self.device
             .id()
@@ -48,7 +76,8 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
     for device in host.devices()? {
-        let endpoint = |channels: u16| Endpoint {
+        let endpoint = |channels: u16, formats| Endpoint {
+            formats,
             name: device
                 .to_string()
                 .chars()
@@ -59,12 +88,24 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
         };
         if device.supports_input() {
             if let Ok(c) = device.default_input_config() {
-                inputs.push(endpoint(c.channels()));
+                inputs.push(endpoint(
+                    c.channels(),
+                    device
+                        .supported_input_configs()
+                        .map(Iterator::collect)
+                        .unwrap_or_default(),
+                ));
             }
         }
         if device.supports_output() {
             if let Ok(c) = device.default_output_config() {
-                outputs.push(endpoint(c.channels()));
+                outputs.push(endpoint(
+                    c.channels(),
+                    device
+                        .supported_output_configs()
+                        .map(Iterator::collect)
+                        .unwrap_or_default(),
+                ));
             }
         }
     }

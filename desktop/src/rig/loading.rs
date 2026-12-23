@@ -23,16 +23,17 @@ impl Rig {
     }
     pub(super) fn prepare<T: Send + 'static>(
         &mut self,
-        work: impl FnOnce() -> Result<T> + Send + 'static,
+        work: impl FnOnce(Format) -> Result<T> + Send + 'static,
         apply: impl FnOnce(&mut Self, T) -> Result<()> + Send + 'static,
     ) -> Result<()> {
         if self.loading() {
             return Err(self.text("Still preparing audio.", "正在准备音频。").into());
         }
+        let format = self.session.format();
         let task = thread::Builder::new()
             .name("desktop-prepare".into())
             .spawn(move || {
-                let value = work()?;
+                let value = work(format)?;
                 Ok(Box::new(move |r: &mut Rig| apply(r, value)) as Completion)
             })?;
         self.job = Some(Job {
@@ -70,8 +71,8 @@ impl Rig {
     }
     pub(super) fn load_preset(&mut self, path: PathBuf) -> Result<()> {
         self.prepare(
-            move || {
-                let tone = PreparedTone::new(library::load(&path)?, FORMAT)?;
+            move |format| {
+                let tone = PreparedTone::new(library::load(&path)?, format)?;
                 Ok((tone, Entry::File(path)))
             },
             |r, (tone, entry)| {
@@ -103,7 +104,7 @@ impl Rig {
         if self.session.needs_asset_reload(next) {
             let board = next.clone();
             self.prepare(
-                move || PreparedTone::new(board, FORMAT),
+                move |format| PreparedTone::new(board, format),
                 move |r, tone| {
                     r.session.step_history(step, Some(tone))?;
                     r.restore_selection();
@@ -126,7 +127,7 @@ impl Rig {
     ) -> Result<()> {
         let mut next = self.session.board().clone();
         for edit in edits {
-            edit.apply_to(&mut next, FORMAT.rate)?;
+            edit.apply_to(&mut next, self.session.format().rate)?;
         }
         let select = move |r: &mut Self| {
             r.selected = Some(selected);
@@ -137,7 +138,7 @@ impl Rig {
         };
         if self.session.needs_asset_reload(&next) {
             self.prepare(
-                move || PreparedTone::new(next, FORMAT),
+                move |format| PreparedTone::new(next, format),
                 move |r, tone| {
                     r.session.apply_prepared(tone)?;
                     select(r);

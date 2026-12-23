@@ -362,9 +362,9 @@ impl Rig {
         }
         let home = self.home.clone();
         self.prepare(
-            move || {
+            move |format| {
                 let program = Program::load(&home, n)?.ok_or("MIDI program unavailable")?;
-                Ok((PreparedTone::new(program.board, FORMAT)?, program.entry))
+                Ok((PreparedTone::new(program.board, format)?, program.entry))
             },
             |r, (tone, entry)| {
                 r.session.recall_prepared(tone, entry.clone())?;

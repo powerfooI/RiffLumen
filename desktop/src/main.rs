@@ -412,7 +412,7 @@ impl Studio {
             "b" => Bypass,
             "m" => Mute,
             "t" => Tuner,
-            "f4" => Locks,
+            "f4" => StudioSettings,
             "h" | "f9" => Diagnostics,
             "g" if self.rig.page == Page::Diagnostics => Calibrate,
             "f6" => Language,

@@ -22,7 +22,7 @@ pub fn db(value: f32) -> f32 {
     10_f32.powf(value * 0.05)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Format {
     pub rate: u32,
     pub size: usize,
