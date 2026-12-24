@@ -16,6 +16,12 @@ def cargo(*args, **kwargs):
     return subprocess.run(["cargo", *args], cwd=ROOT, check=True, **kwargs)
 
 
+def copy_licenses(destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    for notice in (ROOT / "LICENSE", ROOT / "src/dsp/neural/LICENSE-nam-rs"):
+        shutil.copyfile(notice, destination / notice.name)
+
+
 def apple_bundle(folder, library, ext, version):
     bundle = folder / f"{NAME}.{ext}"
     executable = bundle / "Contents/MacOS" / NAME
@@ -43,6 +49,7 @@ def apple_bundle(folder, library, ext, version):
             "sandboxSafe": False,
         }]
     (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
+    copy_licenses(bundle / "Contents/Resources")
     shutil.copy2(library, executable)
     subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
     subprocess.run(["codesign", "--verify", "--strict", str(bundle)], check=True)
@@ -67,6 +74,8 @@ def main():
         cpu = arch + ("-win" if windows else "-linux")
         vst = folder / f"{NAME}.vst3/Contents" / cpu
         vst.mkdir(parents=True, exist_ok=True)
+        copy_licenses(folder)  # The CLAP plug-in is a single file on these platforms.
+        copy_licenses(vst.parent / "Resources")
         shutil.copy2(library, folder / f"{NAME}.clap")
         shutil.copy2(library, vst / (NAME + (".vst3" if windows else ".so")))
     print(folder)

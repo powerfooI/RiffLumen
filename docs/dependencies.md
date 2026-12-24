@@ -1,6 +1,10 @@
 # Dependencies and distribution
 
-The RiffLumen sources use the [MIT license](../LICENSE). Cargo.lock records resolved crate versions. Build artifacts, music, external captures and impulse responses are excluded from source control.
+RiffLumen uses the [MIT + NO CLAUDE License (MITNC-1.0)](../LICENSE) for its own code and documentation. Both Cargo workspaces use `license-file` to reference that file. For tools that accept custom SPDX identifiers, use `LicenseRef-MITNC-1.0`.
+
+Include the full [LICENSE](../LICENSE) with source and binary distributions. Section 2 also applies to redistributions, sublicenses and derivative works. Third-party components keep their own terms, including the [visual evidence skill](../.agents/skills/visual-evidence/LICENSE) and the nam-rs code identified below.
+
+Cargo.lock records resolved crate versions. Build artifacts, music, external captures and impulse responses are excluded from source control.
 
 | Role | Dependencies |
 | --- | --- |

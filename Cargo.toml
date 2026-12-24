@@ -2,7 +2,7 @@
 name = "rifflumen"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 readme = "README.md"
 keywords = ["audio", "guitar", "bass", "dsp", "nam"]
@@ -51,4 +51,4 @@ resolver = "2"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.98"
-license = "MIT"
+license-file = "LICENSE"
