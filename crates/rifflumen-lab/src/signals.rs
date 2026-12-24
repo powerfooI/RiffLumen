@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Probe {
+pub enum Probe {
     Plucks,
     PalmMute,
     Strum,
@@ -15,7 +15,7 @@ pub(super) enum Probe {
     Sine,
 }
 
-pub(super) const ALL: [Probe; 7] = [
+pub const ALL: [Probe; 7] = [
     Probe::Plucks,
     Probe::PalmMute,
     Probe::Strum,
@@ -26,7 +26,7 @@ pub(super) const ALL: [Probe; 7] = [
 ];
 
 impl Probe {
-    pub(super) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Plucks => "plucks",
             Self::PalmMute => "palm-mute",
@@ -38,7 +38,7 @@ impl Probe {
         }
     }
 
-    pub(super) fn signal(self, format: Format) -> Vec<Frame> {
+    pub fn signal(self, format: Format) -> Vec<Frame> {
         let rate = format.rate as usize;
         let mut data = vec![[0.; 2]; (4 * rate).div_ceil(format.size) * format.size];
         // All takes end with two seconds of silence for tails. A final partial

@@ -1,7 +1,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rifflumen::{
     library,
-    preset::{factory, Kind},
+    preset::{factory, Kind, Preset},
     wav, Format, Rack,
 };
 use rifflumen_ampero::{convert, decode, Asset, Options, Reason, Routing, Status};
@@ -57,6 +57,14 @@ fn write_wave(path: &Path) {
     writer.finalize().unwrap();
 }
 
+// Individual editor exports retain their own tempo and input trim.
+fn exported_strike() -> Preset {
+    let mut preset = factory(4);
+    preset.input_db = 0;
+    preset.lanes[2][0].set(0, 120);
+    preset
+}
+
 #[test]
 fn strike_converts_reloads_and_renders() {
     let tmp = tempdir().unwrap();
@@ -74,7 +82,7 @@ fn strike_converts_reloads_and_renders() {
     let preset = library::load(&out.join("A00-1.json")).unwrap();
     preset.validate().unwrap();
     assert_eq!(preset.name, "Fixture 01");
-    let mut expected = factory(4);
+    let mut expected = exported_strike();
     expected.name = preset.name.clone();
     assert_eq!(preset, expected);
     assert!(!preset.lanes[0][1].enabled);
@@ -190,7 +198,7 @@ fn older_export_without_scene_names_uses_the_same_controls() {
     assert_eq!(patch.revision, 1);
     assert!(patch.scenes[0].name.is_empty());
     let p = patch.to_preset(&Options::default(), &mut vec![]).unwrap();
-    assert_eq!(p.lanes, factory(4).lanes);
+    assert_eq!(p.lanes, exported_strike().lanes);
 }
 
 #[test]

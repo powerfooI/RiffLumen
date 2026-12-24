@@ -4,10 +4,10 @@ mod bench;
 mod calibrate;
 mod compare;
 mod report;
-mod signals;
 mod suite;
 
 use rifflumen::{practice::loudness, Frame, Result};
+use rifflumen_lab::signals;
 use std::{fs, path::Path};
 
 const HELP: &str = "RiffLumen Lab • offline audio tools
