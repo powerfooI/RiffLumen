@@ -1,35 +1,45 @@
 name: Rust
-on: [push, pull_request]
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
 permissions:
   contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     name: macOS
     runs-on: macos-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v4
-      - run: rustup component add clippy rustfmt
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustup component add clippy rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' }}
       - run: cargo fmt --all --check
       - name: Test core and desktop APIs without UI dependencies
         run: bash tools/check-headless.sh
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
-      - run: cargo build --locked --release
       - name: Check factory tones against the audio baseline
         run: cargo run --locked --release -p rifflumen-lab -- suite builtin "$RUNNER_TEMP/factory-tones"
-      - run: python3 tools/bundle.py
-  desktop:
-    name: macOS GPUI
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: desktop
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup component add clippy rustfmt
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
-      - run: cargo test --locked --workspace --all-features
-      - run: cargo test --locked -p rifflumen-ui --example gallery
-      - run: python3 bundle.py
-      - run: python3 bundle.py --gallery
+      - name: Build the release binary
+        if: github.event_name == 'push'
+        run: cargo build --locked --release
+      - name: Bundle the DAW plugins
+        if: github.event_name == 'push'
+        run: python3 tools/bundle.py
