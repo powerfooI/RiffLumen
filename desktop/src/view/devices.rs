@@ -206,7 +206,7 @@ impl DevicePicker {
                     cx.listener(|s, _, _, cx| s.close_devices(cx)),
                 )
                 .bg(rgb(SURFACE))
-                .tooltip(ui::tooltip(r.text("Close   Esc", "关闭   Esc"))),
+                .tooltip(ui::shortcut_tooltip(r.text("Close", "关闭"), "Esc")),
             )
     }
 
@@ -257,9 +257,9 @@ impl DevicePicker {
             0.
         };
         let width = CONTENT_WIDTH - MARK - SPACING - inline;
-        let title = strong(endpoint.name.clone(), 14., if active { accent } else { FG })
+        let title = ui::name(endpoint.name.clone(), 14., if active { accent } else { FG })
+            .font_weight(gpui::FontWeight::SEMIBOLD)
             .w(px(width))
-            .truncate()
             .id("device-name")
             .tooltip(ui::tooltip(endpoint.name.clone()));
         row()

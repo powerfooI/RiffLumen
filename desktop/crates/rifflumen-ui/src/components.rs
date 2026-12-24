@@ -27,9 +27,17 @@ pub fn mono(t: impl Into<gpui::SharedString>, size: f32, color: u32) -> Div {
 /// A button lays out the icon and caption independently of the text baseline.
 pub enum ButtonLabel {
     Text(SharedString),
+    /// A variable-length file or preset name, constrained by the button.
+    Name(SharedString),
     Icon(Icon),
     Leading(Icon, SharedString),
     Trailing(SharedString, Icon),
+    Shortcut(Option<Icon>, SharedString, &'static str),
+}
+
+/// Keep the action readable on its own. The key is a hint in the same hit target.
+pub fn shortcut(title: impl Into<SharedString>, key: &'static str) -> ButtonLabel {
+    ButtonLabel::Shortcut(None, title.into(), key)
 }
 
 impl<T: Into<SharedString>> From<T> for ButtonLabel {
@@ -45,6 +53,9 @@ impl From<Icon> for ButtonLabel {
 }
 
 impl Icon {
+    pub fn shortcut(self, title: impl Into<SharedString>, key: &'static str) -> ButtonLabel {
+        ButtonLabel::Shortcut(Some(self), title.into(), key)
+    }
     pub fn before(self, text: impl Into<SharedString>) -> ButtonLabel {
         ButtonLabel::Leading(self, text.into())
     }
@@ -80,6 +91,20 @@ pub fn button(
     };
     let control = match label.into() {
         ButtonLabel::Text(text) => base.px_3().child(caption(text)),
+        ButtonLabel::Shortcut(icon, text, key) => base
+            .px_2()
+            .when_some(icon, |v, icon| v.child(icon.draw(color)))
+            .child(caption(text))
+            .child(
+                keycap(key)
+                    .bg(rgb(WELL))
+                    .when(!enabled, |v| v.text_color(rgb(INACTIVE))),
+            ),
+        ButtonLabel::Name(text) => base
+            .px_2()
+            .min_w_0()
+            .flex_shrink()
+            .child(crate::name(text, BODY, color).font_weight(FontWeight::MEDIUM)),
         ButtonLabel::Icon(icon) => base.w(px(BUTTON_HEIGHT)).child(icon.draw(color)),
         ButtonLabel::Leading(icon, text) => {
             base.px_3().child(icon.draw(color)).child(caption(text))
@@ -105,8 +130,42 @@ pub fn switch(
     tint: u32,
     change: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    switch_track(checked, tint)
+        .id(id)
+        .cursor_pointer()
+        .on_click(move |_, w, cx| {
+            cx.stop_propagation();
+            change(&!checked, w, cx)
+        })
+}
+
+/// The caption, key hint and switch form one clickable control.
+pub fn shortcut_switch(
+    id: impl Into<ElementId>,
+    caption: impl IntoElement,
+    key: &'static str,
+    checked: bool,
+    tint: u32,
+    change: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     row()
         .id(id)
+        .h(px(BUTTON_HEIGHT))
+        .gap_2()
+        .rounded_md()
+        .cursor_pointer()
+        .hover(|v| v.bg(rgb(TILE)))
+        .child(caption)
+        .child(keycap(key))
+        .child(switch_track(checked, tint))
+        .on_click(move |_, w, cx| {
+            cx.stop_propagation();
+            change(&!checked, w, cx)
+        })
+}
+
+fn switch_track(checked: bool, tint: u32) -> Div {
+    row()
         .w(px(34.))
         .h(px(20.))
         .rounded_full()
@@ -114,17 +173,12 @@ pub fn switch(
         .flex_shrink_0()
         .when(checked, |s| s.justify_end())
         .bg(rgb(if checked { tint } else { EDGE }))
-        .cursor_pointer()
         .child(
             div()
                 .size(px(14.))
                 .rounded_full()
                 .bg(rgb(if checked { BG } else { SILVER })),
         )
-        .on_click(move |_, w, cx| {
-            cx.stop_propagation();
-            change(&!checked, w, cx)
-        })
 }
 
 /// Controlled menu. The owner can dismiss the list with Escape or when a modal opens.
@@ -156,12 +210,12 @@ pub fn dropdown(
         .h(px(BUTTON_HEIGHT))
         .px_3()
         .child(
-            strong(
+            crate::name(
                 choices.get(selected).copied().unwrap_or("—").to_owned(),
                 BODY,
                 FG,
             )
-            .truncate(),
+            .font_weight(FontWeight::SEMIBOLD),
         )
         .child(Icon::vertical(open).draw(DIM));
     if choices.is_empty() {
@@ -175,6 +229,7 @@ pub fn dropdown(
     let mut list = col()
         .id("popup")
         .min_w(px(152.))
+        .max_w(px(460.))
         .max_h(px(240.))
         .overflow_y_scroll()
         .bg(rgb(SURFACE))
@@ -198,11 +253,14 @@ pub fn dropdown(
                 .when(i == selected, |s| s.bg(rgb(TILE)))
                 .hover(|s| s.bg(rgb(HOVER)))
                 .cursor_pointer()
-                .child(label(
+                .child(crate::name(
                     text.to_owned(),
                     BODY,
                     if i == selected { GOLD } else { FG },
                 ))
+                .when(text.chars().count() > 36, |v| {
+                    v.tooltip(crate::tooltip(text.to_owned()))
+                })
                 .on_click(move |_, w, cx| {
                     cx.stop_propagation();
                     select(&MenuEvent::Select(i), w, cx)
@@ -258,6 +316,7 @@ pub fn panel() -> Div {
 }
 pub fn keycap(title: impl Into<SharedString>) -> Div {
     mono(title, 10., DIM)
+        .flex_shrink_0()
         .bg(rgb(DIVIDER))
         .rounded(px(4.))
         .px(px(5.))

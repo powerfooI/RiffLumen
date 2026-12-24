@@ -339,8 +339,29 @@ impl Session {
         self.side_b = !self.side_b;
         Ok(())
     }
+    /// B is still a disposable copy. Equal sounds alone are insufficient:
+    /// the sides may have different save points or independent redo history.
+    pub fn comparison_is_duplicate(&self) -> bool {
+        let Some(other) = &self.alternate else {
+            return false;
+        };
+        let b = if self.side_b { &self.edits } else { other };
+        b.past.is_empty()
+            && b.future.is_empty()
+            && b.gesture.is_none()
+            && Arc::ptr_eq(&self.edits.now.saved, &other.now.saved)
+            && self.edits.now.board == other.now.board
+    }
+
     pub fn end_comparison(&mut self) {
-        self.alternate = None;
+        // Opening Compare initially selects the fresh B timeline. Retain
+        // the original undo stack when exiting without editing the copy.
+        let restore_a = self.side_b && self.comparison_is_duplicate();
+        if let Some(original) = self.alternate.take() {
+            if restore_a {
+                self.edits = original;
+            }
+        }
         self.side_b = false;
     }
     /// Attenuation of the monitored instrument only, applied after capture.

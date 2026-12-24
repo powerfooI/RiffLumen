@@ -182,12 +182,19 @@ impl Studio {
                             .child(
                                 button(
                                     "routing",
-                                    r.text("W   Routing", "W   路由"),
-                                    BLUE,
+                                    ui::shortcut(r.text("Parallel routing", "并联路由"), "W"),
+                                    FG,
                                     Action::Routing,
                                     cx,
                                 )
-                                .h(px(25.)),
+                                .h(px(25.))
+                                .px_2()
+                                .when(self.show_hints(), |v| {
+                                    v.tooltip(ui::tooltip(r.text(
+                                        "Mix paths A and B before the shared POST effects. Press W to open.",
+                                        "混合 A、B 两路信号，再一起经过 POST 效果。快捷键 W",
+                                    )))
+                                }),
                             )
                             .child(mono(format!("{:02} FX", board.pedals().count()), 11., SOFT)),
                     )

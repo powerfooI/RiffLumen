@@ -163,7 +163,7 @@ impl Studio {
                             ))
                             .child(action_button(
                                 "measure",
-                                r.text("G   Measure 3 s", "G   测量 3 秒"),
+                                ui::shortcut(r.text("Measure 3 s", "测量 3 秒"), "G"),
                                 GOLD,
                                 Action::Calibrate,
                                 enabled && !waiting,
@@ -199,13 +199,7 @@ impl Studio {
                                 r.text("Audio performance", "音频性能"),
                                 BLUE,
                             ))
-                            .child(button(
-                                "exit-stats",
-                                r.text("Esc   Close", "Esc   关闭"),
-                                DIM,
-                                Action::Back,
-                                cx,
-                            )),
+                            .child(self.close_button("exit-stats", cx)),
                     )
                     .child(self.diagnostics.clone()),
             )

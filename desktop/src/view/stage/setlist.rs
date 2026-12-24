@@ -24,15 +24,20 @@ impl Studio {
                     if selected { GOLD } else { SOFT },
                 ))
                 .child(
-                    strong(board.name.clone(), 15., if selected { GOLD } else { FG })
-                        .truncate()
+                    ui::name_block(board.name.clone(), 14., if selected { GOLD } else { FG })
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
                         .flex_1()
                         .min_w_0(),
                 )
-                .when(current, |v| {
-                    v.child(status_label(r.text("Current", "当前"), MINT))
-                })
-                .child(mono(format!("{:02} FX", board.pedals().count()), 11., DIM))
+                .child(
+                    col()
+                        .items_end()
+                        .flex_shrink_0()
+                        .when(current, |v| {
+                            v.child(status_label(r.text("Current", "当前"), MINT))
+                        })
+                        .child(mono(format!("{:02} FX", board.pedals().count()), 11., DIM)),
+                )
                 .child(action_button(
                     ("load-song", index),
                     r.text("Load", "载入"),
@@ -41,6 +46,9 @@ impl Studio {
                     !r.loading(),
                     cx,
                 ))
+                .when(self.show_hints(), |v| {
+                    v.tooltip(ui::tooltip(board.name.clone()))
+                })
                 .on_click(cx.listener(move |s, _, _, cx| {
                     s.apply(Action::Stage(Cue::SelectSong(index)), cx)
                 })),
@@ -63,7 +71,7 @@ impl Studio {
             .child(
                 action_button(
                     "add-song",
-                    Icon::Plus.before(r.text("Add current", "添加当前音色")),
+                    Icon::Plus.shortcut(r.text("Add current", "添加当前音色"), "W"),
                     GOLD,
                     Action::Stage(Cue::Append),
                     idle && n < MAX_SONGS,
@@ -93,7 +101,7 @@ impl Studio {
                     ))
                     .child(button(
                         "first-song",
-                        r.text("W   Add current tone", "W   添加当前音色"),
+                        ui::shortcut(r.text("Add current tone", "添加当前音色"), "W"),
                         GOLD,
                         Action::Stage(Cue::Append),
                         cx,
@@ -158,7 +166,14 @@ impl Studio {
                 row()
                     .gap_3()
                     .child(mono(format!("{:02}", i + 1), 22., GOLD))
-                    .child(strong(board.name.clone(), 19., FG).truncate().min_w_0()),
+                    .child(
+                        ui::name_block(board.name.clone(), 17., FG)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .id("selected-song")
+                            .when(self.show_hints(), |v| {
+                                v.tooltip(ui::tooltip(board.name.clone()))
+                            }),
+                    ),
             )
             .child(path_rows(board, true, None))
             .child(
@@ -183,7 +198,7 @@ impl Studio {
                     .child(
                         action_button(
                             "load-current",
-                            Icon::Return.before(r.text("Load selected", "载入所选曲目")),
+                            ui::shortcut(r.text("Load selected", "载入所选曲目"), "Enter"),
                             GOLD,
                             Action::Stage(Cue::LoadSong(i)),
                             idle,
@@ -227,15 +242,19 @@ impl Studio {
                                     },
                                 ),
                             )
-                            .child(ui::button(
-                                "remove-song",
-                                r.text("Remove…", "移除…"),
-                                RED,
-                                idle,
-                                cx.listener(move |s, _, w, cx| {
-                                    s.open_prompt(Form::RemoveSong(i), w, cx)
-                                }),
-                            )),
+                            .child(
+                                ui::button(
+                                    "remove-song",
+                                    r.text("Remove…", "移除…"),
+                                    RED,
+                                    idle,
+                                    cx.listener(move |s, _, w, cx| {
+                                        s.open_prompt(Form::RemoveSong(i), w, cx)
+                                    }),
+                                )
+                                .flex_1()
+                                .px_1(),
+                            ),
                     ),
             );
         let body = div()

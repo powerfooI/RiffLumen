@@ -167,6 +167,7 @@ pub struct Rig {
     pub audition: Option<rifflumen::session::Audition>,
     job: Option<loading::Job>,
     pub page: Page,
+    muted_before_tuning: bool,
     pub proposed: Format,
     pub entries: Vec<Entry>,
     pub shelf: Shelf,
@@ -254,6 +255,7 @@ impl Rig {
             home,
             store: Some(store),
             page: Page::Parameters,
+            muted_before_tuning: false,
             tab: Tab::Factory,
             browser: Default::default(),
             asset: None,
@@ -374,8 +376,17 @@ impl Rig {
     }
 
     fn set_page(&mut self, page: Page) {
-        if (page == Page::Tuner) != self.session.transport().mix().tuner {
+        let tuning = page == Page::Tuner;
+        if tuning != self.session.transport().mix().tuner {
+            // Only the monitor output is muted. The tuner still reads the dry input.
+            if tuning {
+                self.muted_before_tuning = self.session.muted();
+                self.session.set_muted(true);
+            }
             self.session.toggle_tuner();
+            if !tuning {
+                self.session.set_muted(self.muted_before_tuning);
+            }
         }
         if page != Page::Diagnostics {
             self.calibration = Calibration::Idle;

@@ -43,7 +43,7 @@ fn junction(split: bool) -> Div {
     })
 }
 
-fn band(chain: &[Pedal], name: &str, tint: u32, share: u8) -> Div {
+fn band(text: String, name: &str, tint: u32, share: u8) -> Div {
     row()
         .px_3()
         .gap_2()
@@ -52,20 +52,28 @@ fn band(chain: &[Pedal], name: &str, tint: u32, share: u8) -> Div {
         .bg(rgb(TILE))
         .child(mono(name.to_owned(), 12., tint))
         .child(
-            strong(chain_text(chain), 13., FG)
+            ui::name(text, 13., FG)
                 .flex_1()
-                .min_w_0()
-                .truncate(),
+                .font_weight(gpui::FontWeight::SEMIBOLD),
         )
         .child(mono(format!("{share}%"), 12., tint))
 }
 
 impl Studio {
-    fn routing_diagram(&self, b: &Preset) -> Div {
+    fn routing_diagram(&self, b: &Preset, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let n = b.shared_slots();
-        let split = b.routing.hz > 0;
-        let end = |title: &str, chain: &[Pedal]| {
+        let active = !b.lanes[1].is_empty();
+        let split = active && b.routing.hz > 0;
+        let end = |title: &str, chain: &[Pedal], direct: &str| {
+            let (caption, text) = if chain.is_empty() {
+                (title.to_owned(), direct.to_owned())
+            } else {
+                (
+                    format!("{}  |  {:02}", title, chain.len()),
+                    chain_text(chain),
+                )
+            };
             col()
                 .flex_1()
                 .min_w_0()
@@ -75,12 +83,8 @@ impl Studio {
                 .h(px(62.))
                 .rounded_md()
                 .bg(rgb(SURFACE))
-                .child(mono(
-                    format!("{}  |  {:02}", title, chain.len()),
-                    11.,
-                    LILAC,
-                ))
-                .child(strong(chain_text(chain), 13., FG).truncate())
+                .child(mono(caption, 11., LILAC))
+                .child(ui::name_block(text, 13., FG).font_weight(gpui::FontWeight::SEMIBOLD))
         };
         row()
             .bg(rgb(RECESSED))
@@ -88,27 +92,64 @@ impl Studio {
             .px_4()
             .flex_1()
             .min_h(px(88.))
-            .child(end(r.text("IN › Shared", "IN › 共享"), &b.lanes[0][..n]))
+            .child(end(
+                if n == 0 {
+                    "IN"
+                } else {
+                    r.text("IN › Shared", "IN › 共享")
+                },
+                &b.lanes[0][..n],
+                r.text("Instrument input", "乐器输入"),
+            ))
             .child(junction(true))
             .child(
                 col()
                     .w(gpui::relative(0.48))
                     .gap(px(10.))
                     .child(band(
-                        &b.lanes[0][n..],
+                        if !active && b.lanes[0].len() > n {
+                            r.text("Current effects", "当前效果链").to_owned()
+                        } else {
+                            chain_text(&b.lanes[0][n..])
+                        },
                         if split { "A   LP" } else { "A" },
                         MINT,
-                        100 - b.blend,
+                        if active { 100 - b.blend } else { 100 },
                     ))
-                    .child(band(
-                        &b.lanes[1],
-                        if split { "B   HP" } else { "B" },
-                        BLUE,
-                        b.blend,
-                    )),
+                    .map(|v| {
+                        if active {
+                            v.child(band(
+                                chain_text(&b.lanes[1]),
+                                if split { "B   HP" } else { "B" },
+                                BLUE,
+                                b.blend,
+                            ))
+                        } else {
+                            v.child(
+                                button(
+                                    "add-b",
+                                    Icon::Plus.before(
+                                        r.text("Add an effect to path B", "给 B 路添加效果"),
+                                    ),
+                                    BLUE,
+                                    Action::Add(1),
+                                    cx,
+                                )
+                                .h(px(36.))
+                                .w_full()
+                                .bg(rgb(RECESSED))
+                                .border_1()
+                                .border_color(rgb(BLUE)),
+                            )
+                        }
+                    }),
             )
             .child(junction(false))
-            .child(end("POST › OUT", &b.lanes[2]))
+            .child(end(
+                "POST › OUT",
+                &b.lanes[2],
+                r.text("Direct output", "直接输出"),
+            ))
     }
 
     fn route_field(
@@ -255,22 +296,31 @@ impl Studio {
             })
             .child(button(
                 "route-close",
-                r.text("Esc   Cancel", "Esc   取消"),
+                ui::shortcut(
+                    if active {
+                        r.text("Cancel", "取消")
+                    } else {
+                        r.text("Back", "返回")
+                    },
+                    "Esc",
+                ),
                 DIM,
                 Action::Back,
                 cx,
             ))
-            .child(
-                action_button(
-                    "apply-routing",
-                    r.text("Apply", "应用"),
-                    if changed { BG } else { DIM },
-                    Action::ApplyRoute,
-                    changed,
-                    cx,
+            .when(active, |v| {
+                v.child(
+                    action_button(
+                        "apply-routing",
+                        r.text("Apply", "应用"),
+                        if changed { BG } else { DIM },
+                        Action::ApplyRoute,
+                        changed,
+                        cx,
+                    )
+                    .when(changed, |v| v.bg(rgb(GOLD))),
                 )
-                .when(changed, |v| v.bg(rgb(GOLD))),
-            );
+            });
         let mut panel = col()
             .mx_5()
             .mb_4()
@@ -284,32 +334,34 @@ impl Studio {
                     .flex_1()
                     .items_center()
                     .justify_center()
+                    .px_5()
                     .gap_4()
-                    .child(ui::emblem(Icon::Double, BLUE))
                     .child(strong(
-                        r.text("Path B is empty", "B 路尚未添加效果器"),
+                        r.text("Mix two effect chains", "让两条效果链同时发声"),
                         18.,
                         FG,
                     ))
                     .child(label(
                         r.text(
-                            "Add a pedal to B to split the signal before POST.",
-                            "为 B 路添加一个效果器即可启用并联路由。",
+                            "Only A is in use. Add an effect to B to mix the two paths before POST.",
+                            "当前只使用 A 路。给 B 路添加效果后，两路会混合，再一起经过 POST。",
                         ),
                         14.,
                         DIM,
                     ))
-                    .child(button(
-                        "add-b",
-                        Icon::Plus.before(r.text("Add to B", "添加到 B 路")),
-                        BLUE,
-                        Action::Add(1),
-                        cx,
+                    .child(self.routing_diagram(b, cx).flex_none().w_full().h(px(134.)))
+                    .child(label(
+                        r.text(
+                            "Try distortion on A and a clean amp on B. Use B mix to bring in the clean tone.",
+                            "例如，A 路用失真，B 路用清音音箱。调高「B 混合」就能听到更多清音。",
+                        ),
+                        13.,
+                        DIM,
                     )),
             );
         }
         panel = panel
-            .child(self.routing_diagram(b))
+            .child(self.routing_diagram(b, cx))
             .child(
                 row()
                     .gap_5()
@@ -354,8 +406,8 @@ impl Studio {
                     )
                 } else {
                     r.text(
-                        "Both paths receive the full signal. Apply to hear the new routing.",
-                        "两路均接收全频信号。点击应用后听取新路由。",
+                        "B mix sets the balance between A and B. Click Apply to hear your changes.",
+                        "用「B 混合」调节两路比例，数值越大，B 路占比越高。点击「应用」试听。",
                     )
                 },
                 12.,

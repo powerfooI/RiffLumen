@@ -22,7 +22,7 @@ fn settle(r: &mut Rig) -> Result<()> {
 }
 
 #[test]
-fn tuner_is_opt_in_and_keeps_monitoring_and_mute_independent() -> Result<()> {
+fn tuner_restores_a_preexisting_mute_even_after_audible_tuning() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut rig = open(tmp.path());
     let before = rig.session.board().clone();
@@ -33,14 +33,66 @@ fn tuner_is_opt_in_and_keeps_monitoring_and_mute_independent() -> Result<()> {
     assert!(!rig.session.is_monitoring());
     assert!(rig.act(Listen).is_err());
     assert!(!rig.session.is_monitoring());
+    assert!(rig.session.muted());
+    rig.act(Mute)?;
+    assert!(!rig.session.muted());
     rig.act(Back)?;
     assert!(rig.page == Page::Parameters && !rig.session.transport().mix().tuner);
+    assert!(rig.session.muted());
     rig.act(Tuner)?;
     rig.act(Add(0))?;
     assert!(!rig.session.transport().mix().tuner);
     assert!(rig.session.muted());
     assert_eq!(rig.session.board(), &before);
     assert_eq!(rig.session.history(), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn tuner_defaults_to_silent_on_each_visit_and_restores_output_on_exit() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    assert!(!rig.session.muted());
+    for exit in [Tuner, Back, Practice, Add(0)] {
+        rig.act(Tuner)?;
+        assert!(rig.session.muted());
+        rig.act(Mute)?;
+        assert!(!rig.session.muted());
+        rig.act(Mute)?;
+        assert!(rig.session.muted());
+        rig.act(exit)?;
+        assert!(!rig.session.muted());
+        assert!(!rig.session.transport().mix().tuner);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn silent_tuning_reads_pitch_and_resumes_on_the_same_monitor() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    rig.act(Tuner)?;
+    let mut driver = rig.session.start_offline()?;
+    let mut sample = 0;
+    let mut process = || {
+        let input: [f32; FORMAT.size] = std::array::from_fn(|_| {
+            let phase = std::f32::consts::TAU * 110. * sample as f32 / FORMAT.rate as f32;
+            sample += 1;
+            0.1 * phase.sin()
+        });
+        driver.block(&input).iter().all(|frame| *frame == [0.; 2])
+    };
+    for _ in 0..72 {
+        assert!(process());
+    }
+    assert_eq!(rig.session.tuner_note().unwrap().midi, 45);
+    rig.act(Tuner)?;
+    assert!(!process());
+    rig.act(Tuner)?;
+    process(); // The master gain ramps to zero over one block.
+    assert!(process());
+    assert!(rig.session.is_monitoring());
     Ok(())
 }
 

@@ -8,6 +8,7 @@ mod feedback;
 mod icon;
 mod input;
 mod instruments;
+mod names;
 mod pedal;
 mod speaker;
 pub use speaker::speaker;
@@ -16,13 +17,14 @@ pub mod theme;
 pub use brand::{logo, BrandAssets};
 pub use components::{
     button, col, dialog, dialog_panel, divider, dropdown, emblem, heading, keycap, label, mono,
-    panel, row, segments, strong, switch, ButtonLabel, MenuEvent,
+    panel, row, segments, shortcut, shortcut_switch, strong, switch, ButtonLabel, MenuEvent,
 };
 pub use controls::{fader, knob, slider, ValueControl};
 pub use curve::{Curve, CurveEvent, Handle};
 pub use drawing::grille;
-pub use feedback::{context_menu, menu_item, toast, tooltip, Prompt};
+pub use feedback::{context_menu, menu_item, shortcut_tooltip, toast, tooltip, Prompt};
 pub use icon::Icon;
 pub use input::TextInput;
 pub use instruments::{level_meter, tuner, waveform, Pitch, Tuning};
+pub use names::{name, name_block, name_with_detail};
 pub use pedal::{pedal_icon, Pedal, PedalShape};

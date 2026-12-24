@@ -18,7 +18,12 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(mono(format!("0{}  |  F{}", i + 1, i + 10), 12., tint))
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(mono(format!("{:02}", i + 1), 12., tint))
+                            .child(ui::keycap(format!("F{}", i + 10))),
+                    )
                     .when(current, |v| {
                         v.child(status_label(r.text("Current", "当前"), tint))
                     }),
@@ -187,16 +192,17 @@ impl Studio {
         let r = &self.rig;
         let empty = r.session.board().scenes.iter().all(Option::is_none);
         let head = head
-            .child(label(r.text("P   Effect trails", "P   效果尾音"), 13., DIM))
-            .child(ui::switch(
+            .child(ui::shortcut_switch(
                 "trails",
+                label(r.text("Effect trails", "效果尾音"), 13., DIM),
+                "P",
                 r.session.trails(),
                 MINT,
                 cx.listener(|s, _, _, cx| s.apply(Action::Stage(Cue::Trails), cx)),
             ))
             .child(action_button(
                 "seed",
-                r.text("D   Create trio", "D   创建三场景"),
+                ui::shortcut(r.text("Create 3 scenes", "创建三场景"), "D"),
                 GOLD,
                 Action::Stage(Cue::Seed),
                 empty && !r.loading(),
