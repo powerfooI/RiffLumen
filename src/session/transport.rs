@@ -11,6 +11,9 @@ use std::{
     time::Instant,
 };
 
+mod import;
+mod tap;
+
 struct Source {
     path: PathBuf,
     reamp: bool,
@@ -30,7 +33,7 @@ pub struct Transport {
     source: Option<Source>,
     decoder: Option<JoinHandle<Result<Source>>>,
     pub(super) last_click: u8,
-    last_tap: Option<Instant>,
+    pub(super) taps: tap::Taps,
 }
 
 impl Transport {
@@ -69,25 +72,38 @@ impl Transport {
         self.decoder.is_some()
     }
     pub(super) fn load(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
+        self.decode(move || {
+            let audio = Track::load(&path, reamp)?;
+            Ok(Source { path, reamp, audio })
+        })
+    }
+
+    fn decode(&mut self, load: impl FnOnce() -> Result<Source> + Send + 'static) -> Result<()> {
         if self.decoding() {
             return Err(Diagnostic::DecoderBusy.into());
         }
-        self.decoder = Some(thread::Builder::new().name("track-decode".into()).spawn(
-            move || {
-                let audio = Track::load(&path, reamp)?;
-                Ok(Source { path, reamp, audio })
-            },
-        )?);
+        self.decoder = Some(
+            thread::Builder::new()
+                .name("track-decode".into())
+                .spawn(load)?,
+        );
         Ok(())
     }
 
     pub(super) fn tap(&mut self, now: Instant) {
-        if let Some(last) = self.last_tap.replace(now) {
-            let interval = now.saturating_duration_since(last).as_secs_f32();
-            if (0.2..=2.).contains(&interval) {
-                self.mix.bpm = (60. / interval).round() as u16;
-            }
+        if let Some(bpm) = self.taps.press(now) {
+            self.mix.bpm = bpm;
         }
+    }
+
+    pub(super) fn mount(&self, practice: &mut Practice) -> Result<()> {
+        if let Some(track) = self.audio() {
+            practice.load(track.clone())?;
+            practice.seek(self.cue);
+            practice.region(self.region_start, self.region_end);
+        }
+        self.sync(practice);
+        Ok(())
     }
 
     pub(super) fn sync(&self, practice: &Practice) {
@@ -104,6 +120,13 @@ impl Session {
     }
     pub fn load_track(&mut self, path: PathBuf, reamp: bool) -> Result<()> {
         self.transport.load(path, reamp)
+    }
+
+    /// Add a backing file to this library and cue it only after a successful import.
+    pub fn import_backing(&mut self, path: PathBuf, home: &Path) -> Result<()> {
+        let folder = home.join(crate::library::Category::Backing.folder());
+        self.transport
+            .decode(move || import::backing(path, &folder))
     }
 
     /// Returns true exactly when a decoded source becomes current.
@@ -123,7 +146,9 @@ impl Session {
             m.practice.region(0., 0.);
             m.practice.play(true);
         }
+        self.stop_preview();
         self.comparison.reset_source();
+        let t = &mut self.transport;
         t.source = Some(next);
         t.cue = 0.;
         t.region_start = 0.;

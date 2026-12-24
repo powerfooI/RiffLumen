@@ -18,16 +18,23 @@ struct Live {
 
 impl Live {
     fn read(p: &Panel, width: u16) -> Option<Self> {
-        let m = p.session.monitor_status()?;
+        if !p.session.has_audio_output() {
+            return None;
+        }
+        let m = p.session.monitor_status();
         let page = p.tools.page;
-        let pos = if page == Page::Jam { m.position } else { 0. };
+        let pos = if page == Page::Jam {
+            p.session.playback_position()
+        } else {
+            0.
+        };
         let width = width.saturating_sub(2 * view::padding(width));
         Some(Self {
-            xruns: m.xruns,
-            recording: m.recording,
-            playing: matches!(page, Page::Compare | Page::Jam) && m.playing,
+            xruns: m.map_or(0, |m| m.xruns),
+            recording: m.is_some_and(|m| m.recording),
+            playing: matches!(page, Page::Compare | Page::Jam) && p.session.is_playing(),
             beat: if matches!(page, Page::Jam | Page::Looper) {
-                m.beat
+                m.map_or(0, |m| m.beat)
             } else {
                 0
             },
@@ -37,7 +44,7 @@ impl Live {
             } else {
                 0
             },
-            tape: (page == Page::Looper).then_some(m.tape),
+            tape: m.filter(|_| page == Page::Looper).map(|m| m.tape),
         })
     }
 }

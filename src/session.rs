@@ -158,6 +158,7 @@ pub struct Session {
     comparison: Comparison,
     transport: Transport,
     monitor: Option<Monitor>,
+    preview: Option<audio::Preview>,
     format: Format,
 }
 
@@ -215,6 +216,7 @@ impl Session {
             comparison: Comparison::default(),
             transport: Transport::default(),
             monitor: None,
+            preview: None,
             format,
         }
     }
@@ -266,6 +268,7 @@ impl Session {
                 return Err("Cannot resume another format while monitoring".into());
             }
             Rack::prepare(&board, format)?;
+            self.stop_preview();
             self.format = format;
             self.comparison.reset_source();
         }

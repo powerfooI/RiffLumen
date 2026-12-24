@@ -86,6 +86,30 @@ impl Studio {
         let starred = current
             .as_ref()
             .is_some_and(|e| r.shelf.favorites().contains(e));
+        let history = |id: &'static str,
+                       icon: Icon,
+                       title: &'static str,
+                       key: &'static str,
+                       action,
+                       enabled,
+                       cx: &mut Context<Self>| {
+            if narrow {
+                action_button(id, icon, FG, action, enabled, cx)
+                    .w_auto()
+                    .px_1p5()
+                    .gap_1()
+                    .child(
+                        ui::keycap(key)
+                            .bg(rgb(RECESSED))
+                            .when(!enabled, |v| v.text_color(rgb(INACTIVE))),
+                    )
+                    .when(self.show_hints(), |v| {
+                        v.tooltip(ui::shortcut_tooltip(title, key))
+                    })
+            } else {
+                action_button(id, icon.shortcut(title, key), FG, action, enabled, cx)
+            }
+        };
         row()
             .h(px(65.))
             .flex_shrink_0()
@@ -112,25 +136,39 @@ impl Studio {
                 )
             })
             .when(r.session.dirty(), |v| {
-                v.child(status_label(r.text("Edited", "已调整"), GOLD))
+                let edited = r.text("Edited", "已调整");
+                if narrow && r.session.alternate().is_some() {
+                    v.child(
+                        div()
+                            .id("edited")
+                            .size(px(7.))
+                            .rounded_full()
+                            .bg(rgb(GOLD))
+                            .tooltip(ui::tooltip(edited)),
+                    )
+                } else {
+                    v.child(status_label(edited, GOLD))
+                }
             })
             .child(div().flex_1())
             .child(self.stage_nav(narrow, cx))
             .when(r.loading(), |v| {
                 v.child(mono(r.text("Loading…", "加载中…"), 12., GOLD))
             })
-            .child(action_button(
+            .child(history(
                 "undo",
-                Icon::Undo.before(r.text("Undo", "撤销")),
-                FG,
+                Icon::Undo,
+                r.text("Undo", "撤销"),
+                "⌘Z",
                 Action::Undo,
                 undo > 0,
                 cx,
             ))
-            .child(action_button(
+            .child(history(
                 "redo",
-                Icon::Redo.before(r.text("Redo", "重做")),
-                FG,
+                Icon::Redo,
+                r.text("Redo", "重做"),
+                "⇧⌘Z",
                 Action::Redo,
                 redo > 0,
                 cx,
@@ -211,7 +249,11 @@ impl Panels {
                 s.header(s.panels.library_width(w), cx)
             }),
             library: cache(style().size_full(), |s, w, cx| {
-                s.sidebar(w.viewport_size().height < px(790.), cx)
+                s.sidebar(
+                    w.viewport_size().height < px(790.),
+                    s.panels.library_width(w) < px(250.),
+                    cx,
+                )
             }),
             editor: cache(style().h_full().flex_1().min_w_0(), Studio::editor),
             preferred_library_width: None,

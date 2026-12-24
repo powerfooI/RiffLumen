@@ -195,7 +195,7 @@ impl Studio {
                     .child(
                         button(
                             "toggle",
-                            Icon::Power.before(state),
+                            Icon::Power.shortcut(state, "↵"),
                             glow,
                             Action::Toggle(slot),
                             cx,

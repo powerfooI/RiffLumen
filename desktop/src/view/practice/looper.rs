@@ -174,11 +174,11 @@ impl Studio {
         let o = r.session.transport().loop_options();
         let blocked = mode == Playing && (o.half || o.reverse);
         let (title, accent) = match mode {
-            Empty => (Icon::Dot.before(r.text("Record", "录制")), RED),
-            Armed => (Icon::Close.before(r.text("Cancel", "取消")), GOLD),
-            Recording | Stopped => (Icon::Play.before(r.text("Play", "播放")), MINT),
-            Closing => (Icon::Dot.before(r.text("Continue", "继续录制")), RED),
-            Playing | Overdub => (Icon::Plus.before(r.text("Overdub", "叠录")), RED),
+            Empty => (Icon::Dot.shortcut(r.text("Record", "录制"), "↵"), RED),
+            Armed => (Icon::Close.shortcut(r.text("Cancel", "取消"), "↵"), GOLD),
+            Recording | Stopped => (Icon::Play.shortcut(r.text("Play", "播放"), "↵"), MINT),
+            Closing => (Icon::Dot.shortcut(r.text("Continue", "继续录制"), "↵"), RED),
+            Playing | Overdub => (Icon::Plus.shortcut(r.text("Overdub", "叠录"), "↵"), RED),
         };
         let mut options = col().gap_2();
         for (index, controls) in [
@@ -268,6 +268,7 @@ impl Studio {
                             cx,
                         )
                         .px_1()
+                        .gap_1()
                         .flex_1()
                         .h(px(38.))
                         .when(live && accent == RED && !blocked && mode != Overdub, |b| {
@@ -277,30 +278,35 @@ impl Studio {
                     .child(
                         action_button(
                             "loop-stop",
-                            Icon::Stop.before(r.language.loop_pause()),
+                            Icon::Stop.shortcut(r.language.loop_pause(), "P"),
                             FG,
                             Action::Loop(LoopCommand::Tape(Tape::Stop)),
                             !matches!(mode, Empty | Stopped),
                             cx,
                         )
                         .px_1()
+                        .gap_1()
                         .flex_1()
                         .h(px(38.)),
                     )
                     .child(
                         action_button(
                             "loop-undo",
-                            Icon::Undo.before(if mode == Overdub {
-                                r.text("Cancel", "取消")
-                            } else {
-                                r.language.loop_undo()
-                            }),
+                            ui::shortcut(
+                                if mode == Overdub {
+                                    r.text("Cancel", "取消")
+                                } else {
+                                    r.language.loop_undo()
+                                },
+                                "Y",
+                            ),
                             BLUE,
                             Action::Loop(LoopCommand::Tape(Tape::Undo)),
                             matches!(mode, Playing | Stopped | Overdub),
                             cx,
                         )
                         .px_1()
+                        .gap_1()
                         .flex_1()
                         .h(px(38.)),
                     ),

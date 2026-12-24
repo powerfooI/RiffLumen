@@ -1,5 +1,9 @@
 pub mod calibration;
 mod metrics;
+mod preview;
+pub(crate) use preview::Preview;
+#[cfg(any(test, feature = "offline-monitor"))]
+pub use preview::PreviewDriver;
 #[cfg(any(test, feature = "offline-monitor"))]
 pub(crate) mod offline;
 use crate::{
@@ -189,6 +193,21 @@ impl Controls {
         }
     }
 
+    fn protect(&self, block: &mut [Frame], limit: impl FnOnce(&mut [Frame]) -> f32) {
+        meter(&self.output, block.as_flattened());
+        let gain = limit(block);
+        meter(&self.post_peak, block.as_flattened());
+        self.attenuation.fetch_max(gain.recip().to_bits(), Relaxed);
+        let limited = if gain <= 0.891_250_9 {
+            self.limited_frames
+                .load(Relaxed)
+                .saturating_add(block.len() as u32)
+        } else {
+            0
+        };
+        self.limited_frames.store(limited, Relaxed);
+    }
+
     pub fn update(&self, gain: f32, bypass: bool) {
         self.gain.store(gain.to_bits(), Relaxed);
         self.bypass.store(bypass, Relaxed);
@@ -291,18 +310,9 @@ impl Input {
                 self.listen = listen;
                 crate::dsp::ramp(&mut self.block, self.master, gain);
                 self.master = gain;
-                meter(&ctl.output, self.block.as_flattened());
-                let gain = self.engine.protect_with_gain(&mut self.block);
-                meter(&ctl.post_peak, self.block.as_flattened());
-                ctl.attenuation.fetch_max(gain.recip().to_bits(), Relaxed);
-                let limited = if gain <= 0.891_250_9 {
-                    ctl.limited_frames
-                        .load(Relaxed)
-                        .saturating_add(self.block.len() as u32)
-                } else {
-                    0
-                };
-                ctl.limited_frames.store(limited, Relaxed);
+                ctl.protect(&mut self.block, |block| {
+                    self.engine.protect_with_gain(block)
+                });
                 if self.tx.push_entire_slice(&self.block).is_err() {
                     ctl.overflows.fetch_add(1, Relaxed);
                     ctl.xruns.fetch_add(1, Relaxed);
@@ -326,7 +336,11 @@ struct Output {
     running: bool,
 }
 
-impl Output {
+trait Sink: Send + 'static {
+    fn play(&mut self, data: &mut [f32], channels: usize, route: Route, ctl: &Controls);
+}
+
+impl Sink for Output {
     fn play(&mut self, data: &mut [f32], channels: usize, route: Route, ctl: &Controls) {
         data.fill(0.);
         if self.rx.slots() < data.len() / channels {
@@ -471,7 +485,30 @@ impl Callback<Input> {
     }
 }
 
-impl Callback<Output> {
+impl<T: Sink> Callback<T> {
+    fn open_output(
+        self,
+        device: &Endpoint,
+        format: Format,
+        controls: &Arc<Controls>,
+    ) -> Result<LiveStream> {
+        let channels = device.channels;
+        let mut cb = self;
+        let status = cb.status.clone();
+        let ctl = controls.clone();
+        let stream = device.device.build_output_stream(
+            stream_config(format, channels),
+            move |data: &mut [f32], _| cb.play(data, channels, &ctl),
+            status.errors(controls),
+            None,
+        )?;
+        stream.play()?;
+        Ok(LiveStream {
+            _stream: Some(stream),
+            status,
+        })
+    }
+
     fn play(&mut self, data: &mut [f32], channels: usize, ctl: &Controls) {
         let start = Instant::now();
         if self.run(|sink, route| sink.play(data, channels, route, ctl)) {
@@ -489,29 +526,28 @@ struct LiveStream {
 }
 
 struct Setup {
-    rate: u32,
-    size: usize,
+    format: Format,
     input: Slot<Input>,
     output: Slot<Output>,
     controls: Arc<Controls>,
 }
 
-impl Setup {
-    fn config(&self, channels: usize) -> StreamConfig {
-        StreamConfig {
-            channels: channels as u16,
-            sample_rate: self.rate,
-            buffer_size: BufferSize::Fixed(self.size as u32),
-        }
+fn stream_config(format: Format, channels: usize) -> StreamConfig {
+    StreamConfig {
+        channels: channels as u16,
+        sample_rate: format.rate,
+        buffer_size: BufferSize::Fixed(format.size as u32),
     }
+}
 
+impl Setup {
     fn open_input(&self, device: &Endpoint, channel: usize) -> Result<LiveStream> {
         let channels = device.channels;
         let mut cb = Callback::new(&self.input, channel);
         let status = cb.status.clone();
         let ctl = self.controls.clone();
         let stream = device.device.build_input_stream(
-            self.config(channels),
+            stream_config(self.format, channels),
             move |data: &[f32], _| cb.feed(data, channels, &ctl),
             status.errors(&self.controls),
             None,
@@ -524,21 +560,7 @@ impl Setup {
     }
 
     fn open_output(&self, device: &Endpoint, first: usize) -> Result<LiveStream> {
-        let channels = device.channels;
-        let mut cb = Callback::new(&self.output, first);
-        let status = cb.status.clone();
-        let ctl = self.controls.clone();
-        let stream = device.device.build_output_stream(
-            self.config(channels),
-            move |data: &mut [f32], _| cb.play(data, channels, &ctl),
-            status.errors(&self.controls),
-            None,
-        )?;
-        stream.play()?;
-        Ok(LiveStream {
-            _stream: Some(stream),
-            status,
-        })
+        Callback::new(&self.output, first).open_output(device, self.format, &self.controls)
     }
 }
 
@@ -552,7 +574,7 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn rate(&self) -> u32 {
-        self.setup.rate
+        self.setup.format.rate
     }
 
     pub fn controls(&self) -> &Controls {
@@ -620,8 +642,7 @@ fn prepare(
     let (practice, player) = practice::pair(rate, size);
     let (tx, rx) = RingBuffer::new(size * 4);
     let setup = Setup {
-        rate,
-        size,
+        format,
         controls: Arc::new(controls),
         input: Arc::new(AtomicCell::new(Some(Box::new(Input {
             block: vec![[0.; 2]; size],

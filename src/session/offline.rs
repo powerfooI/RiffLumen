@@ -3,6 +3,7 @@ use super::*;
 use crate::{
     audio::OfflineDriver as Driver,
     preset::{Kind, Pedal},
+    Diagnostic,
 };
 use std::time::{Duration, Instant};
 
@@ -1084,5 +1085,168 @@ fn instrument_eq_tracks_the_profile_across_live_board_changes_and_bypass() -> Re
         assert!(measure().abs() < 0.001);
         assert_eq!(s.board().name, "C");
     }
+    Ok(())
+}
+
+#[test]
+fn dry_and_wet_play_directly_and_only_explicit_reamp_uses_the_new_rig() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut board = Preset::empty("Record");
+    board.level_db = -6;
+    let (mut session, mut driver) = start(
+        board,
+        Format {
+            rate: 48000,
+            size: 128,
+        },
+    );
+    session.set_practice(PracticeControl::Track, 100);
+    session.toggle_recording(dir.path())?;
+    for _ in 0..12 {
+        driver.block(&[0.2; 128]);
+    }
+    session.toggle_recording(dir.path())?;
+    let dry = session.transport().last_take().unwrap().to_owned();
+    let wet = std::path::PathBuf::from(dry.to_string_lossy().replace("-dry.wav", "-wet.wav"));
+    let mut other = Preset::empty("Preview");
+    other.level_db = -12;
+    session.recall(other)?;
+    for _ in 0..40 {
+        driver.block(&[0.; 128]);
+    }
+    for (file, reamp, gain) in [(&dry, false, 0.), (&wet, false, -6.), (&dry, true, -12.)] {
+        session.load_track(file.clone(), reamp)?;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !session.poll_track()? {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let heard = driver.block(&[0.; 128])[75][0];
+        let expected = 0.2 * crate::dsp::db(gain);
+        assert!(
+            (heard - expected).abs() < 1e-5,
+            "{file:?}, reamp={reamp}, {heard} vs {expected}"
+        );
+        let duration = session.transport().duration();
+        session.cue(0.)?;
+        session.playback(Playback::SeekBy(duration / 4.))?;
+        session.playback(Playback::SeekBy(duration / 4.))?;
+        assert_eq!(session.playback_position(), duration / 2.);
+        session.playback(Playback::SeekBy(5.))?;
+        driver.block(&[0.; 128]);
+        assert!(!session.monitor_status().unwrap().playing);
+        assert_eq!(session.playback_position(), duration);
+        session.playback(Playback::Toggle)?;
+        driver.block(&[0.; 128]);
+        assert!(session.playback_position() < duration);
+        session.playback(Playback::SeekBy(-5.))?;
+        assert_eq!(session.playback_position(), 0.);
+    }
+    Ok(())
+}
+
+#[test]
+fn takes_play_on_the_output_clock_without_an_input_or_a_second_pass_through_the_rig() -> Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let format = Format {
+        rate: 48_000,
+        size: 128,
+    };
+    let mut preset = Preset::empty("Capture");
+    preset.level_db = -6;
+    let (mut s, mut input) = start(preset, format);
+    s.toggle_recording(dir.path())?;
+    for _ in 0..16 {
+        input.block(&[0.25; 128]);
+    }
+    s.stop()?;
+    drop(input);
+    let dry = s.transport().last_take().unwrap().to_owned();
+    let wet = dry.with_file_name(
+        dry.file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .replace("-dry.wav", "-wet.wav"),
+    );
+    let mut other = Preset::empty("Another rig");
+    other.level_db = -18;
+    s.recall(other)?;
+    s.set_practice(PracticeControl::Track, 100);
+    s.set_practice(PracticeControl::Click, 100);
+
+    for (take, expected) in [(dry, 0.25), (wet, 0.25 * db(-6.))] {
+        s.load_track(take, false)?;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !s.poll_track()? {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(s.can_play());
+        assert!(!s.has_audio_output());
+        let error = s.playback(Playback::Toggle).unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<Diagnostic>(),
+            Some(Diagnostic::NoOutput)
+        ));
+        assert!(!s.has_audio_output());
+        let mut output = s.start_preview_offline()?;
+        assert!(s.is_playing() && s.monitor_status().is_none());
+        assert!(s.toggle_recording(dir.path()).is_err());
+        let mut block = [[0.; 2]; 315];
+        output.render(&mut block);
+        for sample in block[128..].as_flattened() {
+            assert!((sample - expected).abs() < 1e-5);
+        }
+        let levels = s.take_levels().unwrap();
+        assert_eq!(levels.input, 0.);
+        assert!((levels.protected - expected).abs() < 1e-5);
+        assert_eq!(s.playback_position(), 315. / 48000.);
+        s.playback(Playback::Toggle)?;
+        assert!(!s.has_audio_output());
+        assert_eq!(s.playback_position(), 315. / 48000.);
+        drop(output);
+
+        let mut output = s.start_preview_offline()?;
+        output.render(&mut block[..20]);
+        assert_eq!(s.playback_position(), 335. / 48000.);
+        s.set_muted(true);
+        output.render(&mut block);
+        assert_eq!(block[128..], [[0.; 2]; 187]);
+        s.set_muted(false);
+        s.set_master_db(24);
+        output.render(&mut block);
+        let levels = s.take_levels().unwrap();
+        assert!(levels.output > 1. && levels.reduction_db > 0.);
+        assert!((levels.protected - 0.8912509).abs() < 1e-5);
+        s.set_master_db(0);
+        s.set_region(0., 0.01)?;
+        s.cue(0.009)?;
+        output.render(&mut block);
+        assert!(s.is_playing() && s.playback_position() < 0.01);
+        s.playback(Playback::ClearRegion)?;
+        s.cue(s.transport().duration())?;
+        assert!(!s.is_playing());
+        s.playback(Playback::Toggle)?;
+        output.render(&mut block[..20]);
+        assert_eq!(s.playback_position(), 20. / 48000.);
+        s.cue(s.transport().duration() - 0.001)?;
+        output.render(&mut block);
+        assert!(!s.is_playing());
+        s.poll()?;
+        assert_eq!(s.playback_position(), 0.);
+        assert!(!s.has_audio_output());
+    }
+
+    let mut output = s.start_preview_offline()?;
+    output.render(&mut [[0.; 2]; 77]);
+    let mut live = s.start_offline()?;
+    assert!(s.is_monitoring() && !s.is_playing());
+    assert_eq!(s.playback_position(), 77. / 48000.);
+    s.playback(Playback::Toggle)?;
+    live.block(&[0.; 128]);
+    s.stop()?;
+    assert_eq!(s.playback_position(), 205. / 48000.);
     Ok(())
 }

@@ -226,7 +226,9 @@ impl Studio {
                     r.can_save(),
                     cx,
                 )
-                .px(px(if narrow { 7. } else { 11. }))
+                .px(px(if narrow { 5. } else { 8. }))
+                .gap_1()
+                .when_some(key, |v, k| v.child(ui::keycap(k).bg(rgb(EDGE))))
                 .h(px(27.))
                 .bg(rgb(if selected { EDGE } else { WELL }))
                 .when(self.show_hints(), |v| match key {

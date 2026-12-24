@@ -1,7 +1,7 @@
 use crate::{theme::*, Icon};
 use gpui::{
-    div, prelude::*, px, rgb, App, ClickEvent, Div, ElementId, FontWeight, SharedString, Stateful,
-    Window,
+    canvas, div, point, prelude::*, px, rgb, App, ClickEvent, Div, ElementId, FontWeight,
+    PathBuilder, SharedString, Stateful, Window,
 };
 
 pub fn row() -> Div {
@@ -93,11 +93,15 @@ pub fn button(
         ButtonLabel::Text(text) => base.px_3().child(caption(text)),
         ButtonLabel::Shortcut(icon, text, key) => base
             .px_2()
+            .gap(px(5.))
             .when_some(icon, |v, icon| v.child(icon.draw(color)))
             .child(caption(text))
             .child(
                 keycap(key)
-                    .bg(rgb(WELL))
+                    .bg(rgb(RECESSED))
+                    .when(tint == BG && enabled, |v| {
+                        v.bg(gpui::rgba(0x10121622)).text_color(rgb(BG))
+                    })
                     .when(!enabled, |v| v.text_color(rgb(INACTIVE))),
             ),
         ButtonLabel::Name(text) => base
@@ -315,12 +319,81 @@ pub fn panel() -> Div {
         .border_color(rgb(LINE))
 }
 pub fn keycap(title: impl Into<SharedString>) -> Div {
-    mono(title, 10., DIM)
+    let title = title.into();
+    let cap = row()
+        .justify_center()
+        .h(px(20.))
+        .min_w(px(18.))
         .flex_shrink_0()
+        .text_color(rgb(DIM))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .whitespace_nowrap()
         .bg(rgb(DIVIDER))
+        .border_1()
+        .border_color(gpui::rgba(0xffffff12))
         .rounded(px(4.))
-        .px(px(5.))
-        .py(px(2.))
+        .px(px(4.));
+    if !title.is_empty()
+        && title
+            .chars()
+            .all(|c| matches!(c, '←' | '→' | '↑' | '↓' | '↵' | '⌫'))
+    {
+        return cap
+            .px(px(3.))
+            .gap(px(2.))
+            .children(title.chars().map(key_symbol));
+    }
+    cap.child(title)
+}
+
+// Keep the stroke and optical center independent of the system font's
+// arrow glyphs. Inherit the cap's color, including its disabled state.
+fn key_symbol(key: char) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let origin = bounds.center();
+            let xy = |x, y| origin + point(px(x), px(y));
+            let mut path = PathBuilder::stroke(px(if key == '⌫' { 1.35 } else { 1.8 }));
+            match key {
+                '⌫' => {
+                    path.move_to(xy(-6., 0.));
+                    path.line_to(xy(-2.6, -4.5));
+                    path.line_to(xy(5.8, -4.5));
+                    path.line_to(xy(5.8, 4.5));
+                    path.line_to(xy(-2.6, 4.5));
+                    path.close();
+                    for sign in [-1., 1.] {
+                        path.move_to(xy(-0.6, -2. * sign));
+                        path.line_to(xy(3.4, 2. * sign));
+                    }
+                }
+                _ => {
+                    let rotate = |x: f32, y: f32| match key {
+                        '↑' => xy(y, -x),
+                        '↓' => xy(-y, x),
+                        '→' => xy(x, y),
+                        _ => xy(-x, y),
+                    };
+                    let y = if key == '↵' { 1.5 } else { 0. };
+                    path.move_to(rotate(-5.5, if key == '↵' { -5. } else { y }));
+                    if key == '↵' {
+                        path.line_to(rotate(-5.5, y));
+                    }
+                    path.line_to(rotate(5., y));
+                    path.move_to(rotate(1., y - 4.));
+                    path.line_to(rotate(5., y));
+                    path.line_to(rotate(1., y + 4.));
+                }
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, window.text_style().color);
+            }
+        },
+    )
+    .size(px(14.))
+    .flex_shrink_0()
 }
 pub fn divider() -> Div {
     div().h(px(1.)).w_full().flex_shrink_0().bg(rgb(LINE))

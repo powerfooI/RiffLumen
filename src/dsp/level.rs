@@ -26,6 +26,10 @@ impl Dynamics {
             close: decay(fs, 3.),
         }
     }
+    /// Shared final output ceiling (-1 dBFS) and release for live and file audio.
+    pub fn protect(&mut self, block: &mut [Frame]) -> f32 {
+        self.limit(block, 0.891_250_9, 90.)
+    }
     pub fn limit(&mut self, block: &mut [Frame], ceiling: f32, release_ms: f32) -> f32 {
         let mut minimum = 1_f32;
         let release = decay(self.rate, release_ms);

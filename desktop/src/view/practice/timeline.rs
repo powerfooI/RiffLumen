@@ -1,4 +1,5 @@
 use super::*;
+use gpui::{Bounds, MouseButton, MouseMoveEvent, MouseUpEvent};
 use rifflumen::session::Session;
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -9,6 +10,7 @@ pub(super) struct Timeline {
     duration: f32,
     region: (f32, f32),
     hover: Option<f32>,
+    dragging: Option<f32>,
 }
 
 impl Timeline {
@@ -20,11 +22,13 @@ impl Timeline {
             duration: t.duration(),
             region: t.region(),
             hover: None,
+            dragging: None,
         }
     }
     pub(super) fn update(&mut self, mut next: Self) {
         if self.same_source(&next) {
             next.hover = self.hover;
+            next.dragging = self.dragging;
         }
         *self = next;
     }
@@ -49,6 +53,21 @@ fn clock(seconds: f32) -> String {
     format!("{:02}:{:02}.{}", ticks / 600, ticks / 10 % 60, ticks % 10)
 }
 
+// A small end target makes zero and the exact duration easy to hit even
+// on long recordings. Continue tracking outside the waveform while held.
+fn fraction(bounds: Bounds<Pixels>, x: Pixels) -> f32 {
+    let width = f32::from(bounds.size.width).max(1.);
+    let x = f32::from(x - bounds.origin.x);
+    let edge = (width * 0.01).min(5.);
+    if x <= edge {
+        0.
+    } else if x >= width - edge {
+        1.
+    } else {
+        x / width
+    }
+}
+
 impl gpui::EventEmitter<f32> for Timeline {}
 impl Render for Timeline {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -57,9 +76,31 @@ impl Render for Timeline {
         };
         let duration = self.duration;
         let (a, b) = self.region;
-        let bounds = Rc::new(Cell::new(gpui::Bounds::default()));
+        let bounds = Rc::new(Cell::new(Bounds::default()));
         let hit = bounds.clone();
         let preview = bounds.clone();
+        let moving = bounds.clone();
+        let release = bounds.clone();
+        let current = self
+            .dragging
+            .unwrap_or(self.seconds / duration)
+            .clamp(0., 1.);
+        let on_move = cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
+            if s.dragging.is_some() {
+                s.dragging = (e.pressed_button == Some(MouseButton::Left))
+                    .then(|| fraction(moving.get(), e.position.x));
+                cx.notify();
+            }
+        });
+        let on_up = cx.listener(move |s, e: &MouseUpEvent, _, cx| {
+            if e.button == MouseButton::Left && s.dragging.take().is_some() {
+                // Commit once so the audio thread need not reset time stretch
+                // or seek a disk stream on each pointer event.
+                s.hover = None;
+                cx.emit(fraction(release.get(), e.position.x) * s.duration);
+                cx.notify();
+            }
+        });
         let mut wave = col()
             .id("seek")
             .relative()
@@ -67,18 +108,63 @@ impl Render for Timeline {
             .overflow_hidden()
             .bg(rgb(WELL))
             .rounded_md()
-            .child(ui::waveform(peaks, self.seconds / duration, MINT))
+            .child(ui::waveform(peaks, current, MINT))
             .child(
-                gpui::canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
-                    .absolute()
-                    .inset_0(),
+                div()
+                    .relative()
+                    .h(px(14.))
+                    .w_full()
+                    .bg(rgb(WELL))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(5.))
+                            .h(px(3.))
+                            .w_full()
+                            .bg(rgb(EDGE)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(5.))
+                            .h(px(3.))
+                            .w(gpui::relative(current))
+                            .bg(rgb(MINT)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(1.))
+                            .left(gpui::relative(current))
+                            .ml(px(-12. * current))
+                            .size(px(12.))
+                            .rounded_full()
+                            .bg(rgb(MINT)),
+                    ),
             )
-            .on_mouse_move(cx.listener(move |s, e: &gpui::MouseMoveEvent, _, cx| {
-                let b = preview.get();
-                let width = f32::from(b.size.width).max(1.);
-                let fraction = (f32::from(e.position.x - b.origin.x) / width).clamp(0., 1.);
-                if s.hover != Some(fraction) {
-                    s.hover = Some(fraction);
+            .child(
+                gpui::canvas(
+                    move |b, _, _| bounds.set(b),
+                    move |_, _, window, _| {
+                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                            if phase.capture() {
+                                on_move(e, w, cx);
+                            }
+                        });
+                        window.on_mouse_event(move |e: &MouseUpEvent, phase, w, cx| {
+                            if phase.capture() {
+                                on_up(e, w, cx);
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
+                let x = fraction(preview.get(), e.position.x);
+                if s.dragging.is_none() && s.hover != Some(x) {
+                    s.hover = Some(x);
                     cx.notify();
                 }
             }))
@@ -88,15 +174,11 @@ impl Render for Timeline {
                 }
             }))
             .on_mouse_down(
-                gpui::MouseButton::Left,
-                cx.listener(move |_, event: &gpui::MouseDownEvent, _, cx| {
-                    let b = hit.get();
-                    let w = f32::from(b.size.width);
-                    if w > 0. {
-                        cx.emit(
-                            (f32::from(event.position.x - b.origin.x) / w).clamp(0., 1.) * duration,
-                        );
-                    }
+                MouseButton::Left,
+                cx.listener(move |s, event: &gpui::MouseDownEvent, _, cx| {
+                    s.dragging = Some(fraction(hit.get(), event.position.x));
+                    s.hover = None;
+                    cx.notify();
                 }),
             );
         let marked = a > 0. || b > 0.;
@@ -122,7 +204,7 @@ impl Render for Timeline {
                 );
             }
         }
-        if let Some(x) = self.hover {
+        if let Some(x) = self.dragging.or(self.hover) {
             wave = wave
                 .child(
                     div()
@@ -148,7 +230,7 @@ impl Render for Timeline {
         col().gap_2().child(wave).child(
             row()
                 .gap_3()
-                .child(mono(clock(self.seconds), 12., MINT))
+                .child(mono(clock(current * duration), 12., MINT))
                 .child(mono(format!("/  {}", clock(duration)), 12., DIM))
                 .child(div().flex_1())
                 .child(mono(
@@ -169,10 +251,19 @@ impl Render for Timeline {
 mod tests {
     use super::*;
     #[test]
+    fn dragging_clamps_beyond_both_edges_and_snaps_to_the_ends() {
+        let bounds = Bounds::new(gpui::point(px(50.), px(5.)), gpui::size(px(600.), px(84.)));
+        for (x, expected) in [(2., 0.), (53., 0.), (350., 0.5), (649., 1.), (900., 1.)] {
+            assert_eq!(fraction(bounds, px(x)), expected);
+        }
+    }
+
+    #[test]
     fn hover_is_preserved_on_ticks_and_reset_when_the_waveform_changes() {
         let mut t = Timeline {
             peaks: Some(Arc::from([0.1, 0.3])),
             hover: Some(0.6),
+            dragging: Some(0.3),
             ..Default::default()
         };
         t.update(Timeline {
@@ -181,11 +272,13 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(t.hover, Some(0.6));
+        assert_eq!(t.dragging, Some(0.3));
         t.update(Timeline {
             peaks: Some(Arc::from([0.3, 0.4])),
             ..Default::default()
         });
         assert_eq!(t.hover, None);
+        assert_eq!(t.dragging, None);
         assert_eq!(clock(61.25), "01:01.3");
     }
 }

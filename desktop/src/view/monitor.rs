@@ -69,10 +69,11 @@ impl Studio {
         let tune = r.page == Page::Tuner;
         let practice = r.page == Page::Practice;
         let reamp = r.session.transport().reamp() && r.playing();
+        let space = r.text("Space", "空格");
         let name = if live {
-            Icon::Stop.before(r.text("Stop", "停止监听"))
+            Icon::Stop.shortcut(r.text("Stop", "停止监听"), space)
         } else {
-            Icon::Play.before(r.text("Monitor", "开始监听"))
+            Icon::Play.shortcut(r.text("Monitor", "开始监听"), space)
         };
         row()
             .size_full()
@@ -153,7 +154,7 @@ impl Studio {
                                     r.text("Space", "空格"),
                                 ))
                             })
-                            .w(px(115.))
+                            .w(px(140.))
                             .bg(rgb(if live { MINT } else { GOLD })),
                     ),
             )
@@ -206,8 +207,13 @@ impl Studio {
         let r = &self.rig;
         let session = &r.session;
         let master = session.master_db();
-        let live = session.is_monitoring();
-        let color = if live { MINT } else { SOFT };
+        let (status, color) = if session.is_monitoring() {
+            ("LIVE", MINT)
+        } else if session.is_playing() {
+            ("PLAYBACK", BLUE)
+        } else {
+            ("STOPPED", SOFT)
+        };
         let footer = col().w_full().flex_shrink_0();
         footer.child(
             row()
@@ -242,7 +248,7 @@ impl Studio {
                             row()
                                 .gap_2()
                                 .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
-                                .child(mono(if live { "LIVE" } else { "STOPPED" }, 11., color)),
+                                .child(mono(status, 11., color)),
                         )
                         .child(mono(
                             format!(
@@ -331,7 +337,11 @@ impl Studio {
                         .child(
                             button(
                                 "bypass",
-                                Icon::Bypass.before(r.text("Bypass", "旁通")),
+                                if r.page == Page::Practice {
+                                    Icon::Bypass.before(r.text("Bypass", "旁通"))
+                                } else {
+                                    Icon::Bypass.shortcut(r.text("Bypass", "旁通"), "B")
+                                },
                                 if session.bypassed() { GOLD } else { SILVER },
                                 Action::Bypass,
                                 cx,
@@ -348,7 +358,7 @@ impl Studio {
                         .child(
                             button(
                                 "mute",
-                                Icon::Muted.before(r.text("Mute", "静音")),
+                                Icon::Muted.shortcut(r.text("Mute", "静音"), "M"),
                                 if session.muted() { RED } else { SILVER },
                                 Action::Mute,
                                 cx,
@@ -383,7 +393,13 @@ impl Studio {
                                         cx,
                                     )
                                     .size(px(28.))
-                                    .bg(rgb(RAIL)),
+                                    .bg(rgb(RAIL))
+                                    .tooltip(
+                                        ui::shortcut_tooltip(
+                                            r.text("Lower master", "降低总音量"),
+                                            "−",
+                                        ),
+                                    ),
                                 )
                                 .child(
                                     mono(
@@ -404,7 +420,13 @@ impl Studio {
                                         cx,
                                     )
                                     .size(px(28.))
-                                    .bg(rgb(RAIL)),
+                                    .bg(rgb(RAIL))
+                                    .tooltip(
+                                        ui::shortcut_tooltip(
+                                            r.text("Raise master", "提高总音量"),
+                                            "+",
+                                        ),
+                                    ),
                                 ),
                         ),
                 ),

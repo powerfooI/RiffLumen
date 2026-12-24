@@ -306,7 +306,7 @@ pub fn run(settings: Settings, board: Preset, lang: Language) -> Result<()> {
         dirty = false;
         let deadline = Instant::now() + Duration::from_millis(if midi.is_some() { 16 } else { 50 });
         let action = loop {
-            if (p.session.is_monitoring()
+            if (p.session.has_audio_output()
                 || midi.is_some()
                 || store.pending()
                 || p.session.transport().decoding()
