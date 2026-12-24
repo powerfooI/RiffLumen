@@ -505,7 +505,8 @@ fn main() -> Result<()> {
         return profile::run();
     }
     let (home, lang, preset) = options()?;
-    Application::new().run(move |cx: &mut App| {
+    let app = Application::new().with_assets(rifflumen_ui::BrandAssets);
+    app.run(move |cx: &mut App| {
         open_studio(cx, Rig::open(home, lang, preset), true);
         cx.activate(true);
     });

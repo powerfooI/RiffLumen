@@ -626,7 +626,8 @@ impl Render for Gallery {
 
 fn main() {
     let zh = std::env::args().any(|s| s == "--zh");
-    Application::new().run(move |cx: &mut App| {
+    let app = Application::new().with_assets(rifflumen_ui::BrandAssets);
+    app.run(move |cx: &mut App| {
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit()

@@ -7,8 +7,29 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
+
+
+def build_icon(destination):
+    """Compile the shared GPUI mark into the macOS icon family."""
+    mark = (ROOT / "crates/rifflumen-ui/assets/RiffLumen.svg").read_text(encoding="utf-8")
+    template = (ROOT / "AppIcon.svg.in").read_text(encoding="utf-8")
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "AppIcon.svg"
+        source.write_text(template.format(mark=mark), encoding="utf-8")
+        iconset = Path(directory) / "AppIcon.iconset"
+        iconset.mkdir()
+        for size in (16, 32, 128, 256, 512):
+            for scale in (1, 2):
+                suffix = "@2x" if scale == 2 else ""
+                png = iconset / f"icon_{size}x{size}{suffix}.png"
+                subprocess.run(
+                    ["sips", "-s", "format", "png", "-Z", str(size * scale), source, "--out", png],
+                    check=True, stdout=subprocess.DEVNULL,
+                )
+        subprocess.run(["iconutil", "-c", "icns", iconset, "-o", destination], check=True)
 
 
 def build(gallery=False, destination=None):
@@ -55,6 +76,8 @@ def build(gallery=False, destination=None):
     resources.mkdir(exist_ok=True)
     shutil.copyfile(ROOT.parent / "LICENSE", resources / "LICENSE")
     if not gallery:
+        plist["CFBundleIconFile"] = "AppIcon.icns"
+        build_icon(resources / plist["CFBundleIconFile"])
         shutil.copyfile(ROOT.parent / "src/dsp/neural/LICENSE-nam-rs", resources / "LICENSE-nam-rs")
     (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
     subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)

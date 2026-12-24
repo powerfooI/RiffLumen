@@ -48,6 +48,9 @@ def verify(app, work):
     subprocess.run(["codesign", "--verify", "--strict", app], check=True)
     contents = app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
+    icon = contents / "Resources" / "AppIcon.icns"
+    if info.get("CFBundleIconFile") != icon.name or not icon.is_file():
+        raise RuntimeError("Missing application icon")
     strings = contents / "Resources" / "zh-Hans.lproj" / "InfoPlist.strings"
     key = "NSMicrophoneUsageDescription"
     if not info.get(key) or key not in strings.read_text(encoding="utf-8"):

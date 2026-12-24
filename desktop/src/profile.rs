@@ -215,7 +215,8 @@ pub fn run() -> Result<()> {
         None,
         true,
     );
-    Application::new().run(move |cx| {
+    let app = Application::new().with_assets(rifflumen_ui::BrandAssets);
+    app.run(move |cx| {
         let window = open_studio(cx, rig, !layout);
         if layout {
             // An occluded window may not receive display callbacks. Build a

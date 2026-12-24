@@ -56,23 +56,6 @@ impl Pen<'_> {
     }
 }
 
-pub fn logo() -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        |b, _, window, _| {
-            let mut p = Pen {
-                w: window,
-                origin: b.origin,
-            };
-            for (i, h) in [9., 19., 31., 13., 24., 14., 7.].into_iter().enumerate() {
-                p.rect([i as f32 * 5., (32. - h) * 0.5, 3., h], 1.5, rgb(GOLD));
-            }
-        },
-    )
-    .w(px(33.))
-    .h(px(32.))
-}
-
 /// Rotary control with a neutral marker and a lit arc. Large and compact
 /// variants share the same angular scale and pointer coordinates.
 pub(crate) fn dial(

@@ -1,6 +1,6 @@
-# RiffLumen user manual
+# RiffLumen terminal reference
 
-[Quick start](../README.md) · [Ampero II Stomp](ampero.md) · [DAW plug-ins](plugins.md)
+[User guide](guide.md) &emsp; [中文使用指南](guide.zh-CN.md) &emsp; [Quick start](tui.md#quick-start) &emsp; [STRIKE preset](ampero.md#strike-preset) &emsp; [DAW plug-ins](plugins.md)
 
 ## Language
 
@@ -32,6 +32,10 @@ Only one terminal per library writes automatic session files. If you start with 
 
 Monitoring, recording and backing playback always start stopped. Check the restored level before pressing **Space**. If a device or channel is unavailable, the app uses its usual selection for that endpoint and drops any positive saved master boost. If session loading fails, including when a model is missing, RiffLumen keeps the startup board, drops any positive saved boost and disables autosave for that run to preserve the original file. Restore the missing asset before restarting, or move the unreadable session file aside to start fresh. You can still save individual presets with **S**. A preset or model chosen at the command line overrides the saved board. Use `--gain 0` to start at unity. Exports, imports, plug-ins and offline rendering ignore the session file.
 
+### Input settings shared with the desktop app
+
+The terminal restores input EQ and global locks from the same library. If several presets sound different after a guitar change, check the board status. Press **Ctrl+G** to reset the live EQ and release all locks. This leaves the saved guitar profiles and presets intact. To recall a guitar or edit its saved settings, quit the terminal and open [F4 → Instruments](studio.md#instrument-profiles) in the desktop app.
+
 ## Monitoring and routing
 
 Check the selected devices and channels before you start. Use the same audio interface for input and output when possible to avoid drift between independent clocks. RiffLumen captures one instrument channel and processes it in stereo. Selecting a final unpaired output channel downmixes the signal to mono. All other output channels are silent.
@@ -49,6 +53,7 @@ Check the selected devices and channels before you start. Use the same audio int
 | N / F8 | Toggle loudness matching in the monitor. |
 | H / F9 | Show the performance page. In Practice, H still taps tempo. |
 | Ctrl+Z / Ctrl+Y | Undo / redo the last board change. |
+| Ctrl+G | Reset live input EQ and release all global locks. |
 | Tab and Shift+Tab | Cycle through the four macro controls. |
 | [ ] or mouse wheel | Adjust a control. Click its title or press Enter to toggle it. |
 | B and E | Toggle global bypass and ambience respectively. |

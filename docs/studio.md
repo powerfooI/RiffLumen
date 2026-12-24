@@ -4,9 +4,9 @@ In RiffLumen Desktop press **F4** or click the lower left block next to the mete
 
 ## Global locks
 
-1. Start with a familiar preset. Turn on a switch to hold its settings. Move a slider to adjust the held value. The footer shows the active count.
+1. Start with a familiar preset. Turn on a switch to hold its settings. Move a slider to adjust the held value. The footer shows the matching instrument name or the active lock count.
 2. Switch presets, scenes or A/B sides. The held controls stay in effect. Saving a preset keeps its own pedal settings. Changes to a replaced pedal become audible when you release the lock.
-3. Turn off one switch or choose **Release all** to hear the current preset again. Bypass temporarily skips the locks too. The terminal board shows a notice and **Ctrl+G** releases all locks.
+3. Turn off a switch or choose **Release all** to return those controls to the preset. The instrument EQ stays active until you choose **Instruments → Flat**. **Bypass** temporarily skips both the EQ and locks.
 
 | Control | What you hear |
 | --- | --- |
@@ -32,13 +32,26 @@ The desktop and terminal restore the last applied format from the session. Expli
 
 Use **F4 → Instruments** to save up to 32 guitars or basses in the current library. Each profile has its own input trim, compensation EQ and global locks. You can also link a default preset and keep a private chain for the same instrument.
 
+For a walkthrough with two guitars, see chapters 09–10 in [English](desktop-guide.md#09-save-input-and-eq-for-each-guitar) or [简体中文](desktop-guide.zh-CN.md#09-为每把琴保存输入和-eq).
+
 ### Set up a guitar
 
-1. In **F4 → Global locks**, turn on **Input trim**. Open **F9** and play as hard as you normally would. Apply the suggested trim or adjust it manually. Lock the gate, transpose or doubler if you want that setting to follow the guitar.
+1. In **F4 → Global locks**, turn on **Input trim**. With monitoring on and bypass off, press **F9**, then **G**. Play for three seconds at your usual intensity. Choose **Set input** to apply the suggested trim or adjust it manually. Lock the gate, transpose or doubler if you want that setting to follow the guitar.
 2. Open **F4 → Instruments**. Adjust **Input EQ** while listening. The 120 Hz and 5 kHz shelves control the low and high ends. The 400 Hz and 1.6 kHz bands shape the mids. Each slider covers ±12 dB. Start with small changes, such as −2 dB at 400 Hz for a pickup that sounds too thick. Double-click a slider to reset it or choose **Flat** to reset all four.
-3. Click **Save new** and enter a unique name of up to 48 characters. This activates the profile and holds the current input trim even if it was unlocked. New and older profiles start in **Keep tone** mode.
+3. Click **Save new** and enter a unique name of up to 48 characters. This activates the profile and holds the current input trim even if it was unlocked. New profiles start in **Keep tone** mode. Profiles created before input EQ was added start with flat EQ and no linked sound.
 
 The upper panel always controls the live input. The EQ runs before the gate, transpose and pedalboard. It uses no pedal slots and stays in place across preset changes. **Bypass** skips it. **Global locks → Release all** leaves the EQ in place. Use **Flat** to clear it. In the terminal, **Ctrl+G** clears both the live EQ and global locks. The saved profiles stay intact.
+
+### Edit one guitar without changing another
+
+The top sliders change what you hear. Clicking a name in the list changes the details on the right. Check that name before you confirm a save.
+
+| What you want to keep | Action |
+| --- | --- |
+| Another guitar with its own settings | Choose **Save new** and give it a different name. To start from scratch, release the locks and reset the EQ before calibrating. |
+| New trim, EQ or lock settings for an existing guitar | Choose **Update input & EQ**. The preset link and private chain stay intact. |
+| Changes to the board for this guitar alone | Choose **Save chain** and confirm. This replaces the private copy for the inspected guitar. |
+| Changes for every guitar linked to a local preset | Save the modified local preset with **Overwrite**. Linked profiles pick it up the next time you load them in **Preset** mode. |
 
 ### Choose what happens on Load
 
@@ -50,9 +63,15 @@ Click a name to inspect its saved settings without changing the sound. In the de
 | Preset | Select a factory or local preset in the library, then click **Link current**. | The latest saved version of that preset. Save any edits you want to include first. Renaming the preset in RiffLumen updates the link. |
 | My chain | Edit the board, return to **Instruments**, select the guitar and click **Save chain**. | An independent snapshot of A, B, POST, routing, scenes and controller assignments, including unsaved edits. Choose **Save chain** again to replace it. |
 
-Changing modes keeps both saved choices. A preset and a private chain play separately. Master volume, audio devices and sample rate stay unchanged. The **Active** badge means the current input settings match that profile. **Update input & EQ** copies the live trim, EQ and locks to the inspected guitar while preserving its preset link and chain.
+Changing modes keeps both saved choices. Only the selected mode runs when you click **Load**. Master volume, audio devices and sample rate stay unchanged. **Active** means the current input settings match the profile. You can still switch to a different board while that badge is visible.
 
-Keep referenced NAM and IR files available. If preparation fails or you press **Esc** during loading, the previous sound and input settings stay in place. Use **Keep tone** to load the guitar while repairing a missing link. Removing a link or chain keeps the original files. Deleting a profile leaves the current sound in place.
+### If a sound does not load
+
+- **Link current is dimmed.** Select a factory or local preset in the library. After loading a private chain, use **Save copy** first if you want to turn it into a library preset.
+- **The wrong sound loads.** Check **On recall** and the selected guitar name. Linking a preset or saving a chain switches the mode for the next load.
+- **A model or cabinet is missing.** Keep referenced NAM and IR files available. If preparation fails or you press **Esc** during loading, the previous sound and input settings stay in place. Use **Keep tone** to load the guitar while repairing a missing link.
+
+Use **×** beside the link or snapshot to remove it. Removing the option selected for recall switches the profile to **Keep tone**. Deleting a profile leaves the current sound and original files in place.
 
 ## Four-band parametric equalizer
 

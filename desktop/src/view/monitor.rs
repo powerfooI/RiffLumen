@@ -68,7 +68,7 @@ impl Studio {
             .pr_5()
             .child(
                 row()
-                    .gap_3()
+                    .gap_2()
                     .pl_5()
                     .w(px(214.))
                     .flex_shrink_0()
