@@ -28,7 +28,7 @@ impl Studio {
                 ProgramSlot::Occupied(board) => (
                     board.name.as_str(),
                     format!(
-                        "{} FX   ·   {:+} dB",
+                        "{} FX   |   {:+} dB",
                         board.pedals().count(),
                         board.level_db
                     ),

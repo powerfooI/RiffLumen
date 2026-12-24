@@ -259,7 +259,7 @@ impl Studio {
                 col()
                     .gap_3()
                     .child(label(
-                        r.text("Buffer size · frames", "缓冲区 · 帧"),
+                        r.text("Buffer size (frames)", "缓冲区（帧）"),
                         14.,
                         SOFT,
                     ))

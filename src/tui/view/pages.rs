@@ -60,7 +60,7 @@ impl Screen<'_> {
                 y,
                 width - 32,
                 &format!(
-                    "{}    ·    {} FX    ·    MASTER {:+} dB",
+                    "{}    |    {} FX    |    MASTER {:+} dB",
                     p.session.board().name,
                     p.session.board().pedals().count(),
                     p.session.master_db()
@@ -106,14 +106,10 @@ impl Screen<'_> {
                     let bands = r.hz > 0 && !b.is_empty();
                     for (offset, label, units, tint) in [
                         (0, "IN  →  PRE", shared, AMBER),
-                        (3, if bands { "┌  A   ·   LOW" } else { "┌  A" }, a, JADE),
+                        (3, if bands { "┌  A   LOW" } else { "┌  A" }, a, JADE),
                         (
                             6,
-                            if bands {
-                                "└  B   ·   HIGH"
-                            } else {
-                                "└  B"
-                            },
+                            if bands { "└  B   HIGH" } else { "└  B" },
                             b.as_slice(),
                             LILAC,
                         ),

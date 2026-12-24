@@ -13,7 +13,7 @@ pub(super) fn page(report: &Report) -> String {
     };
     let mut page = format!(
         r#"<h1>Tone regression</h1>
-    <p>{} Hz · {} frames · {} presets · {} renders · {} build</p>
+    <p>{} Hz | {} frames | {} presets | {} renders | {} build</p>
     <section><h2 class="{style}">{status}</h2>
     <p>Each signal runs for two seconds followed by two seconds of decay. Open a preset for levels and DSP timings.</p>"#,
         data.rate,
@@ -27,12 +27,12 @@ pub(super) fn page(report: &Report) -> String {
         }
     );
     for name in &report.missing {
-        write!(page, "<div class=a>Missing preset · {}</div>", escape(name)).unwrap();
+        write!(page, "<div class=a>Missing preset | {}</div>", escape(name)).unwrap();
     }
     for case in report.cases.iter().filter(|c| !c.changes.is_empty()) {
         write!(
             page,
-            "<div class=a>{} · {} · {}</div>",
+            "<div class=a>{} | {} | {}</div>",
             escape(&case.preset),
             case.probe.name(),
             case.changes.join(", ")
@@ -47,9 +47,9 @@ pub(super) fn page(report: &Report) -> String {
     let late: usize = report.cases.iter().map(|c| c.timing.over_budget).sum();
     write!(
         page,
-        r#"<p>Slowest P99 {worst:.1} µs of {:.1} µs per block · Late blocks {late}.
+        r#"<p>Slowest P99 {worst:.1} µs of {:.1} µs per block | Late blocks {late}.
         Offline DSP timing excludes device latency and never affects the verdict.</p>
-        <a href="report.json">Measurements</a> · <a href="baseline.json">Audio baseline</a></section>"#,
+        <a href="report.json">Measurements</a> | <a href="baseline.json">Audio baseline</a></section>"#,
         report.budget_us
     ).unwrap();
     if report.cases.iter().any(|c| c.file.is_some()) {
@@ -72,7 +72,7 @@ pub(super) fn page(report: &Report) -> String {
         let title = escape(name);
         write!(
             page,
-            r#"<section><details {open}><summary style="cursor:pointer"><strong>{title}</strong> · <span class="{style}">{result}</span></summary>
+            r#"<section><details {open}><summary style="cursor:pointer"><strong>{title}</strong> | <span class="{style}">{result}</span></summary>
             <table><thead><tr><th>Signal</th><th>Peak dBFS</th><th>RMS</th><th>LUFS</th>
             <th>Side</th><th>THD %</th><th>P99 µs</th><th>Late</th></tr></thead><tbody>"#
         ).unwrap();

@@ -10,7 +10,7 @@ impl Studio {
             let color = [MINT, LILAC][i];
             let name = if let Some(p) = m.model {
                 format!(
-                    "{}  ·  {}  ·  {} cm",
+                    "{}  |  {}  |  {} cm",
                     CABS[p.cabinet as usize], MICS[p.mic as usize], p.cm
                 )
             } else {

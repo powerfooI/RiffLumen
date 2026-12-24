@@ -99,8 +99,8 @@ labels! {
     match_label: "Match", "响度匹配";
     match_failed: "Loudness analysis failed", "响度分析失败";
     matching_detail: "Match reduces the louder side in the monitor only. Recordings retain their levels.", "仅衰减较响一侧的监听音量，录音保留原始电平。";
-    synth_reference: "Plucked reference  ·  2 s", "合成拨弦参考  ·  2 秒";
-    dry_reference: "Dry take  ·  first 6 s max", "干声参考  ·  最长取前 6 秒";
+    synth_reference: "Plucked reference  |  2 s", "合成拨弦参考  |  2 秒";
+    dry_reference: "Dry take  |  first 6 s max", "干声参考  |  最长取前 6 秒";
     trim: "Monitor trim", "监听补偿";
     estimate: "Estimated level", "估算响度";
     perf_detail: "P99 covers the last 256 active callbacks per stream. Queue fill is sampled after writing.", "P99 按每路最近 256 次活动回调计算。队列占用在每次写入后采样。";
@@ -121,7 +121,7 @@ labels! {
     device_xrun: "Device", "设备报告";
     xrun_short: "Full/Empty/Device", "写满/缺帧/设备";
     perf_short: "P99 over 256 active callbacks", "P99 统计最近 256 次活动回调";
-    limit_warn: "Sustained limiting · lower MASTER", "持续限幅，请调低 MASTER";
+    limit_warn: "Sustained limiting, lower MASTER", "持续限幅，请调低 MASTER";
     search_label: "Search", "搜索";
     shelf_all: "All", "全部";
     shelf_fav: "Favorites", "收藏";
@@ -138,8 +138,8 @@ labels! {
     insert: "+ Add", "+ 插入";
     release: "Drop", "松开放置";
     moving: "Moving", "移动中";
-    mix_idle: "B mix · inactive", "B mix · 待启用";
-    a_only: "A ONLY · B inactive", "A ONLY  ·  B 待启用";
+    mix_idle: "B mix (inactive)", "B mix（待启用）";
+    a_only: "A ONLY (B inactive)", "A ONLY（B 待启用）";
     dynamics: "Dynamics", "动态";
     drives: "Drive", "驱动";
     amps: "Amps", "箱头";
@@ -157,14 +157,14 @@ labels! {
     no_results: "No matches", "无匹配结果";
     clean: "Bright clean", "明亮清音";
     crunch: "Classic overdrive", "经典过载";
-    lead: "Lead · dual echo", "主音 · 双回声";
+    lead: "Lead / dual echo", "主音 / 双回声";
     space_preset: "Wide ambience", "宽阔空间";
-    strike: "2204 · dual delay · hall", "2204 · 双延迟 · 音乐厅";
-    bass: "Bass · parallel DI", "贝斯 · 并联直通";
+    strike: "2204 / dual delay / hall", "2204 / 双延迟 / 音乐厅";
+    bass: "Bass / parallel DI", "贝斯 / 并联直通";
     glass: "Clean chorus", "清音合唱";
     heavy: "Heavy distortion", "重型失真";
-    swell: "Tremolo · long reverb", "摇音 · 长混响";
-    dual: "Two amps · stereo", "双箱头 · 立体声";
+    swell: "Tremolo / long reverb", "摇音 / 长混响";
+    dual: "Two amps / stereo", "双箱头 / 立体声";
     decoding: "Decoding track…", "正在解码伴奏…";
     tune_note: "Play one note at a time.", "请弹奏单音";
     gain_tip: "Measure again after changing gain.", "调整输入增益后请重新测量";
@@ -187,18 +187,18 @@ labels! {
 }
 
 messages! {
-    resume_error(error: impl Display): "Resume failed · Autosave off · {error}", "恢复失败 · 已停用自动保存 · {error}";
+    resume_error(error: impl Display): "Resume failed. Autosave off. {error}", "恢复失败，已停用自动保存。{error}";
     level_gap(value:f32): "Level difference  {value:.1} LU", "原始响度差  {value:.1} LU";
     master_range(limit: i32): "Master volume ±{limit} dB", "调节总音量 ±{limit} dB";
-    drop_target(lane: &str, position: usize): "{lane}   Slot {position:02}   ·   Drop here", "{lane}   第 {position:02} 位   ·   松开放置";
+    drop_target(lane: &str, position: usize): "{lane}   Slot {position:02}   |   Drop here", "{lane}   第 {position:02} 位   |   松开放置";
     user_slot(slot: usize): "Plug-in User {slot}", "插件 User {slot}";
     insert_at(lane: &str, pos: usize): "{lane}  Insert {pos:02}", "{lane}  插入 {pos:02}";
     replace_at(lane: &str, pos: usize): "{lane}  Replace {pos:02}", "{lane}  替换 {pos:02}";
     results(count: usize): "Results {count}", "{count} 项";
-    home_readonly(error: impl Display): "Cannot write to library · {error}", "音色库不可写 · {error}";
+    home_readonly(error: impl Display): "Cannot write to library. {error}", "音色库不可写。{error}";
     saved(path: impl Display): "Saved  {path}", "已保存  {path}";
-    saved_slot(slot: usize): "Saved to User {slot} · Reload the plug-in to apply", "已写入插件 User {slot} · 重新载入插件后生效";
-    loaded(name: &str, trim: i16): "Loaded {name} · {trim:+} dB", "已载入 {name} · {trim:+} dB";
+    saved_slot(slot: usize): "Saved to User {slot}. Reload the plug-in to apply.", "已写入插件 User {slot}，重新载入插件后生效";
+    loaded(name: &str, trim: i16): "Loaded {name} ({trim:+} dB)", "已载入 {name}（{trim:+} dB）";
     invalid_choice(kind: &str, options: String): "Choose a value for {kind} from {options}.", "{kind} 请选择 {options}";
     imported(path: impl Display): "Imported {path}", "已导入 {path}";
     packed(path: impl Display): "Packed {path}", "已打包 {path}";

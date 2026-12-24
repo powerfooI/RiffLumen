@@ -822,8 +822,8 @@ impl Rig {
                     if protected {
                         self.message = self
                             .text(
-                                "Read only · Save a copy to keep edits",
-                                "只读会话 · 请保存副本以保留修改",
+                                "Read only. Save a copy to keep edits.",
+                                "只读会话，请保存副本以保留修改",
                             )
                             .into();
                     }

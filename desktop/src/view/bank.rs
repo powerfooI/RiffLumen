@@ -128,7 +128,7 @@ impl Studio {
                             .iter()
                             .map(|p| p.name)
                             .collect::<Vec<_>>()
-                            .join(" · ");
+                            .join(" | ");
                         tile.tooltip(ui::tooltip(format!("{}    /    {params}", kind.name())))
                     });
                 cells = cells.child(cell);

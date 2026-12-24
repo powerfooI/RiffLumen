@@ -3,6 +3,7 @@ mod assets;
 pub(crate) mod bank;
 mod cabinet;
 mod chain;
+pub(crate) mod devices;
 pub(crate) mod diagnostics;
 mod eq;
 mod instruments;
@@ -120,109 +121,32 @@ impl Studio {
             .child(self.save_controls(cx))
     }
 
-    fn dialog(&self, cx: &mut Context<Self>) -> Div {
+    fn recovery_dialog(&self, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
-        let mut content = ui::dialog_panel();
-        if r.needs_recovery() {
-            content = content
-                .child(strong(r.language.recovery_title(), 18., FG))
-                .child(label(r.language.recovery_note(), 14., DIM))
-                .child(
-                    row()
-                        .gap_2()
-                        .child(button(
-                            "restore",
-                            r.text("Restore", "恢复编辑"),
-                            MINT,
-                            Action::Recover(true),
-                            cx,
-                        ))
-                        .child(button(
-                            "discard",
-                            r.text("Discard copy", "丢弃恢复副本"),
-                            RED,
-                            Action::Recover(false),
-                            cx,
-                        ))
-                        .child(label(r.text("⌘W to defer", "⌘W 暂不处理"), 12., DIM)),
-                );
-            if !r.message.is_empty() {
-                content = content.child(div().text_color(rgb(GOLD)).child(r.message.clone()));
-            }
-        } else if let Some(input) = self.routing {
-            let (devices, selection) = if input {
-                (r.session.inputs(), r.session.input())
-            } else {
-                (r.session.outputs(), r.session.output())
-            };
-            content = content.child(
+        let mut content = ui::dialog_panel()
+            .child(strong(r.language.recovery_title(), 18., FG))
+            .child(label(r.language.recovery_note(), 14., DIM))
+            .child(
                 row()
-                    .justify_between()
-                    .child(strong(
-                        if input {
-                            r.text("Audio input", "音频输入")
-                        } else {
-                            r.text("Audio output", "音频输出")
-                        },
-                        18.,
-                        FG,
+                    .gap_2()
+                    .child(button(
+                        "restore",
+                        r.text("Restore", "恢复编辑"),
+                        MINT,
+                        Action::Recover(true),
+                        cx,
                     ))
-                    .child(
-                        ui::button(
-                            "close",
-                            Icon::Close.before("Esc"),
-                            DIM,
-                            true,
-                            cx.listener(|s, _, _, cx| {
-                                s.routing = None;
-                                cx.notify()
-                            }),
-                        )
-                        .bg(rgb(SURFACE)),
-                    ),
+                    .child(button(
+                        "discard",
+                        r.text("Discard copy", "丢弃恢复副本"),
+                        RED,
+                        Action::Recover(false),
+                        cx,
+                    ))
+                    .child(label(r.text("⌘W to defer", "⌘W 暂不处理"), 12., DIM)),
             );
-            let mut list = col().id("routes").overflow_y_scroll().min_h_0().gap_1();
-            if devices.is_empty() {
-                list = list.child(label(r.language.no_device(), 14., DIM));
-            }
-            for (device, d) in devices.iter().enumerate() {
-                let n = if input {
-                    d.channels
-                } else {
-                    d.channels.div_ceil(2)
-                };
-                for channel in 0..n {
-                    let active = (device, channel) == (selection.index, selection.channel);
-                    list = list.child(
-                        row()
-                            .id(("route", device * 65536 + channel))
-                            .px_3()
-                            .h(px(39.))
-                            .gap_2()
-                            .flex_shrink_0()
-                            .rounded_md()
-                            .justify_between()
-                            .cursor_pointer()
-                            .bg(rgb(if active { WARM } else { TILE }))
-                            .hover(|s| s.bg(rgb(EDGE)))
-                            .child(
-                                label(d.name.clone(), 14., if active { GOLD } else { FG })
-                                    .min_w_0()
-                                    .truncate(),
-                            )
-                            .child(mono(
-                                monitor::channel_label(input, channel, d.channels),
-                                13.,
-                                if active { GOLD } else { DIM },
-                            ))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                s.routing = None;
-                                s.apply(Action::Route(input, device, channel), cx)
-                            })),
-                    );
-                }
-            }
-            content = content.child(list);
+        if !r.message.is_empty() {
+            content = content.child(div().text_color(rgb(GOLD)).child(r.message.clone()));
         }
         ui::dialog(content)
     }
@@ -395,8 +319,14 @@ impl Render for Studio {
             .when(self.rig.audition.is_some(), |s| {
                 s.child(self.audition_dialog(cx))
             })
-            .when(self.rig.needs_recovery() || self.routing.is_some(), |s| {
-                s.child(self.dialog(cx))
+            .map(|root| {
+                if self.rig.needs_recovery() {
+                    root.child(self.recovery_dialog(cx))
+                } else if let Some(picker) = &self.device_picker {
+                    root.child(picker.dialog(&self.rig, cx))
+                } else {
+                    root
+                }
             })
     }
 }

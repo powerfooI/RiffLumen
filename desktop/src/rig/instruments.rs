@@ -71,25 +71,25 @@ impl Rig {
             }
             Bind(i) => (
                 self.text("Link default preset?", "绑定默认预设？").into(),
-                format!("{}  ·  {}\n{}", name(i)?, self.session.saved().name,
+                format!("{} — {}\n{}", name(i)?, self.session.saved().name,
                     self.text("Load the saved preset with this instrument. Unsaved edits are excluded.",
                         "调用这把琴时载入已保存的版本，不含未保存的编辑。")),
                 None,
             ),
             Unbind(i) => (
                 self.text("Unlink preset?", "解除预设绑定？").into(),
-                format!("{}  ·  {}", name(i)?, self.text("The original preset is kept.", "保留原预设文件。")), None,
+                format!("{} — {}", name(i)?, self.text("The original preset is kept.", "保留原预设文件。")), None,
             ),
             CaptureChain(i) => (
                 self.text("Save instrument chain?", "保存专属效果器链？").into(),
-                format!("{}  ·  {}\n{}", name(i)?, self.session.board().name,
+                format!("{} — {}\n{}", name(i)?, self.session.board().name,
                     self.text("Replace the private chain with the current board and load it on recall. Keep referenced files in place.",
                         "用当前面板覆盖专属链，调用时自动载入。请保留引用的 NAM 和 IR 文件。")),
                 None,
             ),
             ClearChain(i) => (
                 self.text("Delete instrument chain?", "删除专属效果器链？").into(),
-                format!("{}  ·  {}", name(i)?, self.text("Keep the current board and the original files.", "保留当前面板与原始文件。")), None,
+                format!("{} — {}", name(i)?, self.text("Keep the current board and the original files.", "保留当前面板与原始文件。")), None,
             ),
             Rename(i) => (
                 self.text("Rename instrument", "重命名乐器").into(),
@@ -103,7 +103,7 @@ impl Rig {
             Update(i) => (
                 self.text("Update instrument?", "更新乐器档案？").into(),
                 format!(
-                    "{}  ·  {}",
+                    "{} — {}",
                     name(i)?,
                     self.text(
                         "Update input, EQ and locks. Keep the saved preset link and chain.",
@@ -115,7 +115,7 @@ impl Rig {
             Remove(i) => (
                 self.text("Delete instrument?", "删除乐器档案？").into(),
                 format!(
-                    "{}  ·  {}",
+                    "{} — {}",
                     name(i)?,
                     self.text(
                         "Current monitoring settings will stay in place.",

@@ -145,8 +145,8 @@ impl Studio {
                     .child(div().flex_1())
                     .child(label(
                         r.text(
-                            "Before effects · Double-click to reset",
-                            "效果链前生效 · 双击恢复默认值",
+                            "Before effects. Double-click to reset.",
+                            "效果链前生效，双击恢复默认值",
                         ),
                         12.,
                         DIM,
@@ -197,7 +197,7 @@ impl Studio {
         let snapshot = profile
             .chain
             .as_ref()
-            .map(|p| format!("{}  ·  {} FX", p.name, p.pedals().count()));
+            .map(|p| format!("{}  |  {} FX", p.name, p.pedals().count()));
         let mut detail = ui::panel()
             .flex_1()
             .min_w_0()

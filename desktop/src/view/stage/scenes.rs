@@ -18,7 +18,7 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(mono(format!("0{}  ·  F{}", i + 1, i + 10), 12., tint))
+                    .child(mono(format!("0{}  |  F{}", i + 1, i + 10), 12., tint))
                     .when(current, |v| {
                         v.child(status_label(r.text("Current", "当前"), tint))
                     }),

@@ -100,9 +100,9 @@ impl Studio {
         let selected = t.path() == Some(path) && t.reamp() == reamp;
         let enabled = !t.decoding() && !(files.takes && r.recording());
         let detail = if reamp {
-            r.text("DRY  ·  Reamp", "干声  ·  重放至效果链")
+            r.text("DRY  /  Reamp", "干声  /  重放至效果链")
         } else if files.takes {
-            r.text("WET  ·  Playback", "湿声  ·  直接播放")
+            r.text("WET  /  Playback", "湿声  /  直接播放")
         } else {
             path.extension()
                 .and_then(|s| s.to_str())

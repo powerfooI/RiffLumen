@@ -274,7 +274,7 @@ pub fn run(bank: &str, out: &Path, opts: &[String]) -> Result<()> {
     report::save(out, &report, view::page(&report))?;
     let status = report.verdict();
     println!(
-        "{} presets · {} renders · {status} · {}",
+        "{} presets | {} renders | {status} | {}",
         report.measured.tones.len(),
         report.cases.len(),
         out.join("index.html").display()
@@ -287,14 +287,14 @@ pub fn run(bank: &str, out: &Path, opts: &[String]) -> Result<()> {
             .take(20)
         {
             eprintln!(
-                "{} · {} · {}",
+                "{} | {} | {}",
                 case.preset,
                 case.probe.name(),
                 case.changes.join(", ")
             );
         }
         for id in report.missing.iter().take(20) {
-            eprintln!("Missing preset · {id}");
+            eprintln!("Missing preset | {id}");
         }
         return Err("Tone regression. Inspect the report before updating the baseline.".into());
     }

@@ -135,7 +135,7 @@ impl Screen<'_> {
         let right = pad + w;
         let dirty = if p.session.dirty() { " *" } else { "" };
         let description = format!(
-            "{}{dirty}   ·   {} / {MAX_PEDALS} FX",
+            "{}{dirty}   |   {} / {MAX_PEDALS} FX",
             preset.name,
             preset.pedals().count()
         );

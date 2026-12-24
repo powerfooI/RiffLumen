@@ -194,8 +194,8 @@ impl Studio {
                     .when(!parallel, |s| {
                         s.child(label(
                             r.text(
-                                "Drag to reorder  ·  Right-click for actions",
-                                "拖动调整顺序  ·  点击指示灯旁通  ·  右键更多操作",
+                                "Drag to reorder. Right-click for actions.",
+                                "拖动调整顺序，点击指示灯旁通，右键查看更多操作",
                             ),
                             12.,
                             SOFT,

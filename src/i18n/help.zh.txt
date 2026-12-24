@@ -1,4 +1,4 @@
-RiffLumen · 吉他与贝斯综合效果器
+RiffLumen — 吉他与贝斯综合效果器
 
   rifflumen [--lang en|zh] [--factory 1..10 | --preset board.json | --nam amp.nam --ir cab.wav]
   rifflumen --strike [--nam head.nam] [--ir cab.wav]

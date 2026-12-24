@@ -97,7 +97,7 @@ impl Rig {
             Record => {
                 if let Some(seconds) = session.toggle_recording(&self.home.join("takes"))? {
                     self.message = format!(
-                        "{}  ·  {seconds:.1} s",
+                        "{}  |  {seconds:.1} s",
                         self.text("Saved dry and wet takes", "已保存干声与湿声")
                     );
                 }

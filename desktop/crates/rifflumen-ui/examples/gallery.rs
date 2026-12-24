@@ -285,8 +285,8 @@ impl Gallery {
             .child(knobs)
             .child(row().justify_center().child(label(
                 self.text(
-                    "Drag vertically to adjust   ·   Double-click to reset",
-                    "上下拖动旋钮调节数值   ·   双击恢复默认值",
+                    "Drag vertically to adjust. Double-click to reset.",
+                    "上下拖动旋钮调节数值，双击恢复默认值",
                 ),
                 12.,
                 DIM,
@@ -560,8 +560,8 @@ impl Render for Gallery {
                             .child(div().size(px(7.)).rounded_full().bg(rgb(self.accent())))
                             .child(label(
                                 self.text(
-                                    "Demo values only   ·   Audio devices are closed",
-                                    "仅使用演示数据   ·   未打开音频设备",
+                                    "Demo values only. Audio devices are closed.",
+                                    "仅使用演示数据，未打开音频设备",
                                 ),
                                 12.,
                                 DIM,

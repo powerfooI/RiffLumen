@@ -108,7 +108,7 @@ impl Studio {
         self.overlays.menu.is_none()
             && self.overlays.choice.is_none()
             && self.overlays.prompt.is_none()
-            && self.routing.is_none()
+            && self.device_picker.is_none()
             && !self.rig.needs_recovery()
     }
     pub(super) fn save_controls(&self, cx: &mut Context<Self>) -> Div {
@@ -263,7 +263,8 @@ impl Studio {
     }
     pub(crate) fn open_prompt(&mut self, form: Form, w: &mut Window, cx: &mut Context<Self>) {
         let r = &self.rig;
-        if r.needs_recovery() || self.routing.is_some() || r.loading() || r.audition.is_some() {
+        if r.needs_recovery() || self.device_picker.is_some() || r.loading() || r.audition.is_some()
+        {
             return;
         }
         if matches!(form, Form::SaveAs | Form::Rename | Form::Overwrite) && !r.can_save() {
@@ -424,7 +425,7 @@ impl Studio {
                     format!(
                         "{min} – {max} {}{}",
                         spec.unit,
-                        if off.is_some() { "   ·   OFF" } else { "" }
+                        if off.is_some() { "   |   OFF" } else { "" }
                     )
                 };
                 let current = fx.values[i];
@@ -547,7 +548,7 @@ impl Studio {
         )
     }
     pub(super) fn draw_overlays(&self, root: Div, cx: &mut Context<Self>) -> Div {
-        if self.rig.needs_recovery() || self.routing.is_some() {
+        if self.rig.needs_recovery() || self.device_picker.is_some() {
             return root;
         }
         if let Some(p) = &self.overlays.prompt {

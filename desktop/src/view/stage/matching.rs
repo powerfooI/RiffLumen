@@ -286,8 +286,8 @@ impl Studio {
                     ))
                     .child(mono(
                         r.text(
-                            "WAV    ·    0.5–30 s    ·    Mono / Stereo",
-                            "WAV    ·    0.5–30 秒    ·    单声道 / 立体声",
+                            "WAV    |    0.5–30 s    |    Mono / Stereo",
+                            "WAV    |    0.5–30 秒    |    单声道 / 立体声",
                         ),
                         12.,
                         BLUE,

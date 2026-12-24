@@ -226,7 +226,7 @@ impl Rig {
                     } = feedback
                     {
                         r.message = format!(
-                            "IR   ·   {} Hz   ·   {} taps   ·   {trim:+} dB",
+                            "IR   |   {} Hz   |   {} taps   |   {trim:+} dB",
                             info.rate, info.taps
                         );
                     }

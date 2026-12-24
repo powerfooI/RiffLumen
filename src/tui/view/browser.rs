@@ -44,7 +44,7 @@ impl Screen<'_> {
                 w,
                 &input_text(
                     &format!(
-                        "{destination}  ·  {}     / {q}",
+                        "{destination}  |  {}     / {q}",
                         self.lang.results(t.catalog.len())
                     ),
                     w,
@@ -57,7 +57,7 @@ impl Screen<'_> {
                 y + 1,
                 w,
                 &format!(
-                    "{}    ·    / {}",
+                    "{}    |    / {}",
                     self.lang.results(t.catalog.len()),
                     self.lang.search_label()
                 ),
@@ -69,7 +69,7 @@ impl Screen<'_> {
                 y + 1,
                 w,
                 &format!(
-                    "{destination}  ·  {}   {}",
+                    "{destination}  |  {}   {}",
                     self.lang.results(t.catalog.len()),
                     dir.display()
                 ),
