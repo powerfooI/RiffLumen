@@ -158,13 +158,7 @@ impl Studio {
             .mx_5()
             .mb_4()
             .gap_3()
-            .child(header.child(button(
-                "close-setup",
-                Icon::Close.before("Esc"),
-                DIM,
-                Action::Back,
-                cx,
-            )));
+            .child(header.child(self.close_button("close-setup", cx)));
         if r.page == Page::Instruments {
             return body.child(self.instrument_page(short, cx));
         }

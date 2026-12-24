@@ -99,7 +99,11 @@ impl Studio {
             .child(div().flex_1())
             .child(button(
                 "midi-close",
-                r.text("Esc   Close", "Esc   关闭"),
+                if r.midi.controller.learn.is_some() {
+                    r.text("Close", "关闭").into()
+                } else {
+                    ui::shortcut(r.text("Close", "关闭"), "Esc")
+                },
                 DIM,
                 Action::Back,
                 cx,
@@ -219,7 +223,7 @@ impl Studio {
                     .child(
                         button(
                             "midi-scenes",
-                            r.text("V   Scenes", "V   场景"),
+                            ui::shortcut(r.text("Scenes", "场景"), "V"),
                             LILAC,
                             Action::Stage(crate::rig::Cue::Scenes),
                             cx,
@@ -251,9 +255,9 @@ impl Studio {
         };
         let assigned = target.number(board).is_some();
         let title = if learning {
-            r.text("Cancel", "取消")
+            ui::shortcut(r.text("Cancel", "取消学习"), "Esc")
         } else {
-            r.text("Z   Learn", "Z   学习")
+            ui::shortcut(r.text("MIDI Learn", "学习控制器"), "Z")
         };
         let mut detail = panel(short)
             .justify_between()

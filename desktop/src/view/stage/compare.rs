@@ -51,7 +51,14 @@ impl Studio {
                         col()
                             .flex_1()
                             .min_w_0()
-                            .child(strong(board.name.clone(), 18., FG).truncate())
+                            .child(
+                                ui::name_block(board.name.clone(), 16., FG)
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .id(("compare-name", b as usize))
+                                    .when(self.show_hints(), |v| {
+                                        v.tooltip(ui::tooltip(board.name.clone()))
+                                    }),
+                            )
                             .child(mono(
                                 format!(
                                     "{:02} FX   |   {:+} dB",
@@ -133,31 +140,26 @@ impl Studio {
                 Action::Stage(Cue::ToneMatch),
                 cx,
             ))
-            .child(label(
-                r.text("N   Level match", "N   响度匹配"),
-                13.,
-                if cmp.enabled { MINT } else { DIM },
-            ))
-            .child(ui::switch(
+            .child(ui::shortcut_switch(
                 "match-loudness",
+                label(
+                    r.text("Level match", "响度匹配"),
+                    13.,
+                    if cmp.enabled { MINT } else { DIM },
+                ),
+                "N",
                 cmp.enabled,
                 MINT,
                 cx.listener(|s, _, _, cx| s.apply(Action::Stage(Cue::Match), cx)),
             ))
             .child(button(
                 "swap",
-                r.text("F7   Switch", "F7   切换"),
+                ui::shortcut(r.text("Switch", "切换"), "F7"),
                 FG,
                 Action::Stage(Cue::Swap),
                 cx,
             ))
-            .child(ui::button(
-                "keep-side",
-                r.text("Keep side…", "保留所选…"),
-                GOLD,
-                !r.loading(),
-                cx.listener(|s, _, w, cx| s.open_prompt(Form::KeepSide, w, cx)),
-            ));
+            .child(self.end_compare_button(cx));
         let dry = t.reamp();
         let source = if t.decoding() {
             r.text("Loading…", "加载中…").into()
@@ -183,7 +185,7 @@ impl Studio {
                     .flex_1()
                     .min_w_0()
                     .child(label(r.text("Analysis source", "分析信号"), 12., DIM))
-                    .child(strong(source, 14., FG).truncate()),
+                    .child(ui::name(source, 14., FG).font_weight(gpui::FontWeight::SEMIBOLD)),
             )
             .child(button(
                 "compare-takes",
@@ -194,7 +196,7 @@ impl Studio {
             ))
             .child(action_button(
                 "compare-last",
-                r.text("Y   Last take", "Y   最近干声"),
+                ui::shortcut(r.text("Last take", "最近干声"), "Y"),
                 FG,
                 Action::PracticeCommand(Jam::Reamp),
                 t.last_take().is_some() && !t.decoding() && !r.recording(),
@@ -264,7 +266,7 @@ impl Studio {
                 "白色下划线标出有变化的槽位。F7 切换音色，N 匹配监听响度。",
             )
         } else {
-            r.text("Load a preset into the selected side. Matching only turns down the louder side in the monitor.","从左侧为选中一方载入预设。响度匹配仅降低较响一方的监听音量。")
+            r.text("Load a preset into the selected side. Hide keeps both tones. End A/B keeps the selected one.","选中 A 或 B，再从左侧载入预设。收起会保留两套音色，结束对比只保留选中的一套。")
         };
         let body = col()
             .flex_1()

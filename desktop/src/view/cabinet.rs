@@ -69,7 +69,13 @@ impl Studio {
                             Cab(C::Select(i)),
                             cx,
                         ))
-                        .child(strong(name, 13., FG).flex_1().min_w_0().truncate()),
+                        .child(
+                            ui::name(name.clone(), 13., FG)
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .flex_1()
+                                .id(("ir-title", i))
+                                .when(self.show_hints(), |v| v.tooltip(ui::tooltip(name))),
+                        ),
                 );
             for (j, (name, value, range, unit)) in [
                 (r.text("Level", "电平"), m.db, -48..=12, "dB"),
@@ -361,7 +367,7 @@ impl Studio {
                 .and_then(|s| s.file_name())
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| r.text("Choose a cabinet", "请选择箱体").into());
-            knobs = knobs.child(label(name, 14., color).truncate()).child(label(
+            knobs = knobs.child(ui::name(name, 14., color)).child(label(
                 r.text(
                     "Choose a size to model mic placement.",
                     "选择箱体规格即可调整麦克风位置。",

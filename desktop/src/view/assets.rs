@@ -78,8 +78,8 @@ impl Studio {
         let bypassed = replace && current.is_some_and(|p| !p.enabled);
         let hint = if mismatch {
             r.text(
-                "Sample rate mismatch. Check F4.",
-                "采样率不匹配，请在 F4 中检查。",
+                "Sample rate mismatch. Check Studio settings (F4).",
+                "采样率不匹配，请检查工作室设置（F4）。",
             )
         } else if double {
             r.text(
@@ -170,13 +170,7 @@ impl Studio {
                         !r.loading(),
                         cx.listener(|s, _, _, cx| s.import_asset(cx)),
                     ))
-                    .child(button(
-                        "asset-close",
-                        Icon::Close.before("Esc"),
-                        DIM,
-                        Action::Back,
-                        cx,
-                    )),
+                    .child(self.close_button("asset-close", cx)),
             )
             .child(
                 row()
@@ -191,8 +185,8 @@ impl Studio {
                             .flex_1()
                             .min_w_0()
                             .child(
-                                strong(
-                                    name.unwrap_or_else(|| {
+                                ui::name_block(
+                                    name.clone().unwrap_or_else(|| {
                                         r.text(
                                             "Select a file in the library",
                                             "在左侧资源库中选择文件",
@@ -202,9 +196,13 @@ impl Studio {
                                     15.,
                                     FG,
                                 )
-                                .truncate(),
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .id("asset-filename")
+                                .when_some(name.filter(|_| self.show_hints()), |v, title| {
+                                    v.tooltip(ui::tooltip(title))
+                                }),
                             )
-                            .child(label(target, 12., DIM).truncate()),
+                            .child(ui::name(target, 12., DIM)),
                     )
                     .child(mono(
                         format!("{}  {:02}", LANES[slot.lane], slot.index + 1),
@@ -271,11 +269,15 @@ impl Studio {
                     db(md.and_then(|m| m.output_level_dbu)),
                     db(md.and_then(|m| m.loudness))
                 );
-                v.child(mono(detail, 12., if mismatch { RED } else { MINT }).truncate())
-                    .child(
-                        label(format!("{}   {}", info.description(), r.tags()), 12., DIM)
-                            .truncate(),
-                    )
+                let description = format!("{}   {}", info.description(), r.tags());
+                v.child(
+                    ui::name(detail, 12., if mismatch { RED } else { MINT }).font_family(MONO_FONT),
+                )
+                .child(
+                    ui::name(description.clone(), 12., DIM)
+                        .id("asset-description")
+                        .when(self.show_hints(), |v| v.tooltip(ui::tooltip(description))),
+                )
             })
             .child(
                 row()
@@ -324,7 +326,10 @@ impl Studio {
         ui::dialog(
             ui::dialog_panel()
                 .child(strong(r.text("Auditioning", "正在试听"), 17., MINT))
-                .child(strong(name.into_owned(), 16., FG).truncate())
+                .child(
+                    ui::name_block(name.into_owned(), 16., FG)
+                        .font_weight(gpui::FontWeight::SEMIBOLD),
+                )
                 .when(r.browser.kind() == Some(Kind::Nam), |v| {
                     v.child(
                         row()
@@ -372,9 +377,9 @@ impl Studio {
                         .child(button(
                             "preview-mute",
                             if r.session.muted() {
-                                r.text("M  Unmute", "M  取消静音")
+                                ui::shortcut(r.text("Unmute", "取消静音"), "M")
                             } else {
-                                r.text("M  Mute", "M  静音")
+                                ui::shortcut(r.text("Mute", "静音"), "M")
                             },
                             RED,
                             Action::Mute,
@@ -383,14 +388,14 @@ impl Studio {
                         .child(div().flex_1())
                         .child(button(
                             "revert",
-                            Icon::Undo.after("Esc"),
+                            ui::shortcut(r.text("Revert", "恢复原音色"), "Esc"),
                             DIM,
                             Action::EndAudition(false),
                             cx,
                         ))
                         .child(button(
                             "keep",
-                            Icon::Return.before(r.text("Keep", "保留")),
+                            ui::shortcut(r.text("Keep", "保留"), "Enter"),
                             GOLD,
                             Action::EndAudition(true),
                             cx,

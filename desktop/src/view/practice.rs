@@ -232,25 +232,13 @@ impl Studio {
             .child(
                 row()
                     .gap_3()
-                    .child(ui::heading(
-                        Icon::Clock,
-                        r.text("Metronome", "节拍器"),
-                        GOLD,
-                    ))
-                    .child(ui::switch(
+                    .child(ui::shortcut_switch(
                         "click-toggle",
+                        ui::heading(Icon::Clock, r.text("Metronome", "节拍器"), GOLD),
+                        "K",
                         on,
                         GOLD,
                         cx.listener(|s, _, _, cx| s.apply(Action::PracticeCommand(Jam::Click), cx)),
-                    ))
-                    .child(mono(
-                        if on {
-                            r.text("K  ON", "K  开")
-                        } else {
-                            r.text("K  OFF", "K  关")
-                        },
-                        11.,
-                        if on { GOLD } else { DIM },
                     ))
                     .child(div().flex_1())
                     .when(on && !r.session.is_monitoring(), |v| {
@@ -265,7 +253,7 @@ impl Studio {
                     })
                     .child(button(
                         "tap",
-                        r.text("H   Tap", "H   拍速"),
+                        ui::shortcut(r.text("Tap tempo", "点击定速"), "H"),
                         FG,
                         Action::PracticeCommand(Jam::Tap),
                         cx,
@@ -317,7 +305,9 @@ impl Studio {
                 loaded && (!matches!(cmd, Toggle) || live),
                 cx,
             )
-            .px_2()
+            .px_1()
+            .flex_1()
+            .min_w_0()
         };
         panel(short)
             .flex_1()
@@ -327,7 +317,12 @@ impl Studio {
                 row()
                     .gap_2()
                     .child(Icon::Wave.draw(MINT))
-                    .child(strong(name, 15., FG).min_w_0().truncate())
+                    .child(
+                        ui::name(name.clone(), 15., FG)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .id("track-title")
+                            .when(self.show_hints(), |v| v.tooltip(ui::tooltip(name))),
+                    )
                     .child(div().flex_1())
                     .child(
                         label(status, 12., if t.reamp() || playing { MINT } else { DIM })
@@ -378,7 +373,7 @@ impl Studio {
             )
             .child(
                 row()
-                    .gap_1()
+                    .gap_1p5()
                     .child(
                         play(
                             "play",
@@ -391,22 +386,29 @@ impl Studio {
                             MINT,
                             cx,
                         )
-                        .w(px(76.))
+                        .min_w(px(70.))
                         .when(loaded && live, |v| v.bg(rgb(0x183c34))),
                     )
                     .child(play("rewind", "−5 s".into(), SeekBy(-5.), FG, cx))
                     .child(play("forward", "+5 s".into(), SeekBy(5.), FG, cx))
-                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .w(px(1.))
+                            .h(px(20.))
+                            .mx_1()
+                            .bg(rgb(EDGE))
+                            .flex_shrink_0(),
+                    )
                     .child(play(
                         "point-a",
-                        r.text("Set A", "设 A").into(),
+                        ui::shortcut(r.text("Start", "起点"), "A"),
                         MarkStart,
                         BLUE,
                         cx,
                     ))
                     .child(play(
                         "point-b",
-                        r.text("Set B", "设 B").into(),
+                        ui::shortcut(r.text("End", "终点"), "B"),
                         MarkEnd,
                         LILAC,
                         cx,
@@ -420,7 +422,9 @@ impl Studio {
                             loaded,
                             cx,
                         )
-                        .px_2()
+                        .px_1()
+                        .flex_1()
+                        .min_w(px(68.))
                         .when(repeat, |v| v.bg(rgb(WARM))),
                     )
                     .child(play(

@@ -23,7 +23,7 @@ use super::{
     rig::{Action, LoopCommand, MidiCommand, Page, Tab},
     Meters, Studio, Tuner,
 };
-use gpui::{div, prelude::*, px, rgb, Context, Div, Stateful, Window};
+use gpui::{div, prelude::*, px, rgb, Context, Div, Pixels, Stateful, Window};
 use rifflumen::{
     editor::Slot,
     i18n::Language,
@@ -68,6 +68,16 @@ fn action_button(
 }
 
 impl Studio {
+    fn close_button(&self, id: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
+        button(
+            id,
+            ui::shortcut(self.rig.text("Close", "关闭"), "Esc"),
+            DIM,
+            Action::Back,
+            cx,
+        )
+    }
+
     fn heading(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let board = r.session.board();
@@ -81,7 +91,14 @@ impl Studio {
             .flex_shrink_0()
             .px_5()
             .gap(px(if narrow { 6. } else { 12. }))
-            .child(strong(board.name.clone(), 24., FG).truncate().min_w_0())
+            .child(
+                ui::name_block(board.name.clone(), if narrow { 20. } else { 23. }, FG)
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .id("board-name")
+                    .when(self.show_hints(), |v| {
+                        v.tooltip(ui::tooltip(board.name.clone()))
+                    }),
+            )
             .when(current.is_some(), |v| {
                 v.child(
                     button(
@@ -172,6 +189,7 @@ pub(crate) struct Panels {
     header: gpui::AnyView,
     library: gpui::AnyView,
     editor: gpui::AnyView,
+    preferred_library_width: Option<Pixels>,
 }
 
 impl Panels {
@@ -189,13 +207,14 @@ impl Panels {
         };
         let style = gpui::StyleRefinement::default;
         Self {
-            header: cache(style().w_full().h(px(65.)).flex_shrink_0(), |s, _, cx| {
-                s.header(cx)
+            header: cache(style().w_full().h(px(65.)).flex_shrink_0(), |s, w, cx| {
+                s.header(s.panels.library_width(w), cx)
             }),
-            library: cache(style().w(px(214.)).h_full().flex_shrink_0(), |s, w, cx| {
+            library: cache(style().size_full(), |s, w, cx| {
                 s.sidebar(w.viewport_size().height < px(790.), cx)
             }),
             editor: cache(style().h_full().flex_1().min_w_0(), Studio::editor),
+            preferred_library_width: None,
         }
     }
 }
@@ -204,7 +223,7 @@ impl Studio {
     fn editor(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let size = window.viewport_size();
         let short = size.height < px(790.);
-        let narrow = size.width < px(1190.);
+        let narrow = size.width - self.panels.library_width(window) < px(976.);
         let inspector = match self.rig.page {
             Page::Locks
             | Page::Instruments
@@ -225,7 +244,7 @@ impl Studio {
             Page::Add(lane) | Page::Replace(Slot { lane, .. }) => {
                 Some(self.palette(lane, narrow, cx))
             }
-            Page::Tuner => Some(col().size_full().child(self.tuner.clone())),
+            Page::Tuner => Some(self.tuner_panel(cx)),
         };
         let content = if let Some(inspector) = inspector {
             col()
@@ -294,7 +313,8 @@ impl Studio {
 }
 
 impl Render for Studio {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = self.panels.library_width(window);
         col()
             .relative()
             .size_full()
@@ -310,10 +330,20 @@ impl Render for Studio {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(self.panels.library.clone())
+                    .child(
+                        div()
+                            .relative()
+                            .w(width)
+                            .h_full()
+                            .flex_shrink_0()
+                            .child(self.panels.library.clone())
+                            .when(window.viewport_size().width > px(1000.), |v| {
+                                v.child(self.library_divider(cx))
+                            }),
+                    )
                     .child(self.panels.editor.clone()),
             )
-            .child(self.footer(cx))
+            .child(self.footer(width, cx))
             .map(|root| self.draw_overlays(root, cx))
             .when(self.help, |s| s.child(self.key_guide(cx)))
             .when(self.rig.audition.is_some(), |s| {

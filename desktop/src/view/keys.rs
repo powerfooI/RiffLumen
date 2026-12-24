@@ -34,7 +34,7 @@ impl Studio {
                         .child(strong(r.text("Keyboard shortcuts", "键盘快捷键"), 20., FG))
                         .child(button(
                             "keys-close",
-                            Icon::Close.before("Esc"),
+                            ui::shortcut(r.text("Close", "关闭"), "Esc"),
                             DIM,
                             Action::Help,
                             cx,
@@ -49,11 +49,7 @@ impl Studio {
                             r.text("Pedalboard", "效果器面板"),
                             &[
                                 ("Space", "Start or stop monitoring", "开启或停止监听"),
-                                (
-                                    "M  /  B",
-                                    "Mute / bypass on board",
-                                    "静音 / 旁通（面板）",
-                                ),
+                                ("M  /  B", "Mute / bypass on board", "静音 / 旁通（面板）"),
                                 ("−  /  +", "Adjust master", "调节总音量"),
                                 ("T", "Tuner", "调音器"),
                                 ("W", "Parallel routing", "并联路由"),
@@ -77,10 +73,10 @@ impl Studio {
                                 ("L", "Open a backing track", "打开伴奏"),
                                 ("R", "Start or finish recording", "开始或结束录音"),
                                 ("F4", "Studio settings", "工作室设置"),
-                                ("F9", "Diagnostics", "性能诊断"),
+                                ("F9", "Levels and performance", "电平诊断与音频性能"),
                                 ("G", "Measure in diagnostics", "在诊断页测量电平"),
                                 ("K", "Practice  /  Metronome", "练习室  /  节拍器"),
-                                ("H", "Practice  /  Tap tempo", "练习室  /  拍速"),
+                                ("H", "Practice  /  Tap tempo", "练习室  /  点击定速"),
                                 ("↵", "Practice  /  Play or pause", "练习室  /  播放 / 暂停"),
                                 ("[  /  ]", "Practice  /  Jump ±5 s", "练习室  /  跳转 ±5 秒"),
                                 (
@@ -93,7 +89,11 @@ impl Studio {
                                     "Practice  /  Repeat / clear",
                                     "练习室  /  循环 / 清除",
                                 ),
-                                ("Y", "Practice  /  Reamp last take", "练习室  /  重放最近干声"),
+                                (
+                                    "Y",
+                                    "Practice  /  Reamp last take",
+                                    "练习室  /  重放最近干声",
+                                ),
                             ],
                         ))
                         .child(group(
@@ -102,7 +102,7 @@ impl Studio {
                             &[
                                 ("A  /  F7", "Compare / switch sides", "音色对比 / 切换"),
                                 ("N  /  F8", "Match loudness", "响度匹配"),
-                                ("C", "Compare  /  Keep selected", "对比  /  保留所选"),
+                                ("C", "A/B  /  End comparison", "音色对比  /  结束并保留所选"),
                                 ("V", "Scenes", "场景切换"),
                                 ("F10 – F12", "Recall a scene", "调用场景"),
                                 (
@@ -127,14 +127,22 @@ impl Studio {
                             ],
                         )),
                 )
-                .child(label(
-                    r.text(
-                        "U   Looper and drums      F5   MIDI      Z   MIDI learn on the MIDI page      Esc   Close or cancel",
-                        "U   循环录音与鼓机      F5   MIDI      Z   在 MIDI 页学习控制器      Esc   关闭或取消",
+                .child(
+                    row().justify_between().children(
+                        [
+                            ("U", r.text("Looper and drums", "循环录音与鼓机")),
+                            ("F5", r.text("MIDI input", "MIDI 输入")),
+                            ("Z", r.text("MIDI page / Learn", "MIDI 页 / 学习控制器")),
+                            ("Esc", r.text("Close or cancel", "关闭或取消")),
+                        ]
+                        .map(|(key, title)| {
+                            row()
+                                .gap_2()
+                                .child(ui::keycap(key))
+                                .child(label(title, 12., DIM))
+                        }),
                     ),
-                    12.,
-                    DIM,
-                )),
+                ),
         )
     }
 }

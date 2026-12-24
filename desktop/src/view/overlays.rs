@@ -10,6 +10,31 @@ enum Menu {
     Effect(Slot, Point<Pixels>),
 }
 
+impl Menu {
+    // Let the normal bindings handle only shortcuts advertised by this menu.
+    fn accepts(self, k: &gpui::Keystroke, rig: &crate::rig::Rig) -> bool {
+        let m = k.modifiers;
+        if m.alt || m.control {
+            return false;
+        }
+        match self {
+            Self::Save => {
+                m.platform && matches!((k.key.as_str(), m.shift), ("s", true) | ("p", false))
+            }
+            Self::Effect(slot, _) => {
+                !m.shift
+                    && rig.page == Page::Parameters
+                    && rig.selected == Some(slot)
+                    && match (k.key.as_str(), m.platform) {
+                        ("enter" | "backspace" | "delete", false) => true,
+                        ("d", true) => slot.check_insert(rig.session.board()).is_ok(),
+                        _ => false,
+                    }
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Form {
     ModelTags,
@@ -99,6 +124,15 @@ impl Studio {
             if key == "escape" {
                 self.overlays.close_menus();
                 cx.notify();
+            } else if !e.is_held
+                && self
+                    .overlays
+                    .menu
+                    .is_some_and(|m| m.accepts(&e.keystroke, &self.rig))
+            {
+                self.overlays.close_menus();
+                cx.notify();
+                return false;
             }
             return true;
         }
@@ -128,8 +162,9 @@ impl Studio {
                 )
                 .bg(rgb(WARM))
                 .when(self.show_hints(), |s| {
-                    s.tooltip(ui::tooltip(
-                        r.text("Save a numbered copy   ⌘S", "保存编号副本   ⌘S"),
+                    s.tooltip(ui::shortcut_tooltip(
+                        r.text("Save a numbered copy", "保存编号副本"),
+                        "⌘S",
                     ))
                 }),
             )
@@ -230,7 +265,7 @@ impl Studio {
                     r.text("Enable", "启用")
                 };
                 for (i, (title, hint, action)) in [
-                    (toggle, "↩", Action::Toggle(slot)),
+                    (toggle, "Enter", Action::Toggle(slot)),
                     (
                         r.text("Duplicate", "复制到后方"),
                         "⌘D",
@@ -241,7 +276,7 @@ impl Studio {
                         "",
                         Action::PickReplacement(slot),
                     ),
-                    (r.text("Remove", "移除"), "⌫", Action::Remove),
+                    (r.text("Remove", "移除"), "Delete", Action::Remove),
                 ]
                 .into_iter()
                 .enumerate()
@@ -335,14 +370,15 @@ impl Studio {
                 )
             }
             Form::KeepSide => (
-                format!(
-                    "{} {}?",
-                    r.text("Keep side", "保留音色"),
-                    if r.session.side_b() { "B" } else { "A" }
-                ),
+                if r.session.side_b() {
+                    r.text("End comparison and keep B?", "结束对比并保留 B 音色？")
+                } else {
+                    r.text("End comparison and keep A?", "结束对比并保留 A 音色？")
+                }
+                .into(),
                 r.text(
-                    "The other side and its unsaved edits will be discarded.",
-                    "另一套音色及其未保存的修改将被丢弃。",
+                    "The other side's unsaved changes and undo history will be lost.",
+                    "另一侧未保存的修改和撤销记录将丢失。",
                 )
                 .into(),
                 None,
@@ -509,7 +545,8 @@ impl Studio {
             Form::Instrument(InstrumentEdit::Remove(_)) => r.text("Delete", "删除"),
             Form::ModelTags | Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
-            Form::KeepSide => r.text("Keep", "保留"),
+            Form::KeepSide if r.session.side_b() => r.text("Keep B", "保留 B"),
+            Form::KeepSide => r.text("Keep A", "保留 A"),
             Form::ClearScene(_) | Form::ClearLoop => r.text("Clear", "清空"),
             Form::RemoveSong(_) => r.text("Remove", "移除"),
             Form::StoreScene(_) | Form::Overwrite | Form::Slot(_) => {
@@ -571,5 +608,39 @@ impl Studio {
                 .filter(|menu| matches!(menu, Menu::Effect(..))),
             |root, menu| root.child(self.popup(menu, cx)),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rig::{Rig, FORMAT};
+    use rifflumen::{preset::factory, session::Session};
+
+    #[test]
+    fn menus_only_forward_their_own_shortcuts_to_the_current_target() {
+        let home = tempfile::tempdir().unwrap();
+        let mut rig = Rig::attach(
+            Session::new(factory(4), FORMAT, 0, vec![], vec![]),
+            home.path().to_owned(),
+            None,
+            false,
+        );
+        let key = |name| gpui::Keystroke::parse(name).unwrap();
+        let menu = Menu::Effect(rig.selected.unwrap(), Point::default());
+        for name in ["enter", "backspace", "delete", "cmd-d"] {
+            assert!(menu.accepts(&key(name), &rig));
+            assert!(!Menu::Save.accepts(&key(name), &rig));
+        }
+        for name in ["cmd-shift-s", "cmd-p"] {
+            assert!(Menu::Save.accepts(&key(name), &rig));
+            assert!(!menu.accepts(&key(name), &rig));
+        }
+        for name in ["space", "d", "cmd-s", "shift-enter", "ctrl-backspace"] {
+            assert!(!Menu::Save.accepts(&key(name), &rig));
+            assert!(!menu.accepts(&key(name), &rig));
+        }
+        rig.selected = None;
+        assert!(!menu.accepts(&key("delete"), &rig));
     }
 }

@@ -3,6 +3,24 @@ use super::*;
 use gpui::{Entity, KeyDownEvent, ScrollStrategy, UniformListScrollHandle};
 use rifflumen::library::Category;
 
+// Preserve the editor space available at the original 1000 px window minimum.
+fn library_width(viewport: Pixels, preferred: Option<Pixels>) -> Pixels {
+    let minimum = px(214.);
+    let maximum = (viewport - px(786.)).clamp(minimum, px(480.));
+    preferred
+        .unwrap_or_else(|| (viewport * 0.21).min(px(336.)))
+        .round()
+        .clamp(minimum, maximum)
+}
+
+impl Panels {
+    pub(super) fn library_width(&self, window: &Window) -> Pixels {
+        library_width(window.viewport_size().width, self.preferred_library_width)
+    }
+}
+
+struct ResizeLibrary;
+
 #[derive(Default)]
 pub(crate) struct Search {
     input: Option<Entity<ui::TextInput>>,
@@ -20,6 +38,49 @@ impl Search {
 }
 
 impl Studio {
+    pub(super) fn library_divider(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        row()
+            .id("resize-library")
+            .absolute()
+            .right(px(-4.))
+            .top_0()
+            .h_full()
+            .w(px(9.))
+            .justify_center()
+            .cursor_col_resize()
+            .group("library-divider")
+            .child(
+                div()
+                    .w(px(3.))
+                    .h(px(36.))
+                    .rounded_full()
+                    .bg(rgb(WIRE))
+                    .group_hover("library-divider", |s| s.bg(rgb(GOLD))),
+            )
+            .when(self.show_hints(), |v| {
+                v.tooltip(ui::tooltip(self.rig.text(
+                    "Drag to resize, double-click to reset",
+                    "拖动调整宽度，双击恢复自动宽度",
+                )))
+            })
+            .on_drag(ResizeLibrary, |_, _, _, cx| cx.new(|_| gpui::Empty))
+            .on_drag_move(
+                cx.listener(|s, e: &gpui::DragMoveEvent<ResizeLibrary>, w, cx| {
+                    let width = library_width(w.viewport_size().width, Some(e.event.position.x));
+                    if width != s.panels.library_width(w) {
+                        s.panels.preferred_library_width = Some(width);
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_click(cx.listener(|s, e: &gpui::ClickEvent, _, cx| {
+                if e.click_count() == 2 {
+                    s.panels.preferred_library_width = None;
+                    cx.notify();
+                }
+            }))
+    }
+
     fn end_search(&mut self, clear: bool, w: &mut Window, cx: &mut Context<Self>) {
         self.search.input = None;
         if clear {
@@ -118,8 +179,11 @@ impl Studio {
                     .rounded_md()
                     .cursor_text()
                     .hover(|s| s.bg(rgb(TILE)))
+                    .when(!query.is_empty() && self.show_hints(), |v| {
+                        v.tooltip(ui::tooltip(query.clone()))
+                    })
                     .child(
-                        label(
+                        ui::name(
                             if query.is_empty() {
                                 r.text("Search library", "搜索资源库").to_owned()
                             } else {
@@ -128,8 +192,6 @@ impl Studio {
                             13.,
                             if query.is_empty() { DIM } else { GOLD },
                         )
-                        .truncate()
-                        .min_w_0()
                         .flex_1(),
                     )
                     .when(query.is_empty(), |v| v.child(ui::keycap("⌘F")))
@@ -196,10 +258,10 @@ impl Studio {
             }
         };
         let starred = r.shelf.favorites().contains(entry);
-        let number = if let Entry::Factory(n) = entry {
-            *n + 1
+        let weight = if selected {
+            gpui::FontWeight::SEMIBOLD
         } else {
-            index + 1
+            gpui::FontWeight::MEDIUM
         };
         let hint = match entry {
             Entry::File(path) => path.to_string_lossy().into_owned(),
@@ -207,7 +269,14 @@ impl Studio {
         };
         let focused = self.search.editing()
             && self.search.cursor.min(r.entries.len().saturating_sub(1)) == index;
-        div().h(px(if short { 30. } else { 41. })).pb(px(1.)).child(
+        // UniformList needs one height across factory and file entries in mixed tabs.
+        let height = match (r.tab, short) {
+            (Tab::Factory, true) => 30.,
+            (Tab::Factory, false) => 41.,
+            (_, true) => 37.,
+            (_, false) => 45.,
+        };
+        div().h(px(height)).pb(px(1.)).child(
             row()
                 .id(("library-row", index))
                 .group("result")
@@ -228,31 +297,28 @@ impl Studio {
                         .when(selected, |v| v.bg(rgb(GOLD)))
                         .when(focused, |v| v.bg(rgb(BLUE))),
                 )
-                .child(mono(
-                    format!("{number:02}"),
-                    11.,
-                    if selected { GOLD } else { SOFT },
-                ))
-                .child(
-                    col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            label(name, 13., if selected { GOLD } else { FG })
-                                .font_weight(if selected {
-                                    gpui::FontWeight::SEMIBOLD
-                                } else {
-                                    gpui::FontWeight::MEDIUM
-                                })
-                                .truncate(),
-                        )
-                        .when(!short, |v| {
-                            v.child(
-                                label(detail, 11., if selected { WARM_TEXT } else { DIM })
-                                    .truncate(),
-                            )
-                        }),
-                )
+                .map(|v| match entry {
+                    Entry::Factory(n) => v.child(mono(
+                        format!("{:02}", n + 1),
+                        11.,
+                        if selected { GOLD } else { SOFT },
+                    )),
+                    Entry::File(_) => v,
+                })
+                .child({
+                    let tint = if selected { GOLD } else { FG };
+                    let title = match (entry, short) {
+                        (Entry::Factory(_), true) => ui::name(name, BODY, tint),
+                        (Entry::File(_), true) => ui::name_block(name, BODY, tint),
+                        (_, false) => ui::name_with_detail(
+                            name,
+                            tint,
+                            detail,
+                            if selected { WARM_TEXT } else { DIM },
+                        ),
+                    };
+                    title.font_weight(weight).flex_1()
+                })
                 .child(
                     button(
                         ("library-favorite", index),
@@ -457,85 +523,98 @@ impl Studio {
                             }),
                     ),
             )
-            .child(
-                row()
-                    .px_3()
-                    .border_t_1()
-                    .border_color(rgb(LINE))
-                    .py_1()
-                    .gap_2()
-                    .flex_shrink_0()
-                    .child(
-                        button(
-                            "looper",
-                            Icon::Repeat.before(r.text("Looper", "循环录音")),
-                            if r.page == Page::Looper {
-                                GOLD
-                            } else if r.session.transport().drums() > 0
-                                || r.session.loop_status().mode
-                                    != rifflumen::practice::looper::Mode::Empty
-                            {
-                                MINT
-                            } else {
-                                FG
-                            },
-                            Action::Loop(LoopCommand::Panel),
-                            cx,
-                        )
-                        .flex_1()
-                        .px_1()
-                        .bg(gpui::transparent_black())
-                        .tooltip(ui::tooltip(r.text("Looper   U", "循环录音   U")))
-                        .when(r.page == Page::Looper, |s| s.bg(rgb(WARM))),
-                    )
-                    .child(
-                        button(
-                            "midi",
-                            Icon::Midi.before("MIDI"),
-                            if r.page == Page::Midi {
-                                GOLD
-                            } else if r.midi.connected().is_some() {
-                                MINT
-                            } else {
-                                FG
-                            },
-                            Action::Midi(MidiCommand::Panel),
-                            cx,
-                        )
-                        .w(px(72.))
-                        .bg(gpui::transparent_black())
-                        .tooltip(ui::tooltip(r.text("MIDI input   F5", "MIDI 输入   F5")))
-                        .when(r.page == Page::Midi, |s| s.bg(rgb(WARM))),
-                    ),
-            )
-            .child(
-                row()
-                    .justify_between()
-                    .px_3()
-                    .pb_1()
-                    .flex_shrink_0()
-                    .child(
-                        button(
-                            "help",
-                            Icon::Help.before(r.text("Keys", "快捷键")),
-                            DIM,
-                            Action::Help,
-                            cx,
-                        )
-                        .px_2()
-                        .bg(gpui::transparent_black()),
-                    )
-                    .child(
-                        button(
-                            "lang",
-                            Icon::Language.before(r.text("中文", "English")),
-                            DIM,
-                            Action::Language,
-                            cx,
-                        )
-                        .px_2()
-                        .bg(gpui::transparent_black()),
-                    ),
-            )
+            .child(self.library_actions(cx))
+    }
+
+    fn library_actions(&self, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let looping = r.session.transport().drums() > 0
+            || r.session.loop_status().mode != rifflumen::practice::looper::Mode::Empty;
+        let tint = |page, active| {
+            if r.page == page {
+                GOLD
+            } else if active {
+                MINT
+            } else {
+                FG
+            }
+        };
+        let cell =
+            |item: Stateful<Div>| item.flex_1().min_w_0().justify_start().px_2().bg(rgb(TILE));
+        let looper = cell(button(
+            "looper",
+            Icon::Repeat.before(r.text("Looper", "循环录音")),
+            tint(Page::Looper, looping),
+            Action::Loop(LoopCommand::Panel),
+            cx,
+        ))
+        .tooltip(ui::shortcut_tooltip(r.text("Looper", "循环录音"), "U"))
+        .when(r.page == Page::Looper, |s| s.bg(rgb(WARM)));
+        let midi = cell(button(
+            "midi",
+            Icon::Midi.before("MIDI"),
+            tint(Page::Midi, r.midi.connected().is_some()),
+            Action::Midi(MidiCommand::Panel),
+            cx,
+        ))
+        .tooltip(ui::shortcut_tooltip(
+            r.text("MIDI input", "MIDI 输入"),
+            "F5",
+        ))
+        .when(r.page == Page::Midi, |s| s.bg(rgb(WARM)));
+        let keys = cell(button(
+            "help",
+            Icon::Help.before(r.text("Keys", "快捷键")),
+            DIM,
+            Action::Help,
+            cx,
+        ))
+        .tooltip(ui::shortcut_tooltip(
+            r.text("Keyboard shortcuts", "键盘快捷键"),
+            "F1",
+        ));
+        let language = cell(button(
+            "lang",
+            Icon::Language.before(r.text("中文", "English")),
+            DIM,
+            Action::Language,
+            cx,
+        ))
+        .tooltip(ui::shortcut_tooltip(
+            r.text("Switch language", "切换语言"),
+            "F6",
+        ));
+        col()
+            .border_t_1()
+            .border_color(rgb(LINE))
+            .flex_shrink_0()
+            .px_3()
+            .py_2()
+            .gap_1p5()
+            .child(row().gap_1p5().child(looper).child(midi))
+            .child(row().gap_1p5().child(keys).child(language))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_width_keeps_the_regular_editor_at_the_default_window_size() {
+        assert_eq!(library_width(px(1000.), None), px(214.));
+        assert_eq!(library_width(px(1240.), None), px(260.));
+        assert_eq!(library_width(px(1440.), None), px(302.));
+        assert_eq!(library_width(px(2560.), None), px(336.));
+    }
+
+    #[test]
+    fn drag_limits_protect_both_panes_and_preserve_the_requested_width() {
+        let preferred = Some(px(420.));
+        assert_eq!(library_width(px(1440.), Some(px(0.))), px(214.));
+        assert_eq!(library_width(px(1440.), Some(px(2000.))), px(480.));
+        assert_eq!(library_width(px(1120.), preferred), px(334.));
+        assert_eq!(library_width(px(1000.), preferred), px(214.));
+        assert_eq!(library_width(px(1440.), preferred), px(420.));
     }
 }

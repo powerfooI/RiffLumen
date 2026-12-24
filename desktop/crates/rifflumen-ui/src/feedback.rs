@@ -5,20 +5,38 @@ use gpui::{
     SharedString, Window,
 };
 
-struct Hint(SharedString);
+struct Hint(SharedString, Option<&'static str>);
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         surface()
+            .flex_row()
+            .items_center()
+            .gap_2()
             .px_3()
             .py_2()
-            .child(label(self.0.clone(), BODY, FG))
+            .max_w(px(480.))
+            .child(
+                div()
+                    .min_w_0()
+                    .text_size(px(BODY))
+                    .text_color(rgb(FG))
+                    .child(self.0.clone()),
+            )
+            .when_some(self.1, |v, key| v.child(crate::keycap(key)))
     }
 }
 pub fn tooltip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text = text.into();
-    move |_, cx| cx.new(|_| Hint(text.clone())).into()
+    move |_, cx| cx.new(|_| Hint(text.clone(), None)).into()
+}
+pub fn shortcut_tooltip(
+    text: impl Into<SharedString>,
+    key: &'static str,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |_, cx| cx.new(|_| Hint(text.clone(), Some(key))).into()
 }
 fn surface() -> Div {
     col()
@@ -94,6 +112,7 @@ pub fn menu_item(
     destructive: bool,
     click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    let hint = hint.into();
     row()
         .id(id)
         .h(px(34.))
@@ -102,7 +121,9 @@ pub fn menu_item(
         .justify_between()
         .rounded(px(CONTROL_RADIUS))
         .child(label(title, BODY, if destructive { RED } else { FG }))
-        .child(label(hint, 12., DIM))
+        .when(!hint.is_empty(), |v| {
+            v.child(crate::keycap(hint).bg(rgb(WELL)))
+        })
         .when(!enabled, |s| s.opacity(0.4))
         .when(enabled, |s| {
             s.cursor_pointer()
@@ -150,11 +171,17 @@ impl Prompt<'_> {
                     row()
                         .justify_end()
                         .gap_2()
-                        .child(crate::button("cancel", self.cancel, DIM, true, cancel))
+                        .child(crate::button(
+                            "cancel",
+                            crate::shortcut(self.cancel, "Esc"),
+                            DIM,
+                            true,
+                            cancel,
+                        ))
                         .child(
                             crate::button(
                                 "submit",
-                                self.confirm,
+                                crate::shortcut(self.confirm, "Enter"),
                                 if self.destructive { RED } else { GOLD },
                                 true,
                                 submit,

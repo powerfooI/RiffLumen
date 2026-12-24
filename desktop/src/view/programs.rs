@@ -55,12 +55,14 @@ impl Studio {
                             .min_w_0()
                             .flex_1()
                             .child(
-                                strong(
+                                ui::name(
                                     if r.loading() { "…" } else { name }.to_owned(),
                                     16.,
                                     if locked { RED } else { FG },
                                 )
-                                .truncate(),
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .id(("slot-name", i))
+                                .tooltip(ui::tooltip(name.to_owned())),
                             )
                             .child(label(detail, 12., DIM).truncate()),
                     )
@@ -114,13 +116,7 @@ impl Studio {
                                 Action::Slots,
                                 cx,
                             ))
-                            .child(button(
-                                "close-slots",
-                                r.text("Esc   Close", "Esc   关闭"),
-                                DIM,
-                                Action::Back,
-                                cx,
-                            )),
+                            .child(self.close_button("close-slots", cx)),
                     ),
             )
             .child(label(

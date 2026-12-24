@@ -87,9 +87,9 @@ impl Studio {
         if let Some(i) = bank.selected() {
             head = head
                 .child(
-                    label(bank.entries()[i].name.clone(), 13., FG)
-                        .min_w_0()
-                        .truncate(),
+                    ui::name(bank.entries()[i].name.clone(), 13., FG)
+                        .id("eq-instrument")
+                        .tooltip(ui::tooltip(bank.entries()[i].name.clone())),
                 )
                 .when(bank.active(&r.session).is_none(), |v| {
                     v.child(label(r.text("Edited", "已调整"), 12., GOLD))
@@ -117,7 +117,7 @@ impl Studio {
                     .child(
                         button(
                             "measure-instrument",
-                            r.text("F9   Calibrate", "F9   校准"),
+                            ui::shortcut(r.text("Calibrate", "电平校准"), "F9"),
                             BLUE,
                             Action::Diagnostics,
                             cx,
@@ -208,10 +208,11 @@ impl Studio {
                 row()
                     .gap_2()
                     .child(
-                        strong(profile.name.clone(), 16., FG)
-                            .min_w_0()
+                        ui::name_block(profile.name.clone(), 15., FG)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
                             .flex_1()
-                            .truncate(),
+                            .id("instrument-title")
+                            .tooltip(ui::tooltip(profile.name.clone())),
                     )
                     .child(self.instrument_button(
                         "update-instrument",
@@ -297,16 +298,19 @@ impl Studio {
                     .bg(rgb(WELL))
                     .rounded_md()
                     .child(icon.draw(tint))
-                    .child(label(name, 12., DIM))
+                    .child(label(name, 12., DIM).w(px(82.)).flex_shrink_0())
                     .child(
-                        label(title.clone(), 13., if filled { FG } else { SOFT })
+                        ui::name(title.clone(), 13., if filled { FG } else { SOFT })
                             .flex_1()
-                            .min_w_0()
-                            .truncate()
                             .id((pick, 0usize))
                             .tooltip(ui::tooltip(title)),
                     )
-                    .child(self.instrument_button(pick, btn, set, tint, available, cx))
+                    .child(
+                        self.instrument_button(pick, btn, set, tint, available, cx)
+                            .w(px(108.))
+                            .px_1(),
+                    )
+                    .when(!filled, |v| v.child(div().w(px(24.)).flex_shrink_0()))
                     .when(filled, |v| {
                         v.child(
                             self.instrument_button(remove, Icon::Close, unset, DIM, true, cx)
@@ -369,11 +373,12 @@ impl Studio {
             list = list.child(
                 row()
                     .id(("profile", i))
+                    .tooltip(ui::tooltip(entry.name.clone()))
                     .flex_shrink_0()
                     .cursor_pointer()
                     .px_2()
                     .gap_2()
-                    .h(px(if short { 56. } else { 66. }))
+                    .h(px(if short { 62. } else { 68. }))
                     .rounded_md()
                     .bg(rgb(if i == focus { RAISED } else { WELL }))
                     .border_1()
@@ -385,8 +390,12 @@ impl Studio {
                             .min_w_0()
                             .flex_1()
                             .child(
-                                strong(entry.name.clone(), 13., if active { MINT } else { FG })
-                                    .truncate(),
+                                ui::name_block(
+                                    entry.name.clone(),
+                                    13.,
+                                    if active { MINT } else { FG },
+                                )
+                                .font_weight(gpui::FontWeight::SEMIBOLD),
                             )
                             .child(
                                 row()

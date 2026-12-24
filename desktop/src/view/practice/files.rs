@@ -114,7 +114,7 @@ impl Studio {
             .to_string_lossy()
             .into_owned();
         let file = path.clone();
-        div().h(px(51.)).pb_1().child(
+        div().h(px(59.)).pb_1().child(
             row()
                 .id(("audio", idx))
                 .size_full()
@@ -122,22 +122,21 @@ impl Studio {
                 .gap_2()
                 .rounded_md()
                 .when(selected, |v| v.bg(rgb(WARM)))
-                .child(mono(
-                    format!("{:02}", idx + 1),
-                    11.,
-                    if selected { GOLD } else { SOFT },
-                ))
                 .child(
                     col()
                         .min_w_0()
                         .flex_1()
-                        .child(strong(name, 13., if selected { GOLD } else { FG }).truncate())
+                        .child(
+                            ui::name_block(name.clone(), BODY, if selected { GOLD } else { FG })
+                                .font_weight(gpui::FontWeight::SEMIBOLD),
+                        )
                         .child(label(
                             detail.to_uppercase(),
                             11.,
                             if reamp { MINT } else { DIM },
                         )),
                 )
+                .when(self.show_hints(), |v| v.tooltip(ui::tooltip(name)))
                 .when(!enabled, |v| v.opacity(0.55))
                 .when(enabled, |v| {
                     v.cursor_pointer()
@@ -261,9 +260,9 @@ impl Studio {
                 action_button(
                     "record",
                     if recording {
-                        Icon::Stop.before(r.text("Stop recording", "结束录音"))
+                        Icon::Stop.shortcut(r.text("Stop recording", "结束录音"), "R")
                     } else {
-                        Icon::Dot.before(r.text("Record   R", "开始录音   R"))
+                        Icon::Dot.shortcut(r.text("Record", "开始录音"), "R")
                     },
                     RED,
                     Action::PracticeCommand(Jam::Record),
@@ -276,7 +275,7 @@ impl Studio {
             )
             .child(action_button(
                 "reamp",
-                r.text("Reamp last take   Y", "重放最近干声   Y"),
+                ui::shortcut(r.text("Reamp last take", "重放最近干声"), "Y"),
                 MINT,
                 Action::PracticeCommand(Jam::Reamp),
                 has_latest && !recording && !t.decoding(),

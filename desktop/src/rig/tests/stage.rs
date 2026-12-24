@@ -18,6 +18,47 @@ fn measure(r: &mut Rig) -> Result<()> {
 }
 
 #[test]
+fn exiting_an_untouched_comparison_keeps_preexisting_undo_and_redo() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut r = open(dir.path());
+    r.act(SetValue(0, 68))?;
+    let first = r.session.board().clone();
+    r.act(SetValue(0, 72))?;
+    r.act(Undo)?;
+    assert_eq!(r.session.history(), (1, 1));
+    r.act(Stage(Compare))?;
+    assert!(r.session.side_b() && r.session.comparison_is_duplicate());
+    r.act(Back)?;
+    assert!(r.session.comparison_is_duplicate());
+    r.act(Stage(Keep))?;
+    assert!(r.session.alternate().is_none() && !r.session.side_b());
+    assert_eq!(r.session.history(), (1, 1));
+    assert_eq!(r.session.board(), &first);
+    r.act(Undo)?;
+    assert_eq!(r.session.board(), &factory(4));
+    Ok(())
+}
+
+#[test]
+fn an_edited_copy_needs_confirmation_even_after_undo_or_switching_sides() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut r = open(dir.path());
+    r.act(Stage(Compare))?;
+    r.act(Back)?;
+    r.act(SetValue(0, 68))?;
+    assert!(!r.session.comparison_is_duplicate());
+    r.act(Undo)?;
+    assert_eq!(r.session.alternate(), Some(r.session.board()));
+    assert!(!r.session.comparison_is_duplicate());
+    r.act(Stage(Swap))?;
+    assert!(!r.session.comparison_is_duplicate());
+    r.act(Stage(Swap))?;
+    r.act(Stage(Keep))?;
+    assert_eq!(r.session.history(), (0, 1));
+    Ok(())
+}
+
+#[test]
 fn comparison_keeps_independent_sources_histories_and_monitor_controls() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut r = open(dir.path());

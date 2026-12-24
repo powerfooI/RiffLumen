@@ -204,7 +204,10 @@ impl Studio {
                         .px_2()
                         .bg(rgb(WELL))
                         .when(self.show_hints(), |v| {
-                            v.tooltip(ui::tooltip(r.text("Toggle effect   ↩", "开关效果器   ↩")))
+                            v.tooltip(ui::shortcut_tooltip(
+                                r.text("Toggle effect", "开关效果器"),
+                                "Enter",
+                            ))
                         }),
                     )
                     .child(div().w(px(1.)).h(px(16.)).bg(rgb(EDGE)))
@@ -216,20 +219,21 @@ impl Studio {
                     .child(strong(fx.kind.name(), 16., FG))
                     .when(!peq, |v| v.child(mono(family, 11., tint)))
                     .when_some(fx.file.as_ref(), |v, path| {
+                        let title = path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned();
                         v.child(
                             button(
                                 "swap-file",
-                                path.file_name()
-                                    .unwrap_or_default()
-                                    .to_string_lossy()
-                                    .into_owned(),
+                                ButtonLabel::Name(title.clone().into()),
                                 tint,
                                 Action::PickAsset(fx.kind, Some((slot, true))),
                                 cx,
                             )
                             .max_w(px(150.))
-                            .min_w_0()
-                            .overflow_hidden()
+                            .when(self.show_hints(), |v| v.tooltip(ui::tooltip(title)))
                             .h(px(26.)),
                         )
                     })

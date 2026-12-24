@@ -108,9 +108,8 @@ fn path_rows(board: &Preset, compact: bool, other: Option<&Preset>) -> Div {
                         .gap(px(3.))
                         .tooltip(ui::tooltip(full))
                         .child(
-                            label(visible, 12., if slots.is_empty() { SOFT } else { SILVER })
-                                .w_full()
-                                .truncate(),
+                            ui::name(visible, 12., if slots.is_empty() { SOFT } else { SILVER })
+                                .w_full(),
                         )
                         .when(!slots.is_empty(), |v| v.child(strip)),
                 )
@@ -121,6 +120,42 @@ fn path_rows(board: &Preset, compact: bool, other: Option<&Preset>) -> Div {
 }
 
 impl Studio {
+    fn finish_compare(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.rig.can_save() || self.rig.session.alternate().is_none() {
+            return;
+        }
+        if self.rig.session.comparison_is_duplicate() {
+            self.apply(Action::Stage(Cue::Keep), cx);
+        } else {
+            self.open_prompt(Form::KeepSide, w, cx);
+        }
+    }
+
+    fn end_compare_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let r = &self.rig;
+        let in_panel = r.page == Page::Compare;
+        let title = r.text("End A/B", "结束对比");
+        ui::button(
+            "end-comparison",
+            if in_panel {
+                ui::shortcut(title, "C")
+            } else {
+                title.into()
+            },
+            if in_panel { GOLD } else { FG },
+            r.can_save(),
+            cx.listener(|s, _, w, cx| s.finish_compare(w, cx)),
+        )
+        .when(!in_panel, |v| v.h(px(27.)).px_2())
+        .when(self.show_hints(), |v| {
+            v.tooltip(ui::tooltip(if r.session.side_b() {
+                r.text("End comparison and keep B", "结束对比，保留 B 音色")
+            } else {
+                r.text("End comparison and keep A", "结束对比，保留 A 音色")
+            }))
+        })
+    }
+
     pub(super) fn stage_nav(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let pair = r.session.alternate().is_some();
@@ -134,25 +169,43 @@ impl Studio {
         } else {
             "A / B".into()
         };
-        let mut tools = ui::segments().flex_shrink_0();
-        for (i, (page, cue, title, hint)) in [
+        // Keep the A/B tab under the pointer when switching between the
+        // comparison and the board. Never replace its hit target with End.
+        let mut tools = ui::segments()
+            .flex_shrink_0()
+            .when(pair && r.page == Page::Parameters, |v| {
+                v.child(self.end_compare_button(cx))
+            });
+        for (i, (page, cue, title, hint, key)) in [
             (
                 Page::Compare,
                 Cue::Compare,
                 ab,
-                r.text("Compare complete tones   A", "对比整套音色   A"),
+                if !pair {
+                    r.text("Compare two versions of a preset", "对比两套完整音色")
+                } else if r.page == Page::Compare {
+                    r.text(
+                        "Hide this panel and keep both tones",
+                        "收起对比面板，保留两套音色",
+                    )
+                } else {
+                    r.text("Resume comparison", "继续对比音色")
+                },
+                (r.page != Page::Practice).then_some("A"),
             ),
             (
                 Page::Scenes,
                 Cue::Scenes,
                 r.text("Scenes", "场景").into(),
-                r.text("Three scenes   V", "三个场景   V"),
+                r.text("Three scenes", "三个场景"),
+                Some("V"),
             ),
             (
                 Page::Setlist,
                 Cue::Setlist,
                 r.text("Setlist", "曲目").into(),
-                r.text("Manage the setlist   D", "演出曲目管理   D"),
+                r.text("Manage the setlist", "演出曲目管理"),
+                (!matches!(r.page, Page::Scenes | Page::Looper)).then_some("D"),
             ),
         ]
         .into_iter()
@@ -168,11 +221,7 @@ impl Studio {
                 action_button(
                     ("stage", i),
                     title,
-                    if selected || (i == 0 && pair) {
-                        tint
-                    } else {
-                        DIM
-                    },
+                    if selected { tint } else { DIM },
                     Action::Stage(cue),
                     r.can_save(),
                     cx,
@@ -180,7 +229,10 @@ impl Studio {
                 .px(px(if narrow { 7. } else { 11. }))
                 .h(px(27.))
                 .bg(rgb(if selected { EDGE } else { WELL }))
-                .when(self.show_hints(), |v| v.tooltip(ui::tooltip(hint))),
+                .when(self.show_hints(), |v| match key {
+                    Some(k) => v.tooltip(ui::shortcut_tooltip(hint, k)),
+                    None => v.tooltip(ui::tooltip(hint)),
+                }),
             );
         }
         tools
@@ -219,17 +271,30 @@ impl Studio {
             .min_h_0()
             .flex_1()
             .gap(px(if short { 10. } else { 15. }))
-            .child(head.child(button(
-                "stage-back",
-                if r.page == Page::ToneMatch {
-                    r.text("Esc   Back", "Esc   返回")
-                } else {
-                    r.text("Esc   Close", "Esc   关闭")
-                },
-                DIM,
-                Action::Back,
-                cx,
-            )))
+            .child(
+                head.child(
+                    button(
+                        "stage-back",
+                        ui::shortcut(
+                            match r.page {
+                                Page::Compare => r.text("Hide", "收起"),
+                                Page::ToneMatch => r.text("Back", "返回"),
+                                _ => r.text("Close", "关闭"),
+                            },
+                            "Esc",
+                        ),
+                        DIM,
+                        Action::Back,
+                        cx,
+                    )
+                    .when(r.page == Page::Compare && self.show_hints(), |v| {
+                        v.tooltip(ui::tooltip(r.text(
+                            "Keep both tones and return to editing",
+                            "回到编辑界面，保留两套音色",
+                        )))
+                    }),
+                ),
+            )
             .child(body)
             .child(label(hint, 12., DIM).truncate())
     }
@@ -266,7 +331,7 @@ impl Studio {
             (Page::Compare, "right") if !b => Swap,
             (Page::Compare, "left") if b => Swap,
             (Page::Compare, "c") => {
-                self.open_prompt(Form::KeepSide, w, cx);
+                self.finish_compare(w, cx);
                 return true;
             }
             (Page::Compare, "o" | "y" | "enter") => {

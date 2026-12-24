@@ -72,7 +72,8 @@ impl Studio {
                 row()
                     .id(("fx-family", i))
                     .h(px(29.))
-                    .flex_grow()
+                    .flex_1()
+                    .min_w_0()
                     .justify_center()
                     .cursor_pointer()
                     .border_b_2()
@@ -114,7 +115,10 @@ impl Studio {
                             .min_w_0()
                             .gap_1()
                             .child(mono(family, 10., color))
-                            .child(strong(kind.name(), 12., FG).truncate()),
+                            .child(
+                                ui::name(kind.name(), 12., FG)
+                                    .font_weight(gpui::FontWeight::SEMIBOLD),
+                            ),
                     )
                     .cursor_pointer()
                     .hover(move |s| s.bg(rgb(TILE)).border_color(rgb(color)))
@@ -202,15 +206,9 @@ impl Studio {
                         )
                     })
                     .child(
-                        button(
-                            "close-bank",
-                            Icon::Close.before("Esc"),
-                            DIM,
-                            Action::Back,
-                            cx,
-                        )
-                        .h(px(26.))
-                        .bg(gpui::transparent_black()),
+                        self.close_button("close-bank", cx)
+                            .h(px(26.))
+                            .bg(gpui::transparent_black()),
                     ),
             )
             .child(tabs)

@@ -30,18 +30,32 @@ impl Studio {
             .px_3()
             .rounded_md()
             .hover(|s| s.bg(rgb(TILE)))
-            .child(mono(kind, 12., if input { MINT } else { BLUE }))
-            .child(label(title.to_string(), 13., FG).min_w_0().truncate())
-            .child(mono(
-                if sel.pending() {
-                    "…".into()
-                } else {
-                    channels
-                },
-                11.,
-                DIM,
-            ))
+            .child(
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(mono(kind, 11., if input { MINT } else { BLUE }))
+                            .child(mono(
+                                if sel.pending() {
+                                    "…".into()
+                                } else {
+                                    channels
+                                },
+                                11.,
+                                DIM,
+                            )),
+                    )
+                    .child(
+                        ui::name(title.to_owned(), BODY, FG).font_weight(gpui::FontWeight::MEDIUM),
+                    ),
+            )
             .child(Icon::Down.draw(DIM))
+            .when(self.show_hints(), |v| {
+                v.tooltip(ui::tooltip(title.to_owned()))
+            })
             .on_click(cx.listener(move |s, _, _, cx| {
                 s.overlays.close_menus();
                 s.device_picker = Some(devices::DevicePicker::new(&s.rig.session, input));
@@ -49,7 +63,7 @@ impl Studio {
             }))
     }
 
-    pub(super) fn header(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn header(&self, library_width: Pixels, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let live = r.session.is_monitoring();
         let tune = r.page == Page::Tuner;
@@ -70,7 +84,7 @@ impl Studio {
                 row()
                     .gap_2()
                     .pl_5()
-                    .w(px(214.))
+                    .w(library_width)
                     .flex_shrink_0()
                     .child(logo())
                     .child(strong("RiffLumen", 21., FG)),
@@ -86,7 +100,7 @@ impl Studio {
                         v.child(
                             button(
                                 "rec-stop",
-                                Icon::Stop.before("REC"),
+                                Icon::Stop.shortcut(r.text("Stop recording", "结束录音"), "R"),
                                 RED,
                                 Action::PracticeCommand(crate::rig::Jam::Record),
                                 cx,
@@ -98,9 +112,9 @@ impl Studio {
                         button(
                             "practice",
                             if reamp {
-                                r.text("J   Reamp", "J   干声重放")
+                                ui::shortcut(r.text("Reamp", "干声重放"), "J")
                             } else {
-                                r.text("J   Practice", "J   练习")
+                                ui::shortcut(r.text("Practice", "练习"), "J")
                             },
                             if reamp {
                                 MINT
@@ -118,7 +132,7 @@ impl Studio {
                     .child(
                         button(
                             "tuner",
-                            r.text("T   Tuner", "T   调音器"),
+                            ui::shortcut(r.text("Tuner", "调音器"), "T"),
                             if tune { GOLD } else { FG },
                             Action::Tuner,
                             cx,
@@ -129,13 +143,66 @@ impl Studio {
                     .child(
                         button("start", name, BG, Action::Listen, cx)
                             .h(px(36.))
+                            .when(self.show_hints(), |v| {
+                                v.tooltip(ui::shortcut_tooltip(
+                                    if live {
+                                        r.text("Stop monitoring", "停止监听")
+                                    } else {
+                                        r.text("Start monitoring", "开始监听")
+                                    },
+                                    r.text("Space", "空格"),
+                                ))
+                            })
                             .w(px(115.))
                             .bg(rgb(if live { MINT } else { GOLD })),
                     ),
             )
     }
 
-    pub(super) fn footer(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn tuner_panel(&self, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let muted = r.session.muted();
+        col()
+            .size_full()
+            .py_4()
+            .px_6()
+            .child(
+                row()
+                    .gap_4()
+                    .child(strong(r.text("Chromatic tuner", "半音调音器"), 16., FG))
+                    .child(mono("A4 = 440 Hz", 12., DIM))
+                    .child(div().flex_1())
+                    .child(
+                        ui::shortcut_switch(
+                            "tuner-mute",
+                            ui::heading(
+                                if muted { Icon::Muted } else { Icon::Speaker },
+                                r.text("Mute output", "输出静音"),
+                                if muted { RED } else { DIM },
+                            ),
+                            "M",
+                            muted,
+                            RED,
+                            cx.listener(|s, _, _, cx| s.apply(Action::Mute, cx)),
+                        )
+                        .px_2()
+                        .tooltip(ui::tooltip(r.text(
+                            "Closing the tuner restores the previous mute setting",
+                            "退出调音器后恢复原来的静音状态",
+                        ))),
+                    )
+                    .child(button(
+                        "close-tuner",
+                        ui::shortcut(r.text("Close tuner", "关闭调音器"), "T"),
+                        DIM,
+                        Action::Tuner,
+                        cx,
+                    )),
+            )
+            .child(self.tuner.clone())
+    }
+
+    pub(super) fn footer(&self, library_width: Pixels, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let session = &r.session;
         let master = session.master_db();
@@ -154,15 +221,21 @@ impl Studio {
                 .child(
                     col()
                         .id("settings")
+                        .when(self.show_hints(), |v| {
+                            v.tooltip(ui::shortcut_tooltip(
+                                r.text("Studio settings", "工作室设置"),
+                                "F4",
+                            ))
+                        })
                         .cursor_pointer()
                         .hover(|s| s.bg(rgb(TILE)))
                         .on_click(cx.listener(|s, _, _, cx| s.apply(Action::StudioSettings, cx)))
-                        .w(px(214.))
+                        .w(library_width)
                         .h_full()
                         .justify_center()
                         .border_r_1()
                         .border_color(rgb(LINE))
-                        .pl_4()
+                        .px_4()
                         .flex_shrink_0()
                         .gap_1()
                         .child(
@@ -184,35 +257,56 @@ impl Studio {
                             let n = session.locks().count();
                             let bank = &r.shelf.instruments;
                             let title = if let Some(i) = bank.active(session) {
-                                format!("F4   {}", bank.entries()[i].name)
+                                bank.entries()[i].name.clone()
                             } else if n > 0 {
-                                format!("F4   {} ({n})", r.text("Locked", "已锁定"))
+                                format!("{} ({n})", r.text("Locked", "已锁定"))
                             } else {
-                                r.text("F4   Studio", "F4   设置").into()
+                                r.text("Studio", "设置").into()
                             };
-                            row().gap_2().child(Icon::Sliders.draw(DIM)).child(
-                                mono(
-                                    title,
-                                    11.,
-                                    if n > 0
-                                        || matches!(
-                                            r.page,
-                                            Page::Locks | Page::Audio | Page::Instruments
-                                        )
-                                    {
-                                        GOLD
-                                    } else {
-                                        BLUE
-                                    },
+                            row()
+                                .gap_2()
+                                .child(Icon::Sliders.draw(DIM))
+                                .child(
+                                    ui::name(
+                                        title.clone(),
+                                        12.,
+                                        if n > 0
+                                            || matches!(
+                                                r.page,
+                                                Page::Locks | Page::Audio | Page::Instruments
+                                            )
+                                        {
+                                            GOLD
+                                        } else {
+                                            BLUE
+                                        },
+                                    )
+                                    .id("studio-name")
+                                    .when(
+                                        self.show_hints(),
+                                        |v| {
+                                            v.tooltip(ui::shortcut_tooltip(
+                                                format!(
+                                                    "{}   /   {title}",
+                                                    r.text("Studio", "工作室设置")
+                                                ),
+                                                "F4",
+                                            ))
+                                        },
+                                    ),
                                 )
-                                .truncate()
-                                .min_w_0(),
-                            )
+                                .child(ui::keycap("F4"))
                         }),
                 )
                 .child(
                     row()
                         .id("diagnostics")
+                        .when(self.show_hints(), |v| {
+                            v.tooltip(ui::tooltip(r.text(
+                                "Level calibration and audio performance",
+                                "电平校准与音频性能",
+                            )))
+                        })
                         .px_2()
                         .rounded_md()
                         .cursor_pointer()
@@ -225,6 +319,7 @@ impl Studio {
                             let tint = if open { GOLD } else { DIM };
                             row()
                                 .gap_1()
+                                .child(label(r.text("Levels", "电平诊断"), 12., tint))
                                 .child(ui::keycap("F9"))
                                 .child(Icon::vertical(!open).draw(tint))
                         })
@@ -244,8 +339,9 @@ impl Studio {
                             .px_2()
                             .bg(rgb(if session.bypassed() { WARM } else { WELL }))
                             .when(r.page != Page::Practice, |v| {
-                                v.tooltip(ui::tooltip(
-                                    r.text("Bypass effects   B", "旁通效果链   B"),
+                                v.tooltip(ui::shortcut_tooltip(
+                                    r.text("Bypass effects", "旁通效果链"),
+                                    "B",
                                 ))
                             }),
                         )
@@ -259,7 +355,14 @@ impl Studio {
                             )
                             .px_2()
                             .bg(rgb(if session.muted() { DANGER_BG } else { WELL }))
-                            .tooltip(ui::tooltip(r.text("Mute output   M", "输出静音   M"))),
+                            .tooltip(ui::shortcut_tooltip(
+                                if session.muted() {
+                                    r.text("Unmute output", "取消静音")
+                                } else {
+                                    r.text("Mute output", "输出静音")
+                                },
+                                "M",
+                            )),
                         ),
                 )
                 .child(div().h(px(32.)).w(px(1.)).bg(rgb(EDGE)))
@@ -383,33 +486,6 @@ impl Render for Tuner {
                 }
             }
         };
-        col()
-            .size_full()
-            .py_4()
-            .px_6()
-            .child(
-                row()
-                    .justify_between()
-                    .child(strong(
-                        if zh {
-                            "半音调音器"
-                        } else {
-                            "Chromatic tuner"
-                        },
-                        16.,
-                        FG,
-                    ))
-                    .child(mono("A4 = 440 Hz", 12., DIM))
-                    .child(label(
-                        if zh {
-                            "T   关闭调音器"
-                        } else {
-                            "T   Close tuner"
-                        },
-                        12.,
-                        DIM,
-                    )),
-            )
-            .child(tuner(note, status))
+        tuner(note, status)
     }
 }

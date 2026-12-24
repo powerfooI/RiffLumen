@@ -190,28 +190,31 @@ impl Studio {
         {
             let mut buttons = row().gap_2();
             for (j, control) in controls.into_iter().enumerate() {
-                let (name, active, color) = match control {
+                let (name, key, active, color) = match control {
                     LoopControl::Wet => (
                         if o.wet {
-                            r.text("F   Wet", "F   湿声")
+                            r.text("Record wet", "录制湿声")
                         } else {
-                            r.text("F   Dry", "F   干声")
+                            r.text("Record dry", "录制干声")
                         },
+                        "F",
                         o.wet,
                         BLUE,
                     ),
                     LoopControl::Quantize => {
-                        (r.text("I   Bar sync", "I   小节同步"), o.quantize, MINT)
+                        (r.text("Bar sync", "小节同步"), "I", o.quantize, MINT)
                     }
-                    LoopControl::Reverse => (r.text("Z   Reverse", "Z   反向"), o.reverse, LILAC),
-                    LoopControl::HalfSpeed => (r.text("O   Half speed", "O   半速"), o.half, LILAC),
+                    LoopControl::Reverse => (r.text("Reverse", "反向播放"), "Z", o.reverse, LILAC),
+                    LoopControl::HalfSpeed => {
+                        (r.text("Half speed", "半速播放"), "O", o.half, LILAC)
+                    }
                     LoopControl::Drums => unreachable!(),
                 };
                 let enabled = !matches!(control, LoopControl::Wet) || mode == Empty;
                 buttons = buttons.child(
                     action_button(
                         ("loop-option", index * 2 + j),
-                        name,
+                        ui::shortcut(name, key),
                         if active { color } else { DIM },
                         Action::Loop(LoopCommand::Toggle(control)),
                         enabled,
@@ -345,15 +348,19 @@ impl Studio {
             .child(buttons)
             .child(self.practice.kit.clone())
             .child(
-                label(
-                    r.text(
-                        "D   Cycle patterns   |   Synced to the metronome",
-                        "D   切换节奏   |   与节拍器共用时钟",
+                row()
+                    .justify_between()
+                    .child(label(r.text("Metronome sync", "跟随节拍器"), 12., DIM))
+                    .child(
+                        button(
+                            "cycle-pattern",
+                            ui::shortcut(r.text("Next pattern", "切换节奏"), "D"),
+                            DIM,
+                            Action::Loop(LoopCommand::Toggle(LoopControl::Drums)),
+                            cx,
+                        )
+                        .h(px(26.)),
                     ),
-                    12.,
-                    DIM,
-                )
-                .truncate(),
             )
     }
 
@@ -374,7 +381,7 @@ impl Studio {
                     .child(div().flex_1())
                     .child(action_button(
                         "loop-export",
-                        r.text("W   Export WAV", "W   导出 WAV"),
+                        ui::shortcut(r.text("Export WAV", "导出 WAV"), "W"),
                         BLUE,
                         Action::Loop(LoopCommand::Export),
                         mode == Mode::Stopped,
@@ -382,18 +389,12 @@ impl Studio {
                     ))
                     .child(ui::button(
                         "loop-clear",
-                        r.text("Clear…", "清空…"),
+                        ui::shortcut(r.text("Clear…", "清空…"), "Delete"),
                         RED,
                         mode != Mode::Empty,
                         cx.listener(|s, _, w, cx| s.clear_loop(w, cx)),
                     ))
-                    .child(button(
-                        "loop-close",
-                        r.text("Esc   Close", "Esc   关闭"),
-                        DIM,
-                        Action::Back,
-                        cx,
-                    )),
+                    .child(self.close_button("loop-close", cx)),
             )
             .child(
                 row()

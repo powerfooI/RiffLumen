@@ -71,7 +71,7 @@ impl Studio {
                     .min_w_0()
                     .gap_1()
                     .child(label(name, 12., tint))
-                    .child(strong(file, 14., FG).truncate()),
+                    .child(ui::name(file, 14., FG).font_weight(gpui::FontWeight::SEMIBOLD)),
             )
             .child(ui::button(
                 ("choose-match", usize::from(target)),
@@ -253,7 +253,7 @@ impl Studio {
                     .justify_center()
                     .gap_3()
                     .child(
-                        mono(
+                        ui::name(
                             format!(
                                 "{}   /   {}",
                                 if side_b { "B" } else { "A" },
@@ -262,7 +262,7 @@ impl Studio {
                             15.,
                             GOLD,
                         )
-                        .truncate(),
+                        .font_family(MONO_FONT),
                     )
                     .child(strong(
                         if r.loading() {
