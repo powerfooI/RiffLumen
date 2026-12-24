@@ -1,4 +1,5 @@
 #![doc = include_str!("../README.md")]
+mod brand;
 mod components;
 mod controls;
 mod curve;
@@ -12,13 +13,14 @@ mod speaker;
 pub use speaker::speaker;
 pub mod theme;
 
+pub use brand::{logo, BrandAssets};
 pub use components::{
     button, col, dialog, dialog_panel, divider, dropdown, emblem, heading, keycap, label, mono,
     panel, row, segments, strong, switch, ButtonLabel, MenuEvent,
 };
 pub use controls::{fader, knob, slider, ValueControl};
 pub use curve::{Curve, CurveEvent, Handle};
-pub use drawing::{grille, logo};
+pub use drawing::grille;
 pub use feedback::{context_menu, menu_item, toast, tooltip, Prompt};
 pub use icon::Icon;
 pub use input::TextInput;

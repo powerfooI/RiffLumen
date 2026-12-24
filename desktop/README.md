@@ -1,6 +1,12 @@
+<img src="../docs/screenshots/rifflumen.png" width="80" height="80" alt="">
+
 # RiffLumen for macOS
 
-The GPUI desktop client uses the same Rust audio engine, session and preset library as the terminal app. Monitoring starts off. Desktop audio defaults to 48 kHz with a 128-frame buffer. Press **F4** for [studio settings](../docs/studio.md), including global locks and the audio format. The looper, drums and MIDI mappings share their controls and preset format with the terminal app.
+The GPUI desktop client shares its Rust audio engine, session and preset library with the [terminal app](../docs/tui.md). Monitoring starts off. Desktop audio defaults to 48 kHz with a 128-frame buffer. Press **F4** for [studio settings](../docs/studio.md), including global locks, instrument profiles and the audio format. The looper, drums and MIDI mappings share their controls and preset format with the terminal app.
+
+New to RiffLumen? Follow the illustrated desktop guide in [English](../docs/desktop-guide.md) or [简体中文](../docs/desktop-guide.zh-CN.md) to connect an instrument, check levels, save a sound and record a first take.
+
+[![The STRIKE preset in the GPUI desktop app](../docs/screenshots/desktop/en-board.webp)](../docs/desktop-guide.md#02-find-your-way-around)
 
 ## Launch
 
@@ -11,7 +17,7 @@ python3 desktop/bundle.py
 open desktop/target/bundles/RiffLumen.app
 ```
 
-The script signs the app locally and verifies the signature. It leaves installation and notarization to the developer. Allow microphone access when macOS asks to open your audio interface.
+The script builds the macOS app icon from the [RL mark](crates/rifflumen-ui/assets/RiffLumen.svg), signs the app locally and verifies the signature. It leaves installation and notarization to the developer. Allow microphone access when macOS asks to open your audio interface.
 
 To try a separate library without changing your usual session, launch the same app with a temporary home.
 
@@ -23,6 +29,10 @@ Use `--lang zh` for Simplified Chinese. Factory numbers run from 1 to 10. A fres
 
 ## Play and tune
 
+![Audio input with the selected device and CH 01 highlighted](../docs/screenshots/desktop/en-io.webp)
+
+Each device appears once. Click a channel to select it immediately. From the keyboard, use **↑ ↓** for the device and **← →** for the channel. **Return** applies the selection. **Esc** or a click outside cancels it. Input channels appear individually in green. Output pairs appear in blue, with an unpaired last channel shown on its own.
+
 1. Click **IN** and choose the input carrying your instrument. Click **OUT** and choose the channel pair connected to your headphones or speakers. Lower the listening level before enabling monitoring.
 2. Press **Space** to start. Check the IN meter while playing a single string.
 3. Press **T** to open the chromatic tuner. Mute the other strings and let one note ring. The tuner measures the dry input against A4 at 440 Hz. Negative cents mean flat and positive cents mean sharp. The center turns green within ±3 cents.
@@ -32,7 +42,15 @@ Use `--lang zh` for Simplified Chinese. Factory numbers run from 1 to 10. A fres
 
 Click the meters or press **F9**. The footer shows raw **IN**, **OUT** before the limiter, **POST** after it and **GR** for gain reduction. The performance panel shows the processing budget per block, recent and maximum DSP time, both callback P99 times, queue fill and XRUN counts. The three counts distinguish queue overflows, underflows and device events. Callback percentiles are sampled only while the panel is open.
 
-**Input trim** changes the signal driving the pedals. **Preset output** changes the level saved with the preset. **Master** adjusts listening volume independently. With monitoring on and bypass off, press **G** and play at your usual strength for three seconds. Review the suggestions, apply one and measure again. Input trim can change the tone. Each slider drag or applied suggestion uses one undo step.
+**Input trim** changes the signal driving the pedals. **Preset output** changes the level saved with the preset. **Master** adjusts listening volume independently. With monitoring on and bypass off, press **G** and play at your usual strength for three seconds. Review the suggestions, apply one and measure again. Input trim can change the tone. Preset gain edits support undo. When input trim is locked, the input slider and **Set input** change the live lock. Save that value in the instrument profile.
+
+## Switch guitars
+
+From the board, open **F4 → Instruments**. **Save new** stores the current trim, four-band input EQ and active locks. Adjust the EQ while playing, then check the guitar name on the right before choosing **Update input & EQ**. A library can hold up to 32 profiles.
+
+Click a name to inspect the profile. Click **Load** beside it to switch. **Keep tone** leaves the board in place. **Link current** follows the saved version of a factory or local preset. **Save chain** captures a separate copy of the whole board, including unsaved changes. Both choices can coexist. Use **On recall** to select which one loads.
+
+See the illustrated walkthrough in [English](../docs/desktop-guide.md#09-save-input-and-eq-for-each-guitar) or [简体中文](../docs/desktop-guide.zh-CN.md#09-为每把琴保存输入和-eq), or read the [profile reference](../docs/studio.md#instrument-profiles).
 
 ## Practice with a track
 
@@ -151,6 +169,7 @@ Writing a slot leaves the current preset and its unsaved changes intact. **Load*
 | Shortcut | Action |
 | --- | --- |
 | F1 or ? | Show the keyboard guide |
+| F4 | Open Studio settings for global locks, instruments and audio format |
 | U / F5 | Open Looper and drums / open MIDI |
 | Return / P / Y in Looper | Record, play or overdub / stop the loop / undo or redo a layer |
 | W / D in Looper | Export the stopped loop / cycle drum patterns |

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="graphite" x2="0%" y2="100%">
+      <stop stop-color="#343943"/>
+      <stop offset=".55" stop-color="#1B1F25"/>
+      <stop offset="1" stop-color="#101216"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0%" y2="100%">
+      <stop stop-color="#626872"/>
+      <stop offset=".5" stop-color="#30353E"/>
+      <stop offset="1" stop-color="#1B1F25"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#graphite)" stroke="url(#rim)" stroke-width="4" d="
+    M 370 102 H 654
+    C 771 102 821 115 865 159 S 922 253 922 370 V 654
+    C 922 771 909 821 865 865 S 771 922 654 922 H 370
+    C 253 922 203 909 159 865 S 102 771 102 654 V 370
+    C 102 253 115 203 159 159 S 253 102 370 102 Z"/>
+  <g transform="translate(164 169) scale(.5625)">
+    {mark}
+  </g>
+</svg>

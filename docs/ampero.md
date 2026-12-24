@@ -1,19 +1,10 @@
-# Ampero II Stomp
+# STRIKE and preset conversion
 
-RiffLumen prefers an eight-channel Ampero II Stomp when detected. It selects CH 07 for the dry signal from the left input and CH 01–02 for the default headphone and main outputs. If your guitar is plugged into the right input, press **C** once to select CH 08. As inputs, CH 01–02 carry the device's processed chain A signal.
-
-If you still hear amplified guitar through your headphones after pressing **M**, check hardware monitoring and other audio applications. To hear RiffLumen alone, change these settings on the device.
-
-1. Check that `GLOBAL → USB Audio → OUTPUT SOURCE` is set to `USB OUT 1/2`.
-2. Set `GLOBAL → I/O → OUTPUT SOURCE` to `USB Only`. This affects the main outputs too. Restore `Normal` when playing without a computer. The hardware bypass also bypasses USB audio.
-
-See [pages 60–63 of the Hotone manual](https://res.hotoneaudio.com/prod/support/Ampero%20II%20Stomp_Online%20Manual_EN_Firmware%20V2.5.0.1785405982280.pdf#page=63). RiffLumen selects audio channels within the application and leaves hardware settings untouched.
-
-Use the [offline converter](ampero-conversion.md#factory-bank) to recreate A00-1 through A32-3 in your local library or convert your own saved patches. The converter runs without a connected pedal.
+Use the [offline converter](ampero-conversion.md#factory-bank) to recreate Ampero II Stomp presets A00-1 through A32-3 in your local library or convert your own saved patches. The converter runs without a connected pedal.
 
 ## STRIKE preset
 
-Press **5** to recall STRIKE and **X** to inspect its eight blocks. The built-in preset runs without an Ampero, a NAM model or an external IR.
+In the [desktop app](desktop-guide.md#02-find-your-way-around), choose **Presets → Factory → STRIKE** and click any of the eight blocks to inspect its controls. In the [terminal app](tui.md), press **5** to recall STRIKE and **X** to edit the chain. The built-in preset runs without an Ampero, a NAM model or an external IR.
 
 ```sh
 cargo run --release -- --strike
@@ -36,7 +27,7 @@ STRIKE follows the block order, switch states and knob values of factory preset 
 
 The editor's sync indices suggest quarter notes on the left and dotted eighth notes on the right. At the default tempo these are 500 ms and 375 ms. Changing Dual Delay's Tempo updates both times. The practice metronome has its own tempo. Delay and reverb tails fade out when bypassed.
 
-On the board, **DRIVE** adjusts amp Gain and **TONE** adjusts Green Drive's Tone. **AMBI** displays delay Mix and adjusts delay and reverb together in a 13-to-18 ratio. Press **E** to toggle both, **B** to compare the dry signal or **X** to edit each block independently.
+On the terminal board, **DRIVE** adjusts amp Gain and **TONE** adjusts Green Drive's Tone. **AMBI** displays delay Mix and adjusts delay and reverb together in a 13-to-18 ratio. Press **E** to toggle both, **B** to compare the dry signal or **X** to edit each block independently.
 
 ### Differences from the hardware
 
