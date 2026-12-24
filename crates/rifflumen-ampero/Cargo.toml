@@ -9,6 +9,7 @@ description = "Offline Ampero II Stomp preset converter for RiffLumen"
 
 [dependencies]
 rifflumen = { path = "../..", default-features = false, features = ["sharing"] }
+rifflumen-lab = { path = "../rifflumen-lab" }
 base64 = "0.22"
 crc32fast = "1.5"
 lzo = "0.1.4"

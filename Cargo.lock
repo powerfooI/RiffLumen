@@ -1485,6 +1485,7 @@ dependencies = [
  "hound",
  "lzo",
  "rifflumen",
+ "rifflumen-lab",
  "serde",
  "serde_json",
  "tempfile",

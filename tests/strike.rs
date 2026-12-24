@@ -20,6 +20,8 @@ fn impulse(kind: Kind, rate: u32, input: Frame, seconds: usize) -> Vec<Frame> {
 fn factory_strike_is_serial_and_macro_targets_are_independent() {
     use Kind::*;
     let mut p = factory(4);
+    assert_eq!((p.input_db, p.level_db), (12, 3));
+    assert_eq!(Pedal::new(DualDelay).values[0], 120);
     assert!(p.lanes[1].is_empty());
     assert_eq!(
         p.pedals().map(|fx| fx.kind).collect::<Vec<_>>(),
@@ -36,7 +38,7 @@ fn factory_strike_is_serial_and_macro_targets_are_independent() {
     assert_eq!(p.lanes[0][3].values, [50, 60, 50, 50, 30, 50]);
     assert_eq!(
         p.lanes[2][0].values,
-        [120, 30, 13, 40, 10, 10, 400, 10000, 50]
+        [170, 30, 13, 40, 10, 10, 400, 10000, 50]
     );
     assert_eq!(p.lanes[2][1].values, [60, 45, 18, 75, 50, 50]);
     let d = Dials::read(&p);

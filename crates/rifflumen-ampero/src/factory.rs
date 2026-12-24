@@ -2,14 +2,16 @@
 //! No updater, hardware I/O, vendor DSP code or device writes.
 use crate::{
     decode::{patch, u32_at},
-    Options, Patch, Reason, Report, Status, Warning,
+    Options, Patch, Reason, Report, Status,
 };
-use rifflumen::{library, preset::Preset, Format, Rack, Result};
+use rifflumen::{library, Result};
 use std::{
     fs::{self, File},
     io::Read,
     path::Path,
 };
+
+mod balance;
 
 const COUNT: usize = 99;
 const RECORD: usize = 1024;
@@ -98,44 +100,6 @@ fn from_record(version: &[u8], raw: &[u8]) -> Result<Patch> {
     patch(version, &raw[..101], &board, &data, &raw[7312..7852])
 }
 
-fn balance(preset: &mut Preset, signal: &[f32], warnings: &mut Vec<Warning>) -> Result<()> {
-    let mut rack = Rack::prepare(
-        preset,
-        Format {
-            rate: 48000,
-            size: 128,
-        },
-    )?;
-    let mut peak = 0_f32;
-    let mut energy = 0_f64;
-    for input in signal.as_chunks::<128>().0 {
-        let mut block = input.map(|s| [s, s]);
-        rack.process(&mut block);
-        for sample in block.into_iter().flatten() {
-            peak = peak.max(sample.abs());
-            energy += f64::from(sample).powi(2);
-        }
-    }
-    let rms = (energy / (signal.len() * 2) as f64).sqrt() as f32;
-    if !rms.is_finite() || rms < 1e-7 {
-        return Err(format!("Invalid or silent reference render for {}", preset.name).into());
-    }
-    let correction = (-21. - 20. * rms.log10())
-        .min(-7. - 20. * peak.log10())
-        .min(18.)
-        .round() as i16;
-    preset.level_db = (preset.level_db + correction).clamp(-48, 24);
-    warnings.push(Warning::new(
-        "LEVEL",
-        Reason::Approximation,
-        format!(
-            "Factory playback trim on synthetic reference. Final level {:+} dB",
-            preset.level_db
-        ),
-    ));
-    Ok(())
-}
-
 /// Write a named subdirectory of a library, keeping reports outside the
 /// preset scanner. Refuse an existing collection, even if it is incomplete.
 pub fn import(input: &Path, root: &Path) -> Result<usize> {
@@ -144,7 +108,14 @@ pub fn import(input: &Path, root: &Path) -> Result<usize> {
         .take(LIMIT as u64 + 1)
         .read_to_end(&mut image)?;
     let patches = decode_bank(&image)?;
-    let signal = rifflumen::practice::loudness::reference(48000);
+    let presets = root.join("presets").join(COLLECTION);
+    let reports = root.join("reports").join(COLLECTION);
+    if presets.try_exists()? || reports.try_exists()? {
+        return Err(
+            "Ampero II Stomp collection already exists. Choose a fresh output directory".into(),
+        );
+    }
+    let references = balance::References::new();
     let mut entries = Vec::new();
     for (i, patch) in patches.iter().enumerate() {
         for scene in &patch.scenes {
@@ -172,20 +143,11 @@ pub fn import(input: &Path, root: &Path) -> Result<usize> {
                 format!(" S{}", scene.number)
             };
             preset.name = format!("{} {}{}", address(i), patch.name, suffix);
-            // A00-1 already has the built-in STRIKE compensation.
-            if i != 0 {
-                balance(&mut preset, &signal, &mut warnings)?;
-            }
+            let strike = i == 0 && scene.number == 1 && patch.name == "Ampero Strikes!";
+            warnings.push(references.apply(&mut preset, strike)?);
             preset.validate()?;
             entries.push((i, scene.number, preset, warnings));
         }
-    }
-    let presets = root.join("presets").join(COLLECTION);
-    let reports = root.join("reports").join(COLLECTION);
-    if presets.try_exists()? || reports.try_exists()? {
-        return Err(
-            "Ampero II Stomp collection already exists. Choose a fresh output directory".into(),
-        );
     }
     fs::create_dir_all(root.join("presets"))?;
     fs::create_dir_all(root.join("reports"))?;

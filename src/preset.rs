@@ -461,6 +461,10 @@ impl Preset {
     }
 }
 
+// Shared with the factory bank importer. Keep the generic delay at 120 BPM.
+pub const STRIKE_INPUT_DB: i16 = 12;
+pub const STRIKE_TEMPO_BPM: i16 = 170;
+
 pub const FACTORY: [&str; 10] = [
     "CLEAN", "CRUNCH", "LEAD", "SPACE", "STRIKE", "BASS DI", "GLASS", "HEAVY", "SWELL", "DUAL",
 ];
@@ -501,7 +505,8 @@ pub fn factory(index: usize) -> Preset {
                 pedal(V30),
                 pedal(Volume),
             ]);
-            p.lanes[2] = vec![pedal(DualDelay), pedal(Concert)];
+            p.lanes[2] = vec![pedal(DualDelay).with(&[STRIKE_TEMPO_BPM]), pedal(Concert)];
+            p.input_db = STRIKE_INPUT_DB;
             p.level_db = 3;
         }
         5 => {
