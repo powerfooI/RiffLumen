@@ -1036,3 +1036,53 @@ fn selected_eq_spectrum_taps_only_that_slot_and_solo_is_monitor_only() -> Result
     assert!(driver.block(&sine(4.))[125][0].abs() > 0.045);
     Ok(())
 }
+
+#[test]
+fn instrument_eq_tracks_the_profile_across_live_board_changes_and_bypass() -> Result<()> {
+    for (rate, size) in [(44100, 64), (48000, 128), (96000, 512)] {
+        let (mut s, mut driver) = start(Preset::empty("A"), Format { rate, size });
+        let mut bank = Instruments::default();
+        bank.save(&mut s, "Flat")?;
+        let mut locks = s.locks();
+        assert!(locks.set_compensation([0, 13, 0, 0]).is_err());
+        locks.set_compensation([0, 6, 0, 0])?;
+        s.set_locks(locks)?;
+        bank.save(&mut s, "Mid boost")?;
+        bank.store_chain(1, &s)?;
+        bank.load(&mut s, 0)?;
+        s.recall(Preset::empty("B"))?;
+        let mut measure = || {
+            let mut input = vec![0.; size];
+            let mut power = [0f64; 2];
+            for block in 0..120 {
+                for (j, v) in input.iter_mut().enumerate() {
+                    *v = 0.04
+                        * (std::f64::consts::TAU * 400. * (block * size + j) as f64 / rate as f64)
+                            .sin() as f32;
+                }
+                let out = driver.block(&input);
+                if block >= 60 {
+                    for (x, y) in input.iter().zip(out) {
+                        assert_eq!(y[0], y[1]);
+                        power[0] += f64::from(*x).powi(2);
+                        power[1] += f64::from(y[0]).powi(2);
+                    }
+                }
+            }
+            10. * (power[1] / power[0]).log10()
+        };
+        assert!(measure().abs() < 0.001);
+        bank.load(&mut s, 1)?;
+        assert_eq!(s.board().name, "A");
+        assert!((measure() - 6.).abs() < 0.02);
+        s.recall(Preset::empty("C"))?;
+        assert!((measure() - 6.).abs() < 0.02);
+        s.set_bypassed(true);
+        assert!(measure().abs() < 0.001);
+        s.set_bypassed(false);
+        bank.load(&mut s, 0)?;
+        assert!(measure().abs() < 0.001);
+        assert_eq!(s.board().name, "C");
+    }
+    Ok(())
+}

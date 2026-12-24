@@ -30,13 +30,29 @@ The desktop and terminal restore the last applied format from the session. Expli
 
 ## Instrument profiles
 
-An instrument profile holds the input trim and any enabled global locks. For example, a guitar with high-output pickups may need less trim than a passive bass. A second guitar may need a different gate threshold and tuning.
+Use **F4 → Instruments** to save up to 32 guitars or basses in the current library. Each profile has its own input trim, compensation EQ and global locks. You can also link a default preset and keep a private chain for the same instrument.
 
-1. Connect the instrument. In **F4 → Global locks**, turn on **Input trim** to keep calibration separate from your preset. Open **F9**, measure while playing, then apply the suggested input trim or adjust it manually.
-2. Hold any additional settings you want. Open **F4 → Instruments** and check the current values. **Save new** captures the input trim even when it was previously unlocked. Give the profile a unique name of up to 48 characters. Saving also activates it.
-3. Choose **Load** to switch instruments. An unlocked effect in the profile follows the preset. The preset, master level, interface and sample rate stay as they were. Check the input gain when changing interfaces.
-4. When the settings match the selected profile its name appears in the footer. Editing a held value leaves the saved profile unchanged. Use **Update** to replace it after confirmation or **Load** to return to the saved values.
-5. Use **Rename** or **Delete** to manage up to 32 local profiles. Deleting the current profile leaves the sound in place. Choose **Global locks → Release all** to follow the preset again.
+### Set up a guitar
+
+1. In **F4 → Global locks**, turn on **Input trim**. Open **F9** and play as hard as you normally would. Apply the suggested trim or adjust it manually. Lock the gate, transpose or doubler if you want that setting to follow the guitar.
+2. Open **F4 → Instruments**. Adjust **Input EQ** while listening. The 120 Hz and 5 kHz shelves control the low and high ends. The 400 Hz and 1.6 kHz bands shape the mids. Each slider covers ±12 dB. Start with small changes, such as −2 dB at 400 Hz for a pickup that sounds too thick. Double-click a slider to reset it or choose **Flat** to reset all four.
+3. Click **Save new** and enter a unique name of up to 48 characters. This activates the profile and holds the current input trim even if it was unlocked. New and older profiles start in **Keep tone** mode.
+
+The upper panel always controls the live input. The EQ runs before the gate, transpose and pedalboard. It uses no pedal slots and stays in place across preset changes. **Bypass** skips it. **Global locks → Release all** leaves the EQ in place. Use **Flat** to clear it. In the terminal, **Ctrl+G** clears both the live EQ and global locks. The saved profiles stay intact.
+
+### Choose what happens on Load
+
+Click a name to inspect its saved settings without changing the sound. In the details panel, choose **On recall**. Linking or saving a chain selects that mode automatically. Click **Load** beside the guitar to apply its input settings and the selected mode together.
+
+| Mode | Setup | What you hear on Load |
+| --- | --- | --- |
+| Keep tone | Available immediately | The current board with this guitar’s input, EQ and locks. Unlocked effects follow the board. |
+| Preset | Select a factory or local preset in the library, then click **Link current**. | The latest saved version of that preset. Save any edits you want to include first. Renaming the preset in RiffLumen updates the link. |
+| My chain | Edit the board, return to **Instruments**, select the guitar and click **Save chain**. | An independent snapshot of A, B, POST, routing, scenes and controller assignments, including unsaved edits. Choose **Save chain** again to replace it. |
+
+Changing modes keeps both saved choices. A preset and a private chain play separately. Master volume, audio devices and sample rate stay unchanged. The **Active** badge means the current input settings match that profile. **Update input & EQ** copies the live trim, EQ and locks to the inspected guitar while preserving its preset link and chain.
+
+Keep referenced NAM and IR files available. If preparation fails or you press **Esc** during loading, the previous sound and input settings stay in place. Use **Keep tone** to load the guitar while repairing a missing link. Removing a link or chain keeps the original files. Deleting a profile leaves the current sound in place.
 
 ## Four-band parametric equalizer
 

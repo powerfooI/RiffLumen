@@ -25,6 +25,7 @@ The macOS workflow runs [the headless checks](../tools/check-headless.sh) with d
 | session/monitoring, session/routes | Stream lifecycle, master controls, meters, calibration and validated route changes |
 | session/programs | MIDI program order, save destinations and save-point updates |
 | session/comparison | A/B measurement worker, cache and monitor correction |
+| session/instruments, dsp/locks | [Instrument profiles](studio.md#instrument-profiles), preset links, private chains and input compensation before the pedalboard |
 | session/shelf, session/setlist | Favorites, recent entries, rig snapshots, setlist edits and transactional recall |
 | session/midi | Controller learning, switch edges, shortcut priorities, batched edits and program changes |
 | persistence | Per-library lock, v1 session files, recovery checkpoints, safe restore and clean shutdown |

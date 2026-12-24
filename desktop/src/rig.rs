@@ -87,6 +87,10 @@ pub enum Action {
     StudioSettings,
     Instruments,
     LoadInstrument(usize),
+    InspectInstrument(usize),
+    InstrumentTone(usize, rifflumen::session::InstrumentTone),
+    Compensation(usize, i16),
+    FlatCompensation,
     DraftFormat(Format),
     ApplyFormat,
     Practice,
@@ -166,6 +170,7 @@ pub struct Rig {
     pub proposed: Format,
     pub entries: Vec<Entry>,
     pub shelf: Shelf,
+    pub instrument_focus: Option<usize>,
     pub message: String,
     pub calibration: Calibration,
     home: PathBuf,
@@ -236,6 +241,7 @@ impl Rig {
             },
         );
         let mut rig = Self {
+            instrument_focus: None,
             proposed: session.format(),
             session,
             stage: Default::default(),
@@ -642,8 +648,23 @@ impl Rig {
             PracticeCommand(cmd) => return self.jam(cmd),
             Locks => self.set_page(Page::Locks),
             Instruments => self.set_page(Page::Instruments),
-            LoadInstrument(i) => {
-                self.shelf.instruments.load(session, i)?;
+            LoadInstrument(i) => self.load_instrument(i)?,
+            InspectInstrument(i) => {
+                if i < self.shelf.instruments.entries().len() {
+                    self.instrument_focus = Some(i);
+                }
+            }
+            InstrumentTone(i, tone) => self.shelf.instruments.set_tone(i, tone)?,
+            Compensation(..) | FlatCompensation => {
+                let mut locks = session.locks();
+                let mut gains = locks.compensation();
+                if let Compensation(i, value) = action {
+                    *gains.get_mut(i).ok_or("Invalid instrument EQ band")? = value;
+                } else {
+                    gains = [0; 4];
+                }
+                locks.set_compensation(gains)?;
+                session.set_locks(locks)?;
                 self.calibration = Calibration::Idle;
             }
             StudioSettings => self.set_page(
@@ -660,7 +681,13 @@ impl Rig {
             DraftFormat(next) if self.page == Page::Audio => self.proposed = next,
             ApplyFormat if self.page == Page::Audio => return self.apply_format(),
             DraftFormat(_) | ApplyFormat => return Ok(()),
-            UnlockAll => session.set_locks(Default::default())?,
+            UnlockAll => {
+                let mut locks = session.locks();
+                for slot in Lock::ALL {
+                    locks.set(slot, None)?;
+                }
+                session.set_locks(locks)?;
+            }
             ToggleLock(lock) => {
                 let mut locks = session.locks();
                 locks.set(
@@ -941,7 +968,7 @@ impl Rig {
         }
         self.schedule_levels(matches!(
             action,
-            SetValue(..) | EqPoint(..) | Gain(..) | LockValue(..) | Blend(..)
+            SetValue(..) | EqPoint(..) | Gain(..) | LockValue(..) | Compensation(..) | Blend(..)
         ));
         self.checkpoint(true)
     }

@@ -527,3 +527,33 @@ fn release_desktop_locks_from_the_board() {
     .unwrap();
     assert_eq!(p.session.locks().count(), 0);
 }
+
+#[test]
+fn terminal_shows_and_clears_instrument_eq_even_without_global_locks() {
+    use ratatui_core::buffer::Buffer;
+    let mut p = panel();
+    let settings = Settings::default();
+    for lang in [Language::English, Language::Chinese] {
+        p.lang = lang;
+        for held in [false, true] {
+            let mut locks = p.session.locks();
+            locks.set_compensation([0, -2, 1, 0]).unwrap();
+            if held {
+                locks
+                    .set(rifflumen::dsp::locks::Lock::Input, Some([3, 0, 0]))
+                    .unwrap();
+            }
+            p.session.set_locks(locks).unwrap();
+            let mut buf = Buffer::empty(Rect::new(0, 0, 110, 34));
+            view::draw(&mut buf, &mut p, &settings);
+            let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+            assert!(text.contains("EQ") && text.contains("Ctrl+G"));
+            p.dispatch(
+                KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
+                &settings,
+            )
+            .unwrap();
+            assert_eq!(p.session.locks(), Default::default());
+        }
+    }
+}

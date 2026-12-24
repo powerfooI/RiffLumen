@@ -16,7 +16,9 @@ mod shelf;
 mod transport;
 
 pub use comparison::Comparison;
-pub use instruments::{Instrument, Instruments, MAX_INSTRUMENTS};
+pub use instruments::{
+    Instrument, InstrumentTone, Instruments, PreparedInstrument, MAX_INSTRUMENTS,
+};
 pub use looper::LoopControl;
 pub use midi::{MidiChange, MidiController, MidiMode, MidiRecall};
 pub use monitoring::{Levels, MonitorStatus};

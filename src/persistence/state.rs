@@ -181,7 +181,11 @@ impl State {
 
     pub(super) fn write(&self, path: &Path) -> Result<()> {
         self.shelf.validate()?;
-        let bytes = serde_json::to_vec_pretty(self)?;
+        let mut bytes = serde_json::to_vec_pretty(self)?;
+        // A large collection of snapshots can exceed the limit just in indentation.
+        if bytes.len() as u64 > LIMIT {
+            bytes = serde_json::to_vec(self)?;
+        }
         if bytes.len() as u64 > LIMIT {
             return Err(Diagnostic::InvalidSession.into());
         }

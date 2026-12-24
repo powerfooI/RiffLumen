@@ -675,6 +675,15 @@ impl Screen<'_> {
                 .is_some_and(|d| is_stomp(&d.name, d.channels))
         {
             (self.lang.ampero_out(), AMBER)
+        } else if p.session.locks().compensation() != [0; 4] {
+            let held = p.session.locks().count() > 0;
+            let hint = match (self.lang, held) {
+                (Language::Chinese, true) => "输入 EQ 和全局锁定 · Ctrl+G 清除",
+                (Language::Chinese, false) => "输入 EQ 已启用 · Ctrl+G 归零",
+                (Language::English, true) => "Input EQ + locks · Ctrl+G clears both",
+                (Language::English, false) => "Input EQ active · Ctrl+G resets EQ",
+            };
+            (hint, AMBER)
         } else if p.session.locks().count() > 0 {
             (
                 if self.lang == Language::Chinese {

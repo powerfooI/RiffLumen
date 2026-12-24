@@ -155,7 +155,15 @@ impl Controller {
     }
 
     #[cfg(feature = "audio-devices")]
-    pub(crate) fn install(&mut self, preset: &Preset, rack: Rack, gain: f32, spill: bool) {
+    pub(crate) fn install(
+        &mut self,
+        preset: &Preset,
+        rack: Rack,
+        gain: f32,
+        spill: bool,
+        locks: Locks,
+    ) {
+        self.locks = locks;
         self.collect();
         self.preset.clone_from(preset);
         self.queue(Some(rack), gain, spill);
