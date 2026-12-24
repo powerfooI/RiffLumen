@@ -498,6 +498,10 @@ impl Studio {
     fn prompt_panel(&self, p: &Prompt, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let confirm = match p.form {
+            Form::Instrument(InstrumentEdit::Bind(_)) => r.text("Link", "绑定"),
+            Form::Instrument(InstrumentEdit::Unbind(_)) => r.text("Unlink", "解绑"),
+            Form::Instrument(InstrumentEdit::CaptureChain(_)) => r.text("Save chain", "保存专属链"),
+            Form::Instrument(InstrumentEdit::ClearChain(_)) => r.text("Delete", "删除"),
             Form::Instrument(InstrumentEdit::Save) => r.text("Save", "保存"),
             Form::Instrument(InstrumentEdit::Rename(_)) => r.text("Rename", "重命名"),
             Form::Instrument(InstrumentEdit::Update(_)) => r.text("Update", "更新"),
@@ -524,7 +528,11 @@ impl Studio {
             destructive: matches!(
                 p.form,
                 Form::Overwrite
-                    | Form::Instrument(InstrumentEdit::Remove(_) | InstrumentEdit::Update(_))
+                    | Form::Instrument(
+                        InstrumentEdit::Remove(_)
+                            | InstrumentEdit::Update(_)
+                            | InstrumentEdit::ClearChain(_)
+                    )
                     | Form::Slot(_)
                     | Form::StoreScene(_)
                     | Form::ClearLoop

@@ -105,6 +105,7 @@ impl Shelf {
     }
 
     pub(crate) fn files(&mut self, mut f: impl FnMut(&Path) -> PathBuf) {
+        self.instruments.files(&mut f);
         self.model_tags = std::mem::take(&mut self.model_tags)
             .into_iter()
             .map(|(k, v)| (f(&k), v))

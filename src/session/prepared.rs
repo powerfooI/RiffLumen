@@ -64,6 +64,7 @@ impl Session {
                 tone.rack,
                 monitor_gain(trim_db),
                 recall && self.trails && self.alternate.is_none(),
+                self.locks,
             );
         }
         Ok(tone.board)
@@ -92,6 +93,28 @@ impl Session {
         } else {
             self.install(tone, true)?
         };
+        self.remember_recall(board, source);
+        Ok(())
+    }
+
+    /// The worker already prepared this entire graph. Validate before updating
+    /// the session and send the graph and instrument settings in a single edit.
+    pub(super) fn recall_instrument(
+        &mut self,
+        tone: PreparedTone,
+        source: Option<Entry>,
+        locks: crate::dsp::locks::Locks,
+    ) -> Result<()> {
+        if tone.rack.format() != self.format {
+            return Err("Audio format changed".into());
+        }
+        locks.validate()?;
+        self.finish_parameter_edit();
+        if locks != self.locks {
+            self.comparison.reset_source();
+            self.locks = locks;
+        }
+        let board = self.install(tone, true)?;
         self.remember_recall(board, source);
         Ok(())
     }

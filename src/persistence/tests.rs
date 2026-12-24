@@ -59,6 +59,35 @@ fn old_files_restore_without_new_fields_and_keep_relative_paths() -> Result<()> 
 }
 
 #[test]
+fn instrument_links_and_chain_assets_move_with_the_library() -> Result<()> {
+    use crate::preset::{Kind, Pedal, Preset};
+    let old = tempfile::tempdir()?;
+    let new = tempfile::tempdir()?;
+    let mut s = session();
+    let mut shelf = Shelf::default();
+    let bank = &mut shelf.instruments;
+    bank.save(&mut s, "Tour")?;
+    bank.bind_preset(0, Some(Entry::File(old.path().join("presets/Glass.json"))))?;
+    let mut board = Preset::empty("Tour");
+    board.lanes[2].push(Pedal::asset(Kind::Ir, old.path().join("cabs/room.wav")));
+    bank.store_chain(0, &Session::new(board, s.format(), 0, vec![], vec![]))?;
+
+    // Unavailable files must not prevent the rest of the library from opening.
+    State::capture(old.path(), snapshot(&s, &shelf))?.write(&new.path().join(FILE))?;
+    let loaded = State::read(new.path(), FILE, &mut s, Overrides::default())?.unwrap();
+    let saved = &loaded.shelf.instruments.entries()[0];
+    assert_eq!(
+        saved.preset,
+        Some(Entry::File(new.path().join("presets/Glass.json")))
+    );
+    assert_eq!(
+        saved.chain.as_ref().unwrap().lanes[2][0].file,
+        Some(new.path().join("cabs/room.wav"))
+    );
+    Ok(())
+}
+
+#[test]
 fn only_the_owner_can_resolve_a_pending_copy_and_commit() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let home = dir.path();

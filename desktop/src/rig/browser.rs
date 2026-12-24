@@ -157,6 +157,7 @@ impl Rig {
         if !matches!(
             self.page,
             Page::Practice
+                | Page::Instruments
                 | Page::Looper
                 | Page::Midi
                 | Page::Compare

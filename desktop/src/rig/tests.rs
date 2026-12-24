@@ -804,6 +804,112 @@ fn instruments_recall_locks_without_changing_the_program_and_survive_restart() -
 }
 
 #[test]
+fn instrument_profiles_switch_between_factory_link_and_private_chain_after_restart() -> Result<()> {
+    use rifflumen::session::InstrumentTone as Mode;
+    use InstrumentEdit as I;
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Instruments)?;
+    r.act(Compensation(1, 6))?;
+    r.edit_instrument(I::Save, "Single coil")?;
+    r.edit_instrument(I::Bind(0), "")?;
+    r.act(Open(9))?;
+    assert!(r.page == Page::Instruments);
+    r.act(SetValue(0, 69))?;
+    let chain = r.session.board().clone();
+    assert_ne!(chain, factory(9));
+    r.edit_instrument(I::CaptureChain(0), "")?;
+    r.act(Compensation(3, -3))?;
+    r.edit_instrument(I::Update(0), "")?;
+    r.act(FlatCompensation)?;
+    r.edit_instrument(I::Save, "Humbucker")?;
+    r.act(Open(0))?;
+    r.finish()?;
+
+    let mut r = open(tmp.path());
+    r.act(Instruments)?;
+    r.act(InspectInstrument(0))?;
+    assert_eq!(r.shelf.instruments.active(&r.session), Some(1));
+    assert_eq!(r.session.board(), &factory(0));
+    r.act(LoadInstrument(0))?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &chain);
+    assert!(r.session.source().is_none());
+    assert!(r.overwrite().is_err());
+    assert_eq!(r.session.locks().compensation(), [0, 6, 0, -3]);
+    r.act(InstrumentTone(0, Mode::Preset))?;
+    r.act(LoadInstrument(0))?;
+    settle(&mut r)?;
+    assert_eq!(r.session.source(), Some(&Entry::Factory(4)));
+    assert_eq!(r.session.board(), &factory(4));
+    r.act(LoadInstrument(1))?;
+    assert_eq!(r.session.locks().compensation(), [0; 4]);
+    assert_eq!(r.session.board(), &factory(4));
+    r.act(InstrumentTone(0, Mode::Chain))?;
+    r.act(LoadInstrument(0))?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &chain);
+    r.edit_instrument(I::ClearChain(0), "")?;
+    assert_eq!(r.shelf.instruments.entries()[0].tone, Mode::Keep);
+    assert!(r.act(InstrumentTone(0, Mode::Chain)).is_err());
+    r.act(InstrumentTone(0, Mode::Preset))?;
+    r.edit_instrument(I::Unbind(0), "")?;
+    assert_eq!(r.shelf.instruments.entries()[0].tone, Mode::Keep);
+    assert!(r.act(InstrumentTone(0, Mode::Preset)).is_err());
+    Ok(())
+}
+
+#[test]
+fn instrument_preset_links_follow_renames_and_file_changes_and_fail_safely() -> Result<()> {
+    use InstrumentEdit as I;
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.save_named("Glass", false)?;
+    settle(&mut r)?;
+    r.act(Instruments)?;
+    r.act(Compensation(0, -3))?;
+    r.edit_instrument(I::Save, "A")?;
+    r.edit_instrument(I::Bind(0), "")?;
+    r.save_named("Bright", true)?;
+    settle(&mut r)?;
+    let path = tmp.path().join("presets/Bright.json");
+    assert_eq!(
+        r.shelf.instruments.entries()[0].preset,
+        Some(Entry::File(path.clone()))
+    );
+    r.act(Instruments)?;
+    r.act(FlatCompensation)?;
+    r.edit_instrument(I::Save, "B")?;
+    r.finish()?;
+    let mut r = open(tmp.path());
+    settle(&mut r)?;
+    r.act(Instruments)?;
+    library::save(&factory(2), &path, true)?;
+    r.act(LoadInstrument(0))?;
+    r.act(Back)?;
+    settle(&mut r)?;
+    assert_eq!(r.shelf.instruments.active(&r.session), Some(1));
+    r.act(Instruments)?;
+    r.act(LoadInstrument(0))?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &factory(2));
+    assert_eq!(r.session.source(), Some(&Entry::File(path.clone())));
+    assert_eq!(r.session.locks().compensation(), [-3, 0, 0, 0]);
+    r.act(LoadInstrument(1))?;
+    r.act(Browse(Tab::Factory))?;
+    r.act(Open(3))?;
+    let history = r.session.history();
+    std::fs::remove_file(&path)?;
+    r.act(LoadInstrument(0))?;
+    assert!(settle(&mut r).is_err());
+    assert_eq!(r.session.board(), &factory(3));
+    assert_eq!(r.session.locks().compensation(), [0; 4]);
+    assert_eq!(r.shelf.instruments.active(&r.session), Some(1));
+    assert_eq!(r.session.history(), history);
+    Ok(())
+}
+
+#[test]
 fn eq_point_drag_and_cut_edits_are_atomic_and_undoable() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut r = open(tmp.path());
