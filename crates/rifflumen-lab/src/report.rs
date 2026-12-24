@@ -33,7 +33,7 @@ pub fn escape(text: &str) -> String {
 pub fn comparison(r: &Comparison) -> String {
     let (a, b) = (&r.reference, &r.candidate);
     let mut s = format!(
-        r#"<h1>Tone comparison</h1><p>{} Hz · {:.2} s overlap · B offset {:+} frames ({:+.2} ms) · Aligned correlation {:+.3}</p>"#,
+        r#"<h1>Tone comparison</h1><p>{} Hz | {:.2} s overlap | B offset {:+} frames ({:+.2} ms) | Aligned correlation {:+.3}</p>"#,
         r.rate,
         r.frames as f32 / r.rate as f32,
         r.offset_frames,
@@ -41,12 +41,12 @@ pub fn comparison(r: &Comparison) -> String {
         r.correlation
     );
     if let Some(hz) = r.tone_hz {
-        write!(s, "<p>Harmonic analysis · {hz} Hz sine</p>").unwrap();
+        write!(s, "<p>Harmonic analysis ({hz} Hz sine)</p>").unwrap();
     }
     if r.offset_frames != r.auto_offset_frames {
         write!(
             s,
-            "<p>Manual offset applied. Automatic estimate {:+} frames · correlation {:+.3}</p>",
+            "<p>Manual offset applied. Automatic estimate {:+} frames | correlation {:+.3}</p>",
             r.auto_offset_frames, r.auto_correlation
         )
         .unwrap();
@@ -59,30 +59,30 @@ pub fn comparison(r: &Comparison) -> String {
         s.push_str("<p class=a>Check for inverted polarity.</p>")
     }
     s.push_str(r#"<section><h2>Listen at matched levels</h2><div class="pair">"#);
-    for (i, (label, file)) in [("A · Reference", "a"), ("B · Candidate", "b")]
+    for (i, (label, file)) in [("A — Reference", "a"), ("B — Candidate", "b")]
         .into_iter()
         .enumerate()
     {
         write!(s,r#"<div class={file}>{label} &nbsp; {:+.2} dB<br><small>{}</small><audio preload="metadata" controls src="{file}.wav"></audio></div>"#,r.playback_db[i],escape(&r.files[i])).unwrap()
     }
-    s.push_str(r#"</div><a href="ab.wav" download>Download A then B</a> · <a href="report.json">Raw measurements</a></section>
+    s.push_str(r#"</div><a href="ab.wav" download>Download A then B</a> | <a href="report.json">Raw measurements</a></section>
     <section><h2>Original levels and dynamics</h2><table><tr><th>Metric</th><th class=a>Reference</th><th class=b>Candidate</th><th>B − A</th></tr>"#);
     for (label, x, y) in [
-        ("Integrated · LUFS", a.lufs, b.lufs),
-        ("Peak · dBFS", Some(a.peak_dbfs), Some(b.peak_dbfs)),
-        ("RMS · dBFS", Some(a.rms_dbfs), Some(b.rms_dbfs)),
-        ("Crest · dB", Some(a.crest_db), Some(b.crest_db)),
+        ("Integrated (LUFS)", a.lufs, b.lufs),
+        ("Peak (dBFS)", Some(a.peak_dbfs), Some(b.peak_dbfs)),
+        ("RMS (dBFS)", Some(a.rms_dbfs), Some(b.rms_dbfs)),
+        ("Crest (dB)", Some(a.crest_db), Some(b.crest_db)),
         (
-            "Rise · ms",
+            "Rise (ms)",
             a.rise_ms.map(|n| n as f32),
             b.rise_ms.map(|n| n as f32),
         ),
         (
-            "Decay · ms",
+            "Decay (ms)",
             a.decay_ms.map(|n| n as f32),
             b.decay_ms.map(|n| n as f32),
         ),
-        ("THD · %", a.thd_percent, b.thd_percent),
+        ("THD (%)", a.thd_percent, b.thd_percent),
     ] {
         if label.starts_with("THD") && r.tone_hz.is_none() {
             continue;
@@ -98,8 +98,8 @@ pub fn comparison(r: &Comparison) -> String {
         .unwrap()
     }
     s.push_str("</table><p>Rise spans the first −20 to −1 dB crossings. Decay spans the final −6 to −40 dB crossings relative to each peak envelope. A dash means the measurement is unavailable.</p></section>");
-    write!(s,r#"<section><h2>Envelope · 0 to −72 dBFS</h2><svg viewBox="0 0 960 145">{}{}</svg></section>"#,curve(&a.envelope_db,"#ffbf74"),curve(&b.envelope_db,"#59ddbd")).unwrap();
-    s.push_str("<section><h2>Energy by band · dB relative to total</h2>");
+    write!(s,r#"<section><h2>Envelope (0 to −72 dBFS)</h2><svg viewBox="0 0 960 145">{}{}</svg></section>"#,curve(&a.envelope_db,"#ffbf74"),curve(&b.envelope_db,"#59ddbd")).unwrap();
+    s.push_str("<section><h2>Energy by band (dB relative to total)</h2>");
     for (i, label) in BANDS.iter().enumerate() {
         write!(s, "<div class=band><span>{label} Hz</span><div>").unwrap();
         for (v, c) in [(a.bands_db[i], "a"), (b.bands_db[i], "b")] {

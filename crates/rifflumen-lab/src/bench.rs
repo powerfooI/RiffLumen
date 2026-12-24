@@ -83,7 +83,7 @@ pub(crate) fn for_each_preset(
                 .and_then(|x| x.to_str())
                 .ok_or("Non-UTF-8 preset name")?
                 .to_owned();
-            let board = library::load(&path).map_err(|e| format!("{id} · {e}"))?;
+            let board = library::load(&path).map_err(|e| format!("{id} | {e}"))?;
             visit(id, &board)?;
         }
     }
@@ -177,7 +177,7 @@ fn check(result: &Report, base: &Report) -> Result<Vec<String>> {
         };
         let issues = drift(&row.audio, &prev.audio);
         if !issues.is_empty() {
-            changed.push(format!("{} · {}", row.id, issues.join(", ")))
+            changed.push(format!("{} | {}", row.id, issues.join(", ")))
         }
     }
     for row in &base.rows {
@@ -190,7 +190,7 @@ fn check(result: &Report, base: &Report) -> Result<Vec<String>> {
 
 fn page(r: &Report) -> String {
     let mut html = format!(
-        r#"<h1>DSP benchmark</h1><p>{} · {} presets · {} Hz · {} frames · {:.1} µs per block</p>
+        r#"<h1>DSP benchmark</h1><p>{} | {} presets | {} Hz | {} frames | {:.1} µs per block</p>
     <p>Ranked by 99th percentile processing time. Each preset runs for {} blocks after warm-up. Times exclude device latency and file loading.</p>"#,
         if r.debug_build { "Debug" } else { "Release" },
         r.rows.len(),
@@ -272,7 +272,7 @@ pub fn run(bank: &str, out: &Path, opts: &[String]) -> Result<()> {
     fs::create_dir(out)?;
     report::save(out, &r, page(&r))?;
     println!(
-        "{} presets · worst P99 {:.1} µs of {budget_us:.1} µs · {} late blocks · {}",
+        "{} presets | worst P99 {:.1} µs of {budget_us:.1} µs | {} late blocks | {}",
         r.rows.len(),
         r.rows[0].timing.p99_us,
         r.rows.iter().map(|x| x.timing.over_budget).sum::<usize>(),

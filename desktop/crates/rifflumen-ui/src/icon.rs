@@ -11,6 +11,7 @@ pub enum Icon {
     Plus,
     Minus,
     Close,
+    Check,
     More,
     Star { filled: bool },
     Refresh,
@@ -377,6 +378,10 @@ impl Icon {
                     path.line_to(xy(4.75 * d, -3.5 * d));
                     path.line_to(xy(2.5 * d, -1.25 * d));
                 }
+            }
+            Check => {
+                p.line([(-4.5, 0.), (-1.5, 3.), (4.5, -3.)], 1.8, tint);
+                return;
             }
             Dot => {
                 p.disk(0., 0., 4., color);

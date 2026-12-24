@@ -263,7 +263,7 @@ impl Studio {
                     .map(|n| format!("{n:.0} Hz"))
                     .unwrap_or_else(|| "—".into());
                 let detail = format!(
-                    "{}  ·  {}  ·  {}  ·  IN {} / OUT {} dBu  ·  RMS {} dBFS",
+                    "{}  |  {}  |  {}  |  IN {} / OUT {} dBu  |  RMS {} dBFS",
                     info.architecture,
                     rate,
                     info.kind(),

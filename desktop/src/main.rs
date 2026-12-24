@@ -72,7 +72,7 @@ struct Studio {
     help: bool,
     polling: bool,
     midi_polling: bool,
-    routing: Option<bool>,
+    device_picker: Option<view::devices::DevicePicker>,
     overlays: view::overlays::Overlays,
 }
 
@@ -100,7 +100,7 @@ impl Studio {
             help: false,
             polling: false,
             midi_polling: false,
-            routing: None,
+            device_picker: None,
             overlays: Default::default(),
         };
         // Populate child views even when the initial session is already idle.
@@ -204,7 +204,7 @@ impl Studio {
             return false;
         }
         let paused = self.help
-            || self.routing.is_some()
+            || self.device_picker.is_some()
             || self.search.editing()
             || self.overlays.block_midi();
         match self.rig.poll_midi(paused) {
@@ -339,14 +339,10 @@ impl Studio {
             }
             return;
         }
-        if self.search_keys(e, window, cx) || self.overlay_keys(e, window, cx) {
-            return;
-        }
-        if self.routing.is_some() {
-            if k.key == "escape" {
-                self.routing = None;
-                cx.notify();
-            }
+        if self.device_keys(e, cx)
+            || self.search_keys(e, window, cx)
+            || self.overlay_keys(e, window, cx)
+        {
             return;
         }
         if e.is_held && !matches!(k.key.as_str(), "-" | "=" | "+") {

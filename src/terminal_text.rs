@@ -69,7 +69,7 @@ terminal_text! {
         route_keys:"↑↓ Select    ← → Adjust    { } ×10    Del Reset    S Save    Esc Back","↑↓ 选择    ← → 调节    { } 十倍    Del 重置    S 保存    Esc 返回";
         route_short:"↑↓ Select   ← → Adjust   Del Reset","↑↓ 选择   ← → 调节   Del 重置";
         route_hint:"Shared A slots → A + B → POST     Crossover sends lows to A and highs to B.","共用 A 链前段 → A + B → POST    开启分频后，低频走 A，高频走 B";
-        route_tip:"Crossover   A lows  ·  B highs","分频后，低频走 A，高频走 B";
+        route_tip:"Crossover   A lows  |  B highs","分频后，低频走 A，高频走 B";
         route_empty:"Press X and add an effect to B.","按 X 给 B 链添加效果器后路由生效";
         loop_title:"LOOPER    /    RHYTHM","LOOPER    /    循环与节奏";
         loop_keys:"Enter Record / Dub   P Stop   Y Undo / Redo   W WAV   Del Clear   Esc Back","Enter 录制 / 叠录    P 停止    Y 撤销 / 重做    W 导出    Del 清空    Esc 返回";
@@ -78,7 +78,7 @@ terminal_text! {
         loop_tip:"← → BPM   K Click   Del Clear   Esc","← → 速度   K 节拍   Del 清空   Esc";
         loop_save:"Press P to stop the loop before export.","请先按 P 停止循环再导出";
         loop_offline:"Space  Start monitoring","空格  开始监听";
-        loop_limit:"30 s max  ·  Stop the loop with P and export before leaving monitoring.","最长 30 秒  ·  关闭监听前请按 P 停止循环并导出";
+        loop_limit:"30 s max. Stop the loop with P and export before leaving monitoring.","最长 30 秒，关闭监听前请按 P 停止循环并导出";
 
         quit_button: " Q Quit ", " Q 退出 ";
         help_button: " ? Help ", " ? 帮助 ";
@@ -112,7 +112,7 @@ terminal_text! {
         recover_choice: "R   Restore edits", "R   恢复编辑";
         discard_choice: "D   Discard recovery copy", "D   丢弃恢复副本";
         defer_choice: "Q   Quit and keep the copy", "Q   退出并保留副本";
-        recovery_read_only: "Recovered · read only · S to save", "已恢复，会话只读，按 S 另存预设";
+        recovery_read_only: "Recovered | read only | S to save", "已恢复，会话只读，按 S 另存预设";
         recovery_failed: "Recovery copy failed. Save your preset with S.", "恢复副本写入失败，请按 S 保存预设";
 
         compare_title: "A/B   /   COMPARE", "A/B   /   音色对比";
@@ -140,7 +140,7 @@ terminal_text! {
         help_history: "Undo / redo", "撤销 / 重做";
         scenes_title: "SCENES   /   LIVE SET", "SCENES   /   演奏场景";
         scenes_button: "V Scenes", "V 场景";
-        scene_empty: "Empty · W to store", "空场景 · W 写入";
+        scene_empty: "Empty | W to store", "空场景 | W 写入";
         scene_store: "W  Store", "W  写入";
         scene_clear: "Del  Clear", "Del  清空";
         scene_seed: "D  Create trio", "D  生成三场景";
@@ -161,10 +161,10 @@ terminal_text! {
         save_button: "S Save", "S 保存";
         back_button: "Esc Back", "Esc 返回";
         bank_title: "EFFECT BANK", "FX  /  备选阵列";
-        bank_hint: "Drag to A, B or POST, or click to insert after selection", "拖到 A、B 或 POST    ·    点击插入选中模块之后";
+        bank_hint: "Drag to A, B or POST, or click to insert after selection", "拖到 A、B 或 POST，点击插入选中模块之后";
         bank_short: "Drag or click to add", "拖到上方或点击添加";
         drag_hint: "Drag to A, B or POST", "拖到 A、B 或 POST";
-        drop_hint: "Drop on the left or right half to insert before or after. Esc cancels.", "卡片左半插到前面，右半插到后面    ·    拖到板外或 Esc 取消";
+        drop_hint: "Drop on the left or right half to insert before or after. Esc cancels.", "卡片左半插到前面，右半插到后面。拖到板外或 Esc 取消";
         chain_keys: "V Lane   ↑↓ Select   Tab Param   ←→ Adjust   Enter Toggle   , . Move   ⇧V Next lane", "V 换路   ↑↓ 选模块   Tab 参数   ←→ 调节   Enter 开关   , . 排序   ⇧V 移到下一路";
         chain_keys_mid: "V Lane  ↑↓ Pick  Tab Param  ←→ Edit  Enter On/off  , . Move", "V 换路  ↑↓ 选择  Tab 参数  ←→ 调节  Enter 开关  , . 排序  ⇧V 跨路";
         chain_keys_short: "V Lane  ↑↓ Pick  Tab Param  ←→ Edit", "V 换路  ↑↓ 选择  Tab 参数  ←→ 调节";
@@ -188,12 +188,12 @@ terminal_text! {
         jam_keys: "K Click  H Tap  T Tuner  R Record  Y Reamp  L Files  ↑↓ Select  ←→ Adjust  Esc Back", "K 节拍   H 打拍   T 调音   R 录音   Y 重放干声   L 文件   ↑↓ 选择   ←→ 调节   Esc 返回";
         jam_detail: "Enter Play/pause   [ ] Seek   A B Region   O Loop   C Clear", "Enter 播放   [ ] 跳转   A B 区间   O 循环   C 清除";
         empty_dir: "Add files here, then press U to refresh.", "目录为空，放入文件后按 U 刷新";
-        tuner_stopped: "Press Space to monitor and tune.", "等待单音  ·  请先开启监听";
+        tuner_stopped: "Press Space to monitor and tune.", "请先开启监听，再弹单音";
         tuner_off: "T   Enable tuner", "T   开启调音器";
         select_track: "L  Choose a backing track or take", "L  选择伴奏或录音";
         mark_region: "Enter Play/pause   A B Set region", "Enter  播放 / 暂停     A B  标记区间";
         load_record: "L  Load track     R  Record guitar", "L  载入伴奏     R  录制吉他";
-        track_hint: "L  Load track    ·    Y  Reamp last take", "L  选择伴奏    ·    Y  重放最近的干声";
+        track_hint: "L  Load track    |    Y  Reamp last take", "L  选择伴奏    |    Y  重放最近的干声";
         library_narrow: "←→ Tabs  ↑↓ Pick  / Find  Enter Load", "←→ 分类  ↑↓ 选择  / 搜索  Enter 载入";
         library_tip: "V Lane   U Refresh   Esc Back", "V 路径   U 刷新   Esc 返回";
         save_narrow: "Enter Save  Tab Target  Del Clear", "Enter 保存  Tab 目标  Del 清空";
@@ -222,10 +222,10 @@ terminal_text! {
         tiny_title(state: &str): "{state}  RIFFLUMEN   Q Quit", "{state}  RIFFLUMEN   Q 退出";
         cal_input(old: i16, new: String): "I  Input gain   {old:+} → {new}", "I  输入增益   {old:+} → {new}";
         cal_level(old: i16, new: String): "G  Preset level   {old:+} → {new}", "G  预设音量   {old:+} → {new}";
-        saved_take(seconds: f32): "Saved dry and wet takes  ·  {seconds:.1} s  ·  L → TAKES", "已保存干声与效果声  ·  {seconds:.1} s  ·  L → TAKES";
-        expression(heel:i16,toe:i16): "Expression  {heel} → {toe}   ·   Y Heel   ⇧Y Toe", "表情踏板  {heel} → {toe}   ·   Y 起点   ⇧Y 终点";
-        bound_cc(number: u8): "Mapped CC {number} · S saves the preset", "已绑定 CC {number} · S 保存到预设";
-        repeated_ir(count: usize, taps: usize): " · {count} × {taps} taps · X to adjust Dedup", " · 原文件重复 {count} × {taps} 点 · X 页可调 Dedup";
+        saved_take(seconds: f32): "Saved dry and wet takes  |  {seconds:.1} s  |  L → TAKES", "已保存干声与效果声  |  {seconds:.1} s  |  L → TAKES";
+        expression(heel:i16,toe:i16): "Expression  {heel} → {toe}   |   Y Heel   ⇧Y Toe", "表情踏板  {heel} → {toe}   |   Y 起点   ⇧Y 终点";
+        bound_cc(number: u8): "Mapped CC {number} | S saves the preset", "已绑定 CC {number} | S 保存到预设";
+        repeated_ir(count: usize, taps: usize): " | {count} × {taps} taps | X to adjust Dedup", " | 原文件重复 {count} × {taps} 点 | X 页可调 Dedup";
         missing_arg(option: impl Display): "{option} requires a value.", "{option} 需要参数";
         gain_range(limit: i32): "--gain requires an integer from -{limit} to +{limit}.", "--gain 需要 -{limit} 到 +{limit} 之间的整数";
         unknown_arg(option: impl Display): "Unknown option {option}. See --help.", "未知参数 {option}，请查看 --help";

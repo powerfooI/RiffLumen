@@ -113,8 +113,8 @@ pub fn catalog(root: &Path, out: &Path) -> Result<()> {
     fs::create_dir(out)?;
     let mut rows = vec![];
     let mut html = String::from(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RiffLumen · Auditions</title>
-<style>body{background:#10151d;color:#f4f4ed;font:16px/1.6 system-ui;margin:5% auto;padding:0 4%;max-width:1050px}b{letter-spacing:.14em;color:#70dfb8}input{box-sizing:border-box;width:100%;background:#1d2531;border:1px solid #576676;color:white;padding:12px;font:inherit}article{padding:20px 0;border-bottom:1px solid #425064;overflow-wrap:anywhere}audio{width:min(100%,380px);display:block;margin-top:8px}small{color:#afbdce}em{color:#ffb06b}</style><b>RIFFLUMEN &nbsp; / &nbsp; LAB</b><h1>Asset auditions</h1><p>128 frames · Same dry plucks · Preview-only gain compensation</p><input type="search" aria-label="Filter assets" placeholder="Search by name, gear, tone or architecture">"#,
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RiffLumen — Auditions</title>
+<style>body{background:#10151d;color:#f4f4ed;font:16px/1.6 system-ui;margin:5% auto;padding:0 4%;max-width:1050px}b{letter-spacing:.14em;color:#70dfb8}input{box-sizing:border-box;width:100%;background:#1d2531;border:1px solid #576676;color:white;padding:12px;font:inherit}article{padding:20px 0;border-bottom:1px solid #425064;overflow-wrap:anywhere}audio{width:min(100%,380px);display:block;margin-top:8px}small{color:#afbdce}em{color:#ffb06b}</style><b>RIFFLUMEN &nbsp; / &nbsp; LAB</b><h1>Asset auditions</h1><p>128 frames | Same dry plucks | Preview-only gain compensation</p><input type="search" aria-label="Filter assets" placeholder="Search by name, gear, tone or architecture">"#,
     );
     for (i, (kind, path)) in files.iter().enumerate() {
         let name = path.strip_prefix(root)?.to_string_lossy();
@@ -129,8 +129,8 @@ pub fn catalog(root: &Path, out: &Path) -> Result<()> {
                     .filter(|(_, v)| !v.is_null())
                     .map(|(k, v)| format!("{k} {v}"))
                     .collect::<Vec<_>>()
-                    .join(" · ");
-                write!(html,"<small>{} · Rendered at {} Hz · {:.1} µs/block · {:+.1} dB</small><audio preload=none controls src='{file}'></audio>",escape(&meta),v["render_rate"],v["mean_us"].as_f64().unwrap(),v["preview_db"].as_f64().unwrap())?;
+                    .join(" | ");
+                write!(html,"<small>{} | Rendered at {} Hz | {:.1} µs/block | {:+.1} dB</small><audio preload=none controls src='{file}'></audio>",escape(&meta),v["render_rate"],v["mean_us"].as_f64().unwrap(),v["preview_db"].as_f64().unwrap())?;
                 v["preview"] = json!(file);
                 v
             }

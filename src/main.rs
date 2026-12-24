@@ -159,7 +159,7 @@ fn run() -> Result<()> {
                     rifflumen::inspect_ir(std::path::Path::new(&next()?))?;
                 let unit = lang.taps();
                 println!(
-                    "{rate} Hz  ·  {taps} {unit}  ·  {} × {period} {unit}",
+                    "{rate} Hz  |  {taps} {unit}  |  {} × {period} {unit}",
                     taps / period
                 );
                 return Ok(());
@@ -330,7 +330,7 @@ fn run() -> Result<()> {
         let rack = Rack::prepare(&board, settings.format())?;
         let peak = wav::render(rack, &input, &output, db(settings.gain_db as f32), stereo)?;
         println!(
-            "{}  ·  {} Hz  ·  {:.1} dBFS {}",
+            "{}  |  {} Hz  |  {:.1} dBFS {}",
             output.display(),
             settings.rate,
             20. * peak.log10(),

@@ -76,7 +76,7 @@ impl Studio {
                 .rounded_md()
                 .bg(rgb(SURFACE))
                 .child(mono(
-                    format!("{}  ·  {:02}", title, chain.len()),
+                    format!("{}  |  {:02}", title, chain.len()),
                     11.,
                     LILAC,
                 ))
@@ -151,7 +151,7 @@ impl Studio {
             Delay(_) => (
                 r.text("Delay", "延时"),
                 format!(
-                    "{} smp   ·   {:.2} ms",
+                    "{} smp ({:.2} ms)",
                     value,
                     value as f32 * 1000. / r.session.format().rate as f32
                 ),

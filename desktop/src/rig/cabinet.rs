@@ -152,7 +152,7 @@ impl Rig {
                     move |f| render(&home, &mix, f.rate),
                     |r, file| {
                         r.message = format!(
-                            "{}  ·  {}",
+                            "{}  |  {}",
                             r.text("Saved to Cabinet IRs", "已导出到箱体 IR"),
                             file.file_name().unwrap_or_default().to_string_lossy()
                         );

@@ -228,7 +228,7 @@ impl Screen<'_> {
         }
         if rec || p.session.muted() || p.session.bypassed() {
             let text = if rec && p.session.muted() && w >= 90 {
-                " ● REC · MUTE "
+                " ● REC | MUTE "
             } else if rec {
                 " ● REC "
             } else if p.session.muted() {
@@ -383,7 +383,7 @@ impl Screen<'_> {
                 JADE
             };
             self.buf[(x + j, y)]
-                .set_char(if self.mono && j >= n { '·' } else { '▉' })
+                .set_char(if self.mono && j >= n { '░' } else { '▉' })
                 .set_fg(color);
         }
     }
@@ -678,18 +678,18 @@ impl Screen<'_> {
         } else if p.session.locks().compensation() != [0; 4] {
             let held = p.session.locks().count() > 0;
             let hint = match (self.lang, held) {
-                (Language::Chinese, true) => "输入 EQ 和全局锁定 · Ctrl+G 清除",
-                (Language::Chinese, false) => "输入 EQ 已启用 · Ctrl+G 归零",
-                (Language::English, true) => "Input EQ + locks · Ctrl+G clears both",
-                (Language::English, false) => "Input EQ active · Ctrl+G resets EQ",
+                (Language::Chinese, true) => "输入 EQ 和全局锁定 | Ctrl+G 清除",
+                (Language::Chinese, false) => "输入 EQ 已启用 | Ctrl+G 归零",
+                (Language::English, true) => "Input EQ + locks | Ctrl+G clears both",
+                (Language::English, false) => "Input EQ active | Ctrl+G resets EQ",
             };
             (hint, AMBER)
         } else if p.session.locks().count() > 0 {
             (
                 if self.lang == Language::Chinese {
-                    "全局锁定中 · Ctrl+G 全部解锁"
+                    "全局锁定中 | Ctrl+G 全部解锁"
                 } else {
-                    "Global locks active · Ctrl+G releases all"
+                    "Global locks active | Ctrl+G releases all"
                 },
                 AMBER,
             )
@@ -985,7 +985,7 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) -> Rect {
             left,
             top,
             span,
-            "RIFFLUMEN    /    F6  EN · 中文",
+            "RIFFLUMEN    /    F6  EN / 中文",
             bold(AMBER),
         );
         screen.text(left, top + 2, span, p.lang.recovery_title(), bold(INK));

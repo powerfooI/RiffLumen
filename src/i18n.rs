@@ -84,10 +84,10 @@ impl Language {
                 Some(NoInput) => return "没有可用输入设备".into(),
                 Some(NoOutput) => return "没有可用输出设备".into(),
                 Some(SwitchInput(e)) => {
-                    return format!("输入切换失败，保留原设备 · {}", self.describe(e.as_ref()))
+                    return format!("输入切换失败，保留原设备。{}", self.describe(e.as_ref()))
                 }
                 Some(SwitchOutput(e)) => {
-                    return format!("输出切换失败，保留原设备 · {}", self.describe(e.as_ref()))
+                    return format!("输出切换失败，保留原设备。{}", self.describe(e.as_ref()))
                 }
                 _ => {}
             }

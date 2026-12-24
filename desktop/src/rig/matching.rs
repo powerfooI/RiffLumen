@@ -131,8 +131,8 @@ impl Rig {
                 r.set_page(Page::Compare);
                 r.message = r
                     .text(
-                        "Applied · F7 to compare · ⌘Z to undo",
-                        "已应用 · F7 对比 · ⌘Z 撤销",
+                        "Applied | F7 to compare | ⌘Z to undo",
+                        "已应用 | F7 对比 | ⌘Z 撤销",
                     )
                     .into();
                 Ok(())

@@ -347,8 +347,8 @@ impl Studio {
             .child(
                 label(
                     r.text(
-                        "D   Cycle patterns   ·   Synced to the metronome",
-                        "D   切换节奏   ·   与节拍器共用时钟",
+                        "D   Cycle patterns   |   Synced to the metronome",
+                        "D   切换节奏   |   与节拍器共用时钟",
                     ),
                     12.,
                     DIM,

@@ -118,7 +118,7 @@ impl Screen<'_> {
                 } else if let Some(f) = &fx.file {
                     label(Some(f))
                 } else {
-                    format!("{}  ·  {} / {num}", group(fx.kind).0, k + 1)
+                    format!("{}  |  {} / {num}", group(fx.kind).0, k + 1)
                 };
                 self.text(x + 1, y + (height - 1) / 2, side - 3, &status, DIM);
             }

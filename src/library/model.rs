@@ -63,7 +63,7 @@ impl ModelInfo {
         .chain(m.tags.iter().flatten())
         .map(|s| s.as_str())
         .collect::<Vec<_>>()
-        .join("  ·  ")
+        .join("  |  ")
     }
     pub fn keywords(&self) -> String {
         let mut s = format!(

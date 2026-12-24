@@ -54,7 +54,7 @@ impl Studio {
                             .child(strong(board.name.clone(), 18., FG).truncate())
                             .child(mono(
                                 format!(
-                                    "{:02} FX   ·   {:+} dB",
+                                    "{:02} FX   |   {:+} dB",
                                     board.pedals().count(),
                                     board.level_db
                                 ),
@@ -168,7 +168,7 @@ impl Studio {
                 .to_string_lossy()
                 .into_owned()
         } else {
-            r.text("Reference plucks · 2 s", "参考拨弦 · 2 秒")
+            r.text("Reference plucks (2 s)", "参考拨弦（2 秒）")
                 .to_owned()
         };
         let can_play = dry && session.is_monitoring() && !t.decoding();

@@ -103,8 +103,8 @@ impl Rig {
                         self.text("Matching A/B monitor levels", "已开启 A/B 监听响度匹配")
                     } else {
                         self.text(
-                            "Monitor matching on · −21 LUFS",
-                            "已开启监听响度匹配 · −21 LUFS",
+                            "Monitor matching on (−21 LUFS)",
+                            "已开启监听响度匹配（−21 LUFS）",
                         )
                     }
                     .into();

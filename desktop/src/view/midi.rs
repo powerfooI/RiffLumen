@@ -68,7 +68,7 @@ impl Studio {
         }
         let info = match r.midi.last {
             Some(Message::Program(pc)) => format!("PC {pc}"),
-            Some(Message::Control { number, value }) => format!("CC {number}   ·   {value}"),
+            Some(Message::Control { number, value }) => format!("CC {number}   →   {value}"),
             None if active > 0 => r.text("Listening", "等待输入").into(),
             None if r.midi.ports.is_empty() => r.text("No inputs found", "未找到输入设备").into(),
             None => r.text("Choose an input", "请选择输入设备").into(),
@@ -434,7 +434,7 @@ impl Studio {
         col().mx_5().mb_4().flex_1().min_h_0().gap_3()
             .child(self.midi_header(cx))
             .child(row().flex_1().min_h_0().gap_3().child(self.midi_targets(short,cx)).child(self.midi_mapping(short,cx)))
-            .child(label(self.rig.text("CC 90 / 91 / 92   Looper · record / stop / undo      CC 93 / 94   Setlist · previous / next",
-                "CC 90 / 91 / 92   循环页 · 录制 / 停止 / 撤销      CC 93 / 94   曲目页 · 上一首 / 下一首"),12.,DIM).truncate())
+            .child(label(self.rig.text("CC 90 / 91 / 92   Looper | record / stop / undo      CC 93 / 94   Setlist | previous / next",
+                "CC 90 / 91 / 92   循环页 | 录制 / 停止 / 撤销      CC 93 / 94   曲目页 | 上一首 / 下一首"),12.,DIM).truncate())
     }
 }

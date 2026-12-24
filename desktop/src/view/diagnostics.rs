@@ -50,7 +50,7 @@ impl Studio {
             (
                 "trim",
                 if locked.is_some() {
-                    r.text("Input · locked", "输入 · 已锁定")
+                    r.text("Input (locked)", "输入（已锁定）")
                 } else {
                     r.text("Input trim", "输入增益")
                 },
@@ -337,9 +337,9 @@ impl Render for Stats {
             ))
             .child(label(
                 if zh {
-                    "OUT 限幅前  ·  POST 限幅后  ·  GR 增益衰减"
+                    "OUT 限幅前  |  POST 限幅后  |  GR 增益衰减"
                 } else {
-                    "OUT pre-limiter  ·  POST protected  ·  GR reduction"
+                    "OUT pre-limiter  |  POST protected  |  GR reduction"
                 },
                 12.,
                 DIM,

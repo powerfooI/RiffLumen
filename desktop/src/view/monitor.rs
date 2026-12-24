@@ -13,12 +13,7 @@ pub(super) fn channel_label(input: bool, index: usize, channels: usize) -> Strin
 
 impl Studio {
     fn device(&self, input: bool, cx: &mut Context<Self>) -> Stateful<Div> {
-        let session = &self.rig.session;
-        let (devices, sel) = if input {
-            (session.inputs(), session.input())
-        } else {
-            (session.outputs(), session.output())
-        };
+        let (devices, sel) = devices::endpoints(&self.rig.session, input);
         let dev = devices.get(sel.index);
         let title = dev.map_or(self.rig.language.no_device(), |d| d.name.as_str());
         let channels = dev.map_or("—".to_owned(), |d| {
@@ -49,7 +44,7 @@ impl Studio {
             .child(Icon::Down.draw(DIM))
             .on_click(cx.listener(move |s, _, _, cx| {
                 s.overlays.close_menus();
-                s.routing = Some(input);
+                s.device_picker = Some(devices::DevicePicker::new(&s.rig.session, input));
                 cx.notify()
             }))
     }
@@ -191,7 +186,7 @@ impl Studio {
                             let title = if let Some(i) = bank.active(session) {
                                 format!("F4   {}", bank.entries()[i].name)
                             } else if n > 0 {
-                                format!("F4   {} · {n}", r.text("Locked", "已锁定"))
+                                format!("F4   {} ({n})", r.text("Locked", "已锁定"))
                             } else {
                                 r.text("F4   Studio", "F4   设置").into()
                             };
@@ -375,16 +370,16 @@ impl Render for Tuner {
             }
             Some(Tuning::Flat) => {
                 if zh {
-                    "偏低 · 调高"
+                    "偏低，调高"
                 } else {
-                    "Flat · Tune up"
+                    "Flat, tune up"
                 }
             }
             Some(Tuning::Sharp) => {
                 if zh {
-                    "偏高 · 调低"
+                    "偏高，调低"
                 } else {
-                    "Sharp · Tune down"
+                    "Sharp, tune down"
                 }
             }
         };
