@@ -1,7 +1,7 @@
 <h1 align="center">RiffLumen</h1>
 
 <p align="center">
-  <strong>An open-source guitar and bass pedalboard for your terminal</strong>
+  <strong>A source-available guitar and bass pedalboard for your terminal</strong>
 </p>
 
 <p align="center">
@@ -122,6 +122,10 @@ All factory sounds are independent implementations. [STRIKE](docs/ampero.md#stri
 
 [Import the Ampero II Stomp factory bank](docs/ampero-conversion.md#factory-bank) from a local 2.4.0 or 2.4.1 update, or convert individual `.prst` exports. The offline converter builds editable approximations of all 99 factory patches. Press **L** and search for a bank number with **/**.
 
-RiffLumen is released under the [MIT license](LICENSE). Third-party libraries retain their own licenses. Users supply their own models, IRs and audio. See [dependencies and distribution](docs/dependencies.md).
+## License
+
+RiffLumen uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). It permits commercial use subject to its terms. Section 2 excludes Anthropic and the other parties defined there. Redistributions must carry the copyright notice, permission notice and Section 2.
+
+Third-party components retain their own licenses. Users supply their own models, IRs and audio. See [dependencies and distribution](docs/dependencies.md).
 
 [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)

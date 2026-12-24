@@ -5,7 +5,7 @@ resolver = "2"
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
-license = "MIT"
+license-file = "../LICENSE"
 rust-version = "1.98"
 
 [workspace.dependencies]
@@ -15,7 +15,7 @@ gpui = { version = "0.2.2", default-features = false, features = ["runtime_shade
 name = "rifflumen-desktop"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 publish = false
 

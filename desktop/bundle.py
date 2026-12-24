@@ -51,6 +51,11 @@ def build(gallery=False, destination=None):
             '"NSMicrophoneUsageDescription" = "RiffLumen 需要使用所选音频输入来处理效果和调音。";\n',
             encoding="utf-8",
         )
+    resources = contents / "Resources"
+    resources.mkdir(exist_ok=True)
+    shutil.copyfile(ROOT.parent / "LICENSE", resources / "LICENSE")
+    if not gallery:
+        shutil.copyfile(ROOT.parent / "src/dsp/neural/LICENSE-nam-rs", resources / "LICENSE-nam-rs")
     (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
     subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
     subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
