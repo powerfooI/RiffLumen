@@ -1,6 +1,6 @@
 //! Shared practice actions. The frontend chooses controls and supplies the clock.
 use super::{Session, Transport};
-use crate::{Diagnostic, Result};
+use crate::{audio, practice::Practice, Diagnostic, Result};
 use std::{ops::RangeInclusive, time::Instant};
 
 #[derive(Clone, Copy)]
@@ -53,10 +53,85 @@ pub enum Playback {
 }
 
 impl Session {
+    fn player(&self) -> Option<&Practice> {
+        self.monitor
+            .as_ref()
+            .map(|m| &m.practice)
+            .or_else(|| self.preview.as_ref().map(|p| &p.practice))
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.player().is_some_and(Practice::playing)
+    }
+
+    pub fn has_audio_output(&self) -> bool {
+        self.player().is_some()
+    }
+
+    pub fn can_play(&self) -> bool {
+        self.transport.audio().is_some() && (self.is_monitoring() || !self.transport.reamp())
+    }
+
     pub(super) fn sync_practice(&self) {
-        if let Some(m) = &self.monitor {
-            self.transport.sync(&m.practice);
+        if let Some(player) = self.player() {
+            self.transport.sync(player);
         }
+    }
+
+    pub(super) fn stop_preview(&mut self) {
+        if let Some(preview) = self.preview.take() {
+            preview.practice.play(false);
+            self.transport.cue = preview.practice.position();
+            // No callback remains to complete a pending device handoff.
+            self.output.finish_pending();
+        }
+    }
+
+    fn attach_preview(&mut self, mut preview: audio::Preview) -> Result<()> {
+        if self.has_audio_output() || !self.can_play() {
+            return Err(Diagnostic::InvalidSession.into());
+        }
+        self.transport.mount(&mut preview.practice)?;
+        preview.practice.play(true);
+        self.preview = Some(preview);
+        Ok(())
+    }
+
+    #[cfg(any(test, feature = "offline-monitor"))]
+    /// Drive the normal file player with an output clock supplied by the caller.
+    pub fn start_preview_offline(&mut self) -> Result<audio::PreviewDriver> {
+        let (preview, driver) = audio::PreviewDriver::open(self.format, self.initial_controls());
+        self.attach_preview(preview)?;
+        Ok(driver)
+    }
+
+    fn toggle_playback(&mut self) -> Result<()> {
+        if let Some(monitor) = &self.monitor {
+            let player = &monitor.practice;
+            player.play(!player.playing());
+        } else if self.transport.reamp() {
+            return Err(Diagnostic::PlaybackMonitorRequired.into());
+        } else if let Some(preview) = &self.preview {
+            if preview.practice.playing() {
+                self.stop_preview();
+            } else {
+                // Replay requested before the final device buffer drained.
+                preview.practice.play(true);
+            }
+        } else {
+            let device = self
+                .outputs
+                .get(self.output.index)
+                .ok_or(Diagnostic::NoOutput)?;
+            let preview = audio::Preview::open(
+                device,
+                self.output.channel * 2,
+                self.format,
+                self.initial_controls(),
+            )?;
+            self.attach_preview(preview)?;
+        }
+        Ok(())
     }
 
     /// One step is one BPM, beat or semitone, or five percentage points.
@@ -74,7 +149,10 @@ impl Session {
         let value = value.clamp(*range.start(), *range.end());
         let t = &mut self.transport;
         match control {
-            Tempo => t.mix.bpm = value as u16,
+            Tempo => {
+                t.taps = Default::default();
+                t.mix.bpm = value as u16;
+            }
             Beats => t.mix.beats = value as u8,
             Click => {
                 t.mix.click = value as u8;
@@ -138,9 +216,7 @@ impl Session {
     }
 
     pub fn playback_position(&self) -> f32 {
-        self.monitor
-            .as_ref()
-            .map_or(self.transport.cue, |m| m.practice.position())
+        self.player().map_or(self.transport.cue, Practice::position)
     }
 
     fn checked_position(&self, seconds: f32) -> Result<f32> {
@@ -154,17 +230,20 @@ impl Session {
     }
 
     pub fn seek(&self, seconds: f32) -> Result<()> {
-        let m = self
-            .monitor
-            .as_ref()
-            .ok_or(Diagnostic::PlaybackMonitorRequired)?;
-        m.practice.seek(self.checked_position(seconds)?);
+        let player = self.player().ok_or(Diagnostic::PlaybackMonitorRequired)?;
+        let position = self.checked_position(seconds)?;
+        // An explicit seek to EOF parks the playhead there. The next Play
+        // starts over, just as it does after reaching the end naturally.
+        if position >= self.transport.duration() {
+            player.play(false);
+        }
+        player.seek(position);
         Ok(())
     }
 
     /// Prepare a cue and A–B loop silently before starting the monitor.
     pub fn cue(&mut self, seconds: f32) -> Result<()> {
-        if self.monitor.is_some() {
+        if self.has_audio_output() {
             return self.seek(seconds);
         }
         self.transport.cue = self.checked_position(seconds)?;
@@ -187,9 +266,9 @@ impl Session {
         if end > start {
             t.mix.repeat = true;
         }
-        if let Some(m) = &self.monitor {
-            m.practice.region(start, end);
-            m.practice.update(t.mix);
+        if let Some(player) = self.player() {
+            player.region(start, end);
+            player.update(self.transport.mix);
         }
         Ok(())
     }
@@ -201,14 +280,7 @@ impl Session {
         }
         let now = self.playback_position();
         match command {
-            Playback::Toggle => {
-                let player = &self
-                    .monitor
-                    .as_ref()
-                    .ok_or(Diagnostic::PlaybackMonitorRequired)?
-                    .practice;
-                player.play(!player.playing());
-            }
+            Playback::Toggle => self.toggle_playback()?,
             Playback::MarkStart => self.set_region(now, 0.)?,
             Playback::MarkEnd if now > t.region_start => self.set_region(t.region_start, now)?,
             Playback::MarkEnd => {}

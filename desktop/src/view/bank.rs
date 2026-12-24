@@ -62,6 +62,7 @@ impl Studio {
         let pages = count.div_ceil(columns * 2);
         let page = self.bank.page.min(pages.saturating_sub(1));
         let mut tabs = row()
+            .child(ui::keycap("←→"))
             .gap_1()
             .flex_shrink_0()
             .border_b_1()

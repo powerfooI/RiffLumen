@@ -154,7 +154,7 @@ impl Studio {
             .child(
                 action_button(
                     "save",
-                    r.text("Save copy", "保存副本"),
+                    ui::shortcut(r.text("Save copy", "保存副本"), "⌘S"),
                     GOLD,
                     Action::Save,
                     r.can_save(),

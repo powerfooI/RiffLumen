@@ -27,8 +27,8 @@ impl Jam {
             "a" => Self::Play(MarkStart),
             "b" => Self::Play(MarkEnd),
             "c" => Self::Play(ClearRegion),
-            "[" => Self::Play(SeekBy(-5.)),
-            "]" => Self::Play(SeekBy(5.)),
+            "left" | "[" => Self::Play(SeekBy(-5.)),
+            "right" | "]" => Self::Play(SeekBy(5.)),
             _ => return None,
         })
     }
@@ -40,7 +40,7 @@ impl Rig {
     }
 
     pub fn playing(&self) -> bool {
-        self.session.monitor_status().is_some_and(|p| p.playing)
+        self.session.is_playing()
     }
 
     pub fn practice_home(&self) -> PathBuf {
@@ -105,5 +105,19 @@ impl Rig {
             Reamp => session.reamp_last_take()?,
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn practice_arrows_and_brackets_jump_five_seconds() {
+        for (key, expected) in [("left", -5.), ("[", -5.), ("right", 5.), ("]", 5.)] {
+            assert!(
+                matches!(Jam::key(key),Some(Jam::Play(Playback::SeekBy(delta))) if delta == expected)
+            );
+        }
     }
 }

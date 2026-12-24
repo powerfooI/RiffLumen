@@ -40,7 +40,11 @@ impl Studio {
                 )
                 .child(action_button(
                     ("load-song", index),
-                    r.text("Load", "载入"),
+                    if selected {
+                        ui::shortcut(r.text("Load", "载入"), "↵")
+                    } else {
+                        r.text("Load", "载入").into()
+                    },
                     BLUE,
                     Action::Stage(Cue::LoadSong(index)),
                     !r.loading(),
@@ -118,7 +122,12 @@ impl Studio {
             .child(
                 row()
                     .justify_between()
-                    .child(strong(r.text("Running order", "演出顺序"), 14., FG))
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(strong(r.text("Running order", "演出顺序"), 14., FG))
+                            .child(ui::keycap("↑↓")),
+                    )
                     .child(mono(format!("{:02} / {n:02}", i + 1), 12., DIM)),
             )
             .child(
@@ -140,7 +149,7 @@ impl Studio {
                     .child(
                         action_button(
                             "song-prev",
-                            Icon::Left.before(r.text("Previous", "上一首")),
+                            ui::shortcut(r.text("Previous", "上一首"), "PgUp"),
                             FG,
                             Action::Stage(Cue::StepSong(Song::Previous)),
                             idle,
@@ -151,7 +160,7 @@ impl Studio {
                     .child(
                         action_button(
                             "song-next",
-                            Icon::Right.after(r.text("Next", "下一首")),
+                            ui::shortcut(r.text("Next", "下一首"), "PgDn"),
                             GOLD,
                             Action::Stage(Cue::StepSong(Song::Next)),
                             idle,
@@ -198,7 +207,7 @@ impl Studio {
                     .child(
                         action_button(
                             "load-current",
-                            ui::shortcut(r.text("Load selected", "载入所选曲目"), "Enter"),
+                            ui::shortcut(r.text("Load selected", "载入所选曲目"), "↵"),
                             GOLD,
                             Action::Stage(Cue::LoadSong(i)),
                             idle,
@@ -215,14 +224,14 @@ impl Studio {
                                     (
                                         "earlier-song",
                                         true,
-                                        r.text("Up", "上移"),
+                                        r.text("Earlier", "前移"),
                                         i.saturating_sub(1),
                                         idle && i > 0,
                                     ),
                                     (
                                         "later-song",
                                         false,
-                                        r.text("Down", "下移"),
+                                        r.text("Later", "后移"),
                                         i + 1,
                                         idle && i + 1 < n,
                                     ),
@@ -231,7 +240,7 @@ impl Studio {
                                     |(id, up, title, to, enabled)| {
                                         action_button(
                                             id,
-                                            Icon::vertical(up).before(title),
+                                            ui::shortcut(title, if up { "←" } else { "→" }),
                                             FG,
                                             Action::Stage(Cue::MoveSong(to)),
                                             enabled,
@@ -245,7 +254,7 @@ impl Studio {
                             .child(
                                 ui::button(
                                     "remove-song",
-                                    r.text("Remove…", "移除…"),
+                                    ui::shortcut(r.text("Remove…", "移除…"), "⌫"),
                                     RED,
                                     idle,
                                     cx.listener(move |s, _, w, cx| {
@@ -265,6 +274,13 @@ impl Studio {
             .gap_3()
             .child(order)
             .child(col().w(gpui::relative(0.42)).child(detail));
-        (head,body,r.text("W  Add current      ↑ ↓  Select      ← →  Reorder      Page Up / Down  Load previous or next","W  添加当前音色      ↑ ↓  选择      ← →  调整顺序      Page Up / Down  载入上一首或下一首"))
+        (
+            head,
+            body,
+            r.text(
+                "Select a song to change its position. Load it to switch tones.",
+                "选中曲目后可调整顺序，载入曲目才会切换音色。",
+            ),
+        )
     }
 }

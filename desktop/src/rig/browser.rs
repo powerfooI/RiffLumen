@@ -187,7 +187,9 @@ impl Rig {
                     self.select_asset(path);
                 }
                 Category::Backing | Category::Recording => {
-                    let dry = self.browser.category == Category::Recording
+                    // Only an explicit comparison needs to process the take again.
+                    let dry = self.page == Page::Compare
+                        && self.browser.category == Category::Recording
                         && path.to_string_lossy().to_lowercase().ends_with("-dry.wav");
                     self.load_audio(&path, dry)?;
                 }

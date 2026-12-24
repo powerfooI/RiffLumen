@@ -52,6 +52,10 @@ impl Selection {
         self.channel = channel;
     }
 
+    pub(super) fn finish_pending(&mut self) {
+        self.pending = None;
+    }
+
     pub fn pending(&self) -> bool {
         self.pending.is_some()
     }
@@ -122,7 +126,7 @@ impl Session {
         if pair >= device.channels.div_ceil(2) {
             return Err(Diagnostic::InvalidOutput.into());
         }
-        self.output.select(index, pair, self.monitor.is_some());
+        self.output.select(index, pair, self.has_audio_output());
         self.publish_channels();
         Ok(())
     }
@@ -133,6 +137,8 @@ impl Session {
                 self.input.active_channel(),
                 self.output.active_channel() * 2,
             );
+        } else if let Some(preview) = &self.preview {
+            preview.set_channel(self.output.active_channel() * 2);
         }
     }
 }

@@ -43,6 +43,13 @@ impl Session {
             self.stop()?;
             return Err(Diagnostic::MonitorStopped.into());
         }
+        if let Some(preview) = &mut self.preview {
+            let finished = preview.finished();
+            if !matches!(finished, Ok(false)) {
+                self.stop_preview();
+                finished?;
+            }
+        }
         if let Some(m) = &mut self.monitor {
             m.controller.collect();
             m.practice.collect();
@@ -57,15 +64,18 @@ impl Session {
                     m.switch_input(self.inputs.get(i).ok_or(Diagnostic::InvalidInput)?, ch)
                 })
                 .map_err(Diagnostic::SwitchInput)?;
-            self.output
-                .apply(|i, pair| {
-                    m.switch_output(
-                        self.outputs.get(i).ok_or(Diagnostic::InvalidOutput)?,
-                        pair * 2,
-                    )
-                })
-                .map_err(Diagnostic::SwitchOutput)?;
         }
+        self.output
+            .apply(|i, pair| {
+                let device = self.outputs.get(i).ok_or(Diagnostic::InvalidOutput)?;
+                if let Some(m) = &mut self.monitor {
+                    m.switch_output(device, pair * 2)?;
+                } else if let Some(p) = &mut self.preview {
+                    p.switch_output(device, pair * 2)?;
+                }
+                Ok(())
+            })
+            .map_err(Diagnostic::SwitchOutput)?;
         Ok(())
     }
     fn update(&self, controls: &audio::Controls) {
@@ -78,7 +88,9 @@ impl Session {
             let (index, channel) = route.committed();
             *route = Selection::new(index, channel);
         }
+        self.stop_preview();
         if let Some(mut monitor) = self.monitor.take() {
+            self.transport.cue = monitor.practice.position();
             if monitor.practice.recorder.running() {
                 monitor.practice.recorder.stop()?;
             }
@@ -93,6 +105,7 @@ impl Session {
         if self.is_monitoring() {
             return Err("Monitoring is already active".into());
         }
+        self.stop_preview();
         let (monitor, driver) =
             audio::offline::open(self.format(), self.board(), self.initial_controls())?;
         self.attach(monitor)?;
@@ -121,6 +134,7 @@ impl Session {
         if self.monitor.is_some() {
             return Ok(());
         }
+        self.stop_preview();
         let input = self
             .inputs
             .get(self.input.index)
@@ -147,15 +161,8 @@ impl Session {
         controls
     }
     pub(super) fn attach(&mut self, mut monitor: Monitor) -> Result<()> {
-        if let Some(track) = self.transport.audio() {
-            monitor.practice.load(track.clone())?;
-            monitor.practice.seek(self.transport.cue);
-            self.transport.cue = 0.;
-            monitor
-                .practice
-                .region(self.transport.region_start, self.transport.region_end);
-        }
-        self.transport.sync(&monitor.practice);
+        self.transport.mount(&mut monitor.practice)?;
+        self.transport.cue = 0.;
         self.monitor = Some(monitor);
         Ok(())
     }
@@ -191,9 +198,16 @@ impl Session {
         self.publish_monitor();
     }
 
+    fn output_controls(&self) -> Option<&audio::Controls> {
+        self.monitor
+            .as_ref()
+            .map(Monitor::controls)
+            .or_else(|| self.preview.as_ref().map(|p| p.controls.as_ref()))
+    }
+
     fn publish_monitor(&self) {
-        if let Some(m) = &self.monitor {
-            self.update(m.controls());
+        if let Some(controls) = self.output_controls() {
+            self.update(controls);
         }
     }
 
@@ -213,11 +227,10 @@ impl Session {
 
     /// Drain each peak once per meter refresh. Values are linear amplitudes.
     pub fn take_levels(&self) -> Option<Levels> {
-        let m = self.monitor.as_ref()?;
-        let c = m.controls();
+        let c = self.output_controls()?;
         let input = f32::from_bits(c.input.swap(0, Relaxed));
         let output = f32::from_bits(c.output.swap(0, Relaxed));
-        let (protected, reduction_db, limiting) = c.take_limiter(m.rate());
+        let (protected, reduction_db, limiting) = c.take_limiter(self.format.rate);
         Some(Levels {
             input,
             output,

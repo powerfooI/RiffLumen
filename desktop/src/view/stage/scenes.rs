@@ -22,7 +22,10 @@ impl Studio {
                         row()
                             .gap_2()
                             .child(mono(format!("{:02}", i + 1), 12., tint))
-                            .child(ui::keycap(format!("F{}", i + 10))),
+                            .when(scene.is_some(), |v| {
+                                v.child(ui::keycap(format!("F{}", i + 10)))
+                            })
+                            .when(selected, |v| v.child(ui::keycap("←→"))),
                     )
                     .when(current, |v| {
                         v.child(status_label(r.text("Current", "当前"), tint))
@@ -104,6 +107,7 @@ impl Studio {
                         13.,
                         DIM,
                     ))
+                    .when(selected, |v| v.child(ui::keycap("W")))
                     .id(("empty-store", i))
                     .when(!r.loading(), |v| {
                         v.cursor_pointer()
@@ -123,17 +127,21 @@ impl Studio {
                     .child(
                         action_button(
                             ("recall-scene", i),
-                            if current {
-                                r.text("Current scene", "当前场景")
-                            } else {
-                                r.text("Recall", "调用场景")
-                            },
+                            ui::shortcut(
+                                if current {
+                                    r.text("Current scene", "当前场景")
+                                } else {
+                                    r.text("Recall", "调用场景")
+                                },
+                                ["1", "2", "3"][i],
+                            ),
                             tint,
                             Action::Stage(Cue::Recall(i)),
                             scene.is_some() && !current && enabled,
                             cx,
                         )
                         .w_full()
+                        .when(selected && !current, |v| v.child(ui::keycap("↵")))
                         .when(current, |v| v.bg(rgb(RECESSED))),
                     )
                     .child(
@@ -151,7 +159,9 @@ impl Studio {
                                     enabled,
                                     cx.listener(move |s, _, w, cx| s.store_scene(i, w, cx)),
                                 )
-                                .flex_1(),
+                                .px_1()
+                                .flex_1()
+                                .when(selected, |v| v.child(ui::keycap("W"))),
                             )
                             .child(
                                 ui::button(
@@ -163,7 +173,9 @@ impl Studio {
                                         s.open_prompt(Form::ClearScene(i), w, cx)
                                     }),
                                 )
-                                .flex_1(),
+                                .px_1()
+                                .flex_1()
+                                .when(selected, |v| v.child(ui::keycap("⌫"))),
                             ),
                     ),
             )
@@ -218,7 +230,10 @@ impl Studio {
         } else if empty {
             r.text("Create all three from the current tone or store a single scene. Save the preset to keep your scenes.","可从当前音色创建三场景，也可单独存入。保存预设即可保留场景。")
         } else {
-            r.text("1 – 3  Recall      ← →  Select      W  Store      Delete  Clear      Save the preset to keep these scenes.","1 – 3  调用      ← →  选择      W  存入      Delete  清空      保存预设即可保留场景。")
+            r.text(
+                "Select a scene with the arrow keys or Tab. Save the preset to keep your changes.",
+                "用方向键或 Tab 选择场景。保存预设即可保留场景修改。",
+            )
         };
         (head, body, hint)
     }

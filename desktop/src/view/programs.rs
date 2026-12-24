@@ -111,7 +111,7 @@ impl Studio {
                             .gap_2()
                             .child(button(
                                 "refresh-slots",
-                                r.text("Refresh", "刷新"),
+                                ui::shortcut(r.text("Refresh", "刷新"), "⌘P"),
                                 DIM,
                                 Action::Slots,
                                 cx,

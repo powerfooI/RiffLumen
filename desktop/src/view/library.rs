@@ -194,7 +194,7 @@ impl Studio {
                         )
                         .flex_1(),
                     )
-                    .when(query.is_empty(), |v| v.child(ui::keycap("⌘F")))
+                    .child(ui::keycap("⌘F"))
                     .on_click(cx.listener(|s, _, w, cx| s.start_search(w, cx))),
             );
         }
@@ -241,12 +241,16 @@ impl Studio {
                     Category::Model | Category::Cabinet => r.asset.as_ref() == Some(p),
                     _ => r.session.transport().path() == Some(p),
                 };
-                let detail = p
-                    .parent()
-                    .and_then(|v| v.file_name())
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned();
+                let detail = match r.browser.category {
+                    Category::Backing => r.text("Backing track", "伴奏").to_owned(),
+                    Category::Recording => r.text("Recording", "录音").to_owned(),
+                    _ => p
+                        .parent()
+                        .and_then(|v| v.file_name())
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                };
                 (
                     p.file_stem()
                         .unwrap_or_default()
@@ -338,7 +342,7 @@ impl Studio {
         )
     }
 
-    pub(super) fn sidebar(&self, short: bool, cx: &mut Context<Self>) -> Div {
+    pub(super) fn sidebar(&self, short: bool, compact: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let cat = r.browser.category;
         let presets = cat == Category::Preset;
@@ -477,6 +481,18 @@ impl Studio {
                         .flex_shrink_0(),
                     )
                     .child(self.filter_bar(cx))
+                    .when(self.search.editing(), |v| {
+                        v.child(
+                            row()
+                                .gap_1()
+                                .justify_between()
+                                .child(ui::keycap("↑↓"))
+                                .child(label(r.text("Select", "选择"), 11., DIM))
+                                .child(ui::keycap("↵"))
+                                .child(label(r.text("Open", "打开"), 11., DIM))
+                                .child(ui::keycap("Esc")),
+                        )
+                    })
                     .child(tabs)
                     .when_some(
                         r.browser
@@ -523,10 +539,10 @@ impl Studio {
                             }),
                     ),
             )
-            .child(self.library_actions(cx))
+            .child(self.library_actions(compact, cx))
     }
 
-    fn library_actions(&self, cx: &mut Context<Self>) -> Div {
+    fn library_actions(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let looping = r.session.transport().drums() > 0
             || r.session.loop_status().mode != rifflumen::practice::looper::Mode::Empty;
@@ -539,47 +555,73 @@ impl Studio {
                 FG
             }
         };
-        let cell =
-            |item: Stateful<Div>| item.flex_1().min_w_0().justify_start().px_2().bg(rgb(TILE));
-        let looper = cell(button(
+        let cell = |id: &'static str,
+                    icon: Icon,
+                    title: &'static str,
+                    key: &'static str,
+                    color,
+                    action,
+                    cx: &mut Context<Self>| {
+            let label = if compact {
+                title.into()
+            } else {
+                icon.before(title)
+            };
+            button(id, label, color, action, cx)
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .px(px(if compact { 6. } else { 8. }))
+                .child(div().flex_1())
+                .child(ui::keycap(key).bg(rgb(RECESSED)))
+        };
+        let looper = cell(
             "looper",
-            Icon::Repeat.before(r.text("Looper", "循环录音")),
+            Icon::Repeat,
+            r.text("Looper", "循环录音"),
+            "U",
             tint(Page::Looper, looping),
             Action::Loop(LoopCommand::Panel),
             cx,
-        ))
+        )
         .tooltip(ui::shortcut_tooltip(r.text("Looper", "循环录音"), "U"))
         .when(r.page == Page::Looper, |s| s.bg(rgb(WARM)));
-        let midi = cell(button(
+        let midi = cell(
             "midi",
-            Icon::Midi.before("MIDI"),
+            Icon::Midi,
+            "MIDI",
+            "F5",
             tint(Page::Midi, r.midi.connected().is_some()),
             Action::Midi(MidiCommand::Panel),
             cx,
-        ))
+        )
         .tooltip(ui::shortcut_tooltip(
             r.text("MIDI input", "MIDI 输入"),
             "F5",
         ))
         .when(r.page == Page::Midi, |s| s.bg(rgb(WARM)));
-        let keys = cell(button(
+        let keys = cell(
             "help",
-            Icon::Help.before(r.text("Keys", "快捷键")),
+            Icon::Help,
+            r.text("Keys", "快捷键"),
+            "F1",
             DIM,
             Action::Help,
             cx,
-        ))
+        )
         .tooltip(ui::shortcut_tooltip(
             r.text("Keyboard shortcuts", "键盘快捷键"),
             "F1",
         ));
-        let language = cell(button(
+        let language = cell(
             "lang",
-            Icon::Language.before(r.text("中文", "English")),
+            Icon::Language,
+            r.text("中文", "English"),
+            "F6",
             DIM,
             Action::Language,
             cx,
-        ))
+        )
         .tooltip(ui::shortcut_tooltip(
             r.text("Switch language", "切换语言"),
             "F6",

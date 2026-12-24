@@ -79,11 +79,7 @@ impl Screen<'_> {
             let timeline = Rect::new(x, y + 10, w, (h - 13).min(12));
             self.waveform(t, timeline, pos);
         }
-        let state = if player.is_some_and(|p| p.playing) {
-            "▶"
-        } else {
-            "■"
-        };
+        let state = if p.session.is_playing() { "▶" } else { "■" };
         let repeat = if mix.repeat { "  ↻" } else { "" };
         let mode = if t.reamp() { "REAMP" } else { "TRACK" };
         self.text(

@@ -40,6 +40,7 @@ impl Session {
         if &prepared.board != self.board() {
             return Err("Preset changed during format preparation".into());
         }
+        self.stop_preview();
         self.format = prepared.rack.format();
         self.comparison.reset_source();
         Ok(())

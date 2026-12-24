@@ -150,6 +150,12 @@ impl Studio {
             self.bank = Default::default();
         }
         match self.rig.act(action) {
+            Ok(())
+                if matches!(action, Action::PracticeCommand(Jam::Tap))
+                    && self.rig.page == Page::Practice =>
+            {
+                self.flash_tap(cx)
+            }
             Ok(()) => self.show_feedback(false, cx),
             Err(e) => self.report(e.as_ref(), cx),
         }
@@ -175,14 +181,14 @@ impl Studio {
         if self.rig.page == Page::Tuner {
             self.refresh_tuner(cx);
         }
-        if !self.rig.session.is_monitoring() {
+        if !self.rig.session.has_audio_output() {
             self.meters.update(cx, |m, cx| {
                 if m.update(None) {
                     cx.notify();
                 }
             });
         }
-        if !self.polling && (self.rig.session.is_monitoring() || self.rig.pending()) {
+        if !self.polling && (self.rig.session.has_audio_output() || self.rig.pending()) {
             self.polling = true;
             cx.spawn(async move |this, cx| {
                 let mut delay = 33;
@@ -249,6 +255,7 @@ impl Studio {
         }
         match self.rig.session.poll_track() {
             Ok(true) => {
+                self.audio_loaded(cx);
                 self.rig.schedule_levels(false);
                 self.rig.calibration = rig::Calibration::Idle;
                 if let Some(path) = self.rig.session.transport().path() {
@@ -281,12 +288,12 @@ impl Studio {
         if let Err(e) = self.rig.checkpoint(false) {
             self.report(e.as_ref(), cx);
         }
-        let live = self.rig.session.is_monitoring();
+        let output_active = self.rig.session.has_audio_output();
         if self.rig.poll_calibration() {
             cx.notify();
         }
         self.refresh_stats(cx);
-        if live || self.meters.read(cx).last.is_some() {
+        if output_active || self.meters.read(cx).last.is_some() {
             let levels = self.rig.session.take_levels();
             self.meters.update(cx, |m, cx| {
                 if m.update(levels) {
@@ -297,7 +304,7 @@ impl Studio {
         if self.rig.page == Page::Tuner {
             self.refresh_tuner(cx);
         }
-        if live || self.rig.analyzing_cab() {
+        if output_active || self.rig.analyzing_cab() {
             Some(33)
         } else if self.rig.pending() {
             Some(125)
@@ -345,7 +352,11 @@ impl Studio {
         {
             return;
         }
-        if e.is_held && !matches!(k.key.as_str(), "-" | "=" | "+") {
+        let repeat_seek = self.rig.page == Page::Practice
+            && !k.modifiers.platform
+            && !k.modifiers.control
+            && matches!(k.key.as_str(), "left" | "right");
+        if e.is_held && !repeat_seek && !matches!(k.key.as_str(), "-" | "=" | "+") {
             return;
         }
         if !k.modifiers.platform && !k.modifiers.control {

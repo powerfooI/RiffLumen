@@ -336,7 +336,7 @@ impl Studio {
                             .gap_2()
                             .child(action_button(
                                 "prev-preview",
-                                Icon::Left,
+                                ui::shortcut(r.text("Previous", "上一个"), "←"),
                                 BLUE,
                                 Action::StepModel(false),
                                 !r.loading(),
@@ -344,7 +344,7 @@ impl Studio {
                             ))
                             .child(action_button(
                                 "next-preview",
-                                Icon::Right,
+                                ui::shortcut(r.text("Next", "下一个"), "→"),
                                 BLUE,
                                 Action::StepModel(true),
                                 !r.loading(),

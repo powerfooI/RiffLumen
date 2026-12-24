@@ -19,6 +19,7 @@ pub(crate) struct Practice {
     open: bool,
     recording: bool,
     playing: bool,
+    tap_flash: Option<gpui::Task<()>>,
 }
 
 impl Practice {
@@ -38,6 +39,7 @@ impl Practice {
             open: false,
             recording: false,
             playing: false,
+            tap_flash: None,
         }
     }
 }
@@ -83,16 +85,39 @@ impl Render for Beats {
     }
 }
 
+pub(super) fn play_label(playing: bool, compact: bool, r: &crate::rig::Rig) -> ButtonLabel {
+    let (icon, title) = if playing {
+        (Icon::Pause, r.text("Pause", "暂停"))
+    } else {
+        (Icon::Play, r.text("Play", "播放"))
+    };
+    if compact {
+        ui::shortcut(title, "↵")
+    } else {
+        icon.shortcut(title, "↵")
+    }
+}
+
 fn panel(short: bool) -> Div {
     ui::panel().min_w_0().p(px(if short { 14. } else { 18. }))
 }
 
 impl Studio {
+    pub(crate) fn flash_tap(&mut self, cx: &mut Context<Self>) {
+        self.practice.tap_flash = Some(cx.spawn(async move |this, cx| {
+            gpui::Timer::after(std::time::Duration::from_millis(95)).await;
+            let _ = this.update(cx, |s, cx| {
+                s.practice.tap_flash = None;
+                cx.notify();
+            });
+        }));
+    }
+
     pub(crate) fn refresh_practice(&mut self, cx: &mut Context<Self>) {
         let open = self.rig.page == Page::Practice;
         let status = self.rig.session.monitor_status();
         let recording = status.is_some_and(|p| p.recording);
-        let playing = status.is_some_and(|p| p.playing);
+        let playing = self.rig.playing();
         let finished = self.practice.recording && !recording;
         let scan = open && (!self.practice.open || finished);
         if recording != self.practice.recording || playing != self.practice.playing {
@@ -153,10 +178,15 @@ impl Studio {
                     .min_w_0()
                     .flex_1()
                     .gap_3()
-                    .child(self.player(short, cx))
+                    .child(self.player(short, narrow, cx))
                     .child(self.metronome(short, cx)),
             )
             .child(self.audio_library(short, narrow, cx))
+            .rounded_lg()
+            .drag_over::<gpui::ExternalPaths>(|v, _, _, _| v.border_2().border_color(rgb(MINT)))
+            .on_drop(cx.listener(|s, files: &gpui::ExternalPaths, _, cx| {
+                s.drop_backing(files.paths(), cx);
+            }))
     }
 
     fn practice_slider(&self, control: PracticeControl, cx: &mut Context<Self>) -> Div {
@@ -188,7 +218,13 @@ impl Studio {
             ),
             Track => (
                 "track",
-                r.text("Backing", "伴奏音量"),
+                if t.path()
+                    .is_some_and(|p| p.starts_with(r.practice_home().join("takes")))
+                {
+                    r.text("Playback", "回放音量")
+                } else {
+                    r.text("Backing", "伴奏音量")
+                },
                 format!("{v}%"),
                 55,
                 MINT,
@@ -225,6 +261,7 @@ impl Studio {
         let r = &self.rig;
         let m = r.session.transport().mix();
         let on = m.click > 0;
+        let tapping = self.practice.tap_flash.is_some();
         panel(short)
             .h(px(if short { 154. } else { 178. }))
             .flex_shrink_0()
@@ -241,6 +278,14 @@ impl Studio {
                         cx.listener(|s, _, _, cx| s.apply(Action::PracticeCommand(Jam::Click), cx)),
                     ))
                     .child(div().flex_1())
+                    .when(r.page == Page::Looper, |v| {
+                        v.child(
+                            row()
+                                .gap_1()
+                                .child(label(r.text("Tempo", "速度"), 12., DIM))
+                                .child(ui::keycap("←→")),
+                        )
+                    })
                     .when(on && !r.session.is_monitoring(), |v| {
                         v.child(label(
                             r.text("Space to hear click", "按空格听节拍"),
@@ -251,13 +296,34 @@ impl Studio {
                     .when(on && r.session.is_monitoring() && r.session.muted(), |v| {
                         v.child(label(r.text("M to unmute", "按 M 取消静音"), 12., RED))
                     })
-                    .child(button(
-                        "tap",
-                        ui::shortcut(r.text("Tap tempo", "点击定速"), "H"),
-                        FG,
-                        Action::PracticeCommand(Jam::Tap),
-                        cx,
-                    )),
+                    .child(
+                        // Time the press itself, independent of how long it is held.
+                        row()
+                            .id("tap")
+                            .px_2()
+                            .h(px(32.))
+                            .gap_1p5()
+                            .rounded_md()
+                            .bg(rgb(if tapping { GOLD } else { TILE }))
+                            .cursor_pointer()
+                            .hover(move |v| v.bg(rgb(if tapping { GOLD } else { WARM })))
+                            .child(strong(
+                                r.text("Tap tempo", "打拍定速"),
+                                13.,
+                                if tapping { BG } else { GOLD },
+                            ))
+                            .child(ui::keycap("H"))
+                            .on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(|s, _, _, cx| {
+                                    s.apply(Action::PracticeCommand(Jam::Tap), cx)
+                                }),
+                            )
+                            .tooltip(ui::tooltip(r.text(
+                                "Press on each beat. Averages up to 6 intervals.",
+                                "跟着节拍连续按，取最近最多 6 个间隔的平均值。",
+                            ))),
+                    ),
             )
             .child(self.practice.beats.clone())
             .child(
@@ -269,7 +335,7 @@ impl Studio {
             )
     }
 
-    fn player(&self, short: bool, cx: &mut Context<Self>) -> Div {
+    fn player(&self, short: bool, narrow: bool, cx: &mut Context<Self>) -> Div {
         use Playback::*;
         let r = &self.rig;
         let t = r.session.transport();
@@ -277,20 +343,37 @@ impl Studio {
         let live = r.session.is_monitoring();
         let playing = r.playing();
         let repeat = t.mix().repeat;
-        let name = t.path().and_then(|p| p.file_name()).map_or_else(
-            || r.text("Backing track", "伴奏").to_owned(),
-            |s| s.to_string_lossy().into_owned(),
-        );
+        let take = t
+            .path()
+            .filter(|p| p.starts_with(r.practice_home().join("takes")));
+        let name = if t.reamp() {
+            r.text("Dry through current rig", "干声通过当前效果链")
+                .to_owned()
+        } else if let Some(path) = take {
+            if files::dry(path) {
+                r.text("Dry recording  /  No effects", "原始干声  /  无效果")
+            } else {
+                r.text("Wet recording  /  As recorded", "录制湿声  /  录制时的音色")
+            }
+            .to_owned()
+        } else {
+            t.path().and_then(|p| p.file_name()).map_or_else(
+                || r.text("Backing track", "伴奏").to_owned(),
+                |s| s.to_string_lossy().into_owned(),
+            )
+        };
         let status = if t.decoding() {
             r.text("Decoding…", "正在解码…")
+        } else if t.reamp() && !live {
+            r.text("Monitor to reamp", "开启监听后可过效果链")
         } else if t.reamp() && playing {
-            r.text("Reamp replaces live input", "正在重放干声，已替代现场输入")
+            r.text("Replaces live input", "已替代现场输入")
         } else if t.reamp() {
-            r.text("Reamp will replace live input", "干声重放将替代现场输入")
-        } else if !live {
-            r.text("Space to monitor", "按空格开启监听")
+            r.text("Replaces live input", "将替代现场输入")
         } else if r.session.muted() {
             r.text("Muted", "已静音")
+        } else if playing && !live {
+            r.text("Playback only", "仅回放")
         } else if playing {
             r.text("Playing", "播放中")
         } else {
@@ -302,10 +385,15 @@ impl Studio {
                 text,
                 color,
                 Action::PracticeCommand(Jam::Play(cmd)),
-                loaded && (!matches!(cmd, Toggle) || live),
+                if matches!(cmd, Toggle) {
+                    r.session.can_play()
+                } else {
+                    loaded
+                },
                 cx,
             )
-            .px_1()
+            .px(px(2.))
+            .gap(px(if narrow { 3. } else { 5. }))
             .flex_1()
             .min_w_0()
         };
@@ -331,7 +419,7 @@ impl Studio {
                     .child(
                         ui::button(
                             "open-audio",
-                            Icon::Folder.before(r.text("Open…", "打开…")),
+                            Icon::Folder.shortcut(r.text("Open audio", "打开伴奏"), "L"),
                             BLUE,
                             !t.decoding(),
                             cx.listener(|s, _, _, cx| s.choose_track(cx)),
@@ -358,7 +446,10 @@ impl Studio {
                                 .gap_1()
                                 .child(ui::emblem(Icon::Folder, BLUE))
                                 .child(strong(
-                                    r.text("Open a backing track", "打开伴奏文件"),
+                                    r.text(
+                                        "Drop a backing track or click to open",
+                                        "拖入伴奏，或点击打开文件",
+                                    ),
                                     14.,
                                     SILVER,
                                 ))
@@ -373,24 +464,26 @@ impl Studio {
             )
             .child(
                 row()
-                    .gap_1p5()
+                    .gap(px(if narrow { 4. } else { 6. }))
                     .child(
-                        play(
-                            "play",
-                            if playing {
-                                Icon::Pause.before(r.text("Pause", "暂停"))
-                            } else {
-                                Icon::Play.before(r.text("Play", "播放"))
-                            },
-                            Toggle,
-                            MINT,
-                            cx,
-                        )
-                        .min_w(px(70.))
-                        .when(loaded && live, |v| v.bg(rgb(0x183c34))),
+                        play("play", play_label(playing, narrow, r), Toggle, MINT, cx)
+                            .min_w(px(if narrow { 66. } else { 88. }))
+                            .when(r.session.can_play(), |v| v.bg(rgb(0x183c34))),
                     )
-                    .child(play("rewind", "−5 s".into(), SeekBy(-5.), FG, cx))
-                    .child(play("forward", "+5 s".into(), SeekBy(5.), FG, cx))
+                    .child(play(
+                        "rewind",
+                        ui::shortcut("−5 s", "←"),
+                        SeekBy(-5.),
+                        FG,
+                        cx,
+                    ))
+                    .child(play(
+                        "forward",
+                        ui::shortcut("+5 s", "→"),
+                        SeekBy(5.),
+                        FG,
+                        cx,
+                    ))
                     .child(
                         div()
                             .w(px(1.))
@@ -416,7 +509,11 @@ impl Studio {
                     .child(
                         action_button(
                             "repeat",
-                            Icon::Repeat.before(r.text("Loop", "循环")),
+                            if narrow {
+                                ui::shortcut(r.text("Loop", "循环"), "O")
+                            } else {
+                                Icon::Repeat.shortcut(r.text("Loop", "循环"), "O")
+                            },
                             if repeat { GOLD } else { FG },
                             Action::PracticeCommand(Jam::Repeat),
                             loaded,
@@ -424,12 +521,13 @@ impl Studio {
                         )
                         .px_1()
                         .flex_1()
-                        .min_w(px(68.))
+                        .gap(px(if narrow { 3. } else { 5. }))
+                        .min_w(px(if narrow { 58. } else { 78. }))
                         .when(repeat, |v| v.bg(rgb(WARM))),
                     )
                     .child(play(
                         "clear",
-                        r.text("Clear", "清除").into(),
+                        ui::shortcut(r.text("Clear", "清除"), "C"),
                         ClearRegion,
                         DIM,
                         cx,

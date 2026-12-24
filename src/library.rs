@@ -122,7 +122,7 @@ impl Category {
             Self::Recording => "takes",
         }
     }
-    fn accepts(self, file: &Path) -> bool {
+    pub fn accepts(self, file: &Path) -> bool {
         let ext = file
             .extension()
             .and_then(|v| v.to_str())

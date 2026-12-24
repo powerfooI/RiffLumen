@@ -223,7 +223,11 @@ impl Practice {
         self.state.beat.load(Relaxed)
     }
     pub fn position(&self) -> f32 {
-        f32::from_bits(self.state.cursor.load(Relaxed))
+        // Accumulate successive seek commands even between audio callbacks.
+        match self.state.seek.load(Acquire) {
+            0 => f32::from_bits(self.state.cursor.load(Relaxed)),
+            request => f32::from_bits(request - 1),
+        }
     }
     pub fn seek(&self, seconds: f32) {
         self.state
@@ -268,6 +272,28 @@ impl Player {
         if mix.tuner {
             self.tap.feed(block);
         }
+        self.render_track(block, mix);
+        let sync = self.looper.begin();
+        self.clock.add(
+            &mut self.backing,
+            self.rate,
+            mix,
+            self.state.drums.load(Relaxed),
+            sync,
+            &mut self.bars,
+        );
+        self.dry.copy_from_slice(block);
+        self.looper.mix(block, &self.bars, false);
+    }
+
+    /// Direct playback has no instrument, click, looper or recording tap.
+    #[cfg(feature = "audio-devices")]
+    pub(crate) fn preview(&mut self, block: &mut [Frame]) {
+        self.render_track(block, self.state.mix.load());
+        block.copy_from_slice(&self.backing[..block.len()]);
+    }
+
+    fn render_track(&mut self, block: &mut [Frame], mix: Mix) {
         self.backing.fill([0.; 2]);
         if self.retired.slots() > 0 {
             if let Some(track) = self.state.new_track.take() {
@@ -282,17 +308,22 @@ impl Player {
             let track = &playback.track;
             let fs = track.rate as f64;
             let len = track.len;
+            // The public f32 duration can round down to just before the last
+            // frame. Seeking to the right edge must still land exactly at EOF.
+            let frame_at = |bits| {
+                let seconds = f32::from_bits(bits);
+                if seconds >= track.duration() {
+                    len as f64
+                } else {
+                    seconds as f64 * fs
+                }
+            };
             let request = self.state.seek.swap(0, Acquire);
             if request != 0 {
                 self.stretch.reset();
-                self.pos = (f32::from_bits(request - 1) as f64 * fs).min(len as f64);
+                self.pos = frame_at(request - 1);
             }
-            let [a, b] = self
-                .state
-                .region
-                .load()
-                .0
-                .map(|t| (f32::from_bits(t) as f64 * fs).min(len as f64));
+            let [a, b] = self.state.region.load().0.map(frame_at);
             let start = if a < b { a } else { 0. };
             let end = if b > a { b } else { len as f64 };
             let lo = start as usize;
@@ -372,17 +403,6 @@ impl Player {
                 .cursor
                 .store(((self.pos / fs) as f32).to_bits(), Relaxed);
         }
-        let sync = self.looper.begin();
-        self.clock.add(
-            &mut self.backing,
-            self.rate,
-            mix,
-            self.state.drums.load(Relaxed),
-            sync,
-            &mut self.bars,
-        );
-        self.dry.copy_from_slice(block);
-        self.looper.mix(block, &self.bars, false);
     }
     pub fn dry(&self) -> &[Frame] {
         &self.dry

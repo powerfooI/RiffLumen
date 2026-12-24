@@ -47,6 +47,9 @@ impl Studio {
                                 if active { BG } else { tint },
                             )),
                     )
+                    .when(!active, |v| {
+                        v.child(ui::keycap(if b { "→" } else { "←" }))
+                    })
                     .child(
                         col()
                             .flex_1()
@@ -220,11 +223,7 @@ impl Studio {
             transport = transport
                 .child(action_button(
                     "compare-play",
-                    if r.playing() {
-                        Icon::Pause.before(r.text("Pause", "暂停"))
-                    } else {
-                        Icon::Play.before(r.text("Play", "播放"))
-                    },
+                    practice::play_label(r.playing(), true, r),
                     MINT,
                     Action::PracticeCommand(Jam::Play(Playback::Toggle)),
                     can_play,
@@ -233,7 +232,7 @@ impl Studio {
                 .child(
                     button(
                         "compare-repeat",
-                        Icon::Repeat.before(r.text("Loop", "循环")),
+                        ui::shortcut(r.text("Loop", "循环"), "O"),
                         if t.mix().repeat { GOLD } else { FG },
                         Action::PracticeCommand(Jam::Repeat),
                         cx,

@@ -118,6 +118,8 @@ impl Screen<'_> {
         let live = p.session.is_monitoring();
         let (state, color) = if live {
             ("● LIVE", JADE)
+        } else if p.session.is_playing() {
+            ("▶ PLAY", JADE)
         } else {
             ("■ STOP", DIM)
         };
