@@ -48,15 +48,24 @@ function changeLanguage(lang) {
   for (const link of document.querySelectorAll('.guide')) link.href = guide + text('.zh-CN.md', '.md');
   $('#language span').lang = text('en', 'zh-CN');
   showView($('.choices [aria-pressed=true]'));
-  document.dispatchEvent(new Event('languagechange'));
+  document.dispatchEvent(new Event('site-language-change'));
 }
 
-const locationURL = new URL(location.href);
-let preferred = locationURL.searchParams.get('lang');
-if (!preferred) {
-  try { preferred = localStorage.getItem('rifflumen-lang'); } catch {}
+function preferredLanguage() {
+  const explicit = new URL(location.href).searchParams.get('lang');
+  if (explicit === 'zh' || explicit === 'en') return explicit;
+  try {
+    const saved = localStorage.getItem('rifflumen-lang');
+    if (saved === 'zh' || saved === 'en') return saved;
+  } catch {
+    // Browser privacy settings can disable storage.
+  }
+  const primary = navigator.languages?.[0] || navigator.language;
+  return /^zh(?:-|$)/i.test(primary) ? 'zh' : 'en';
 }
-changeLanguage(preferred || 'zh');
+
+changeLanguage(preferredLanguage());
+window.addEventListener('languagechange', () => changeLanguage(preferredLanguage()));
 $('#language').addEventListener('click', () => {
   const lang = text('en', 'zh');
   changeLanguage(lang);

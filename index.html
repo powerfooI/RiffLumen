@@ -72,17 +72,34 @@
           <button type="button" id="play" aria-label="播放" data-label="Play">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M6 4.3Q6 2.6 7.5 3.4L21 11.1Q22.5 12 21 12.9L7.5 20.6Q6 21.4 6 19.7Z"/><path id="pause-icon" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
           </button>
-          <label class="preset">
-            <span id="player-name" data-en="Tone preview">音色试听</span>
-            <select id="preset">
-              <option value="clean">CLEAN</option><option value="crunch" selected>CRUNCH</option>
-              <option value="lead">LEAD</option><option value="space">SPACE</option>
-              <option value="strike">STRIKE</option><option value="bass-di">BASS DI</option>
-              <option value="glass">GLASS</option><option value="heavy">HEAVY</option>
-              <option value="swell">SWELL</option><option value="dual">DUAL</option>
-            </select>
-            <svg aria-hidden="true"><use href="#down"/></svg>
-          </label>
+          <div class="preset">
+            <button type="button" id="preset" role="combobox" aria-haspopup="listbox" aria-expanded="false"
+                    aria-controls="preset-options" aria-labelledby="player-name" value="crunch">
+              <span id="player-name" data-en="Tone preview">音色试听</span>
+              <span id="preset-name">CRUNCH</span>
+              <svg aria-hidden="true"><use href="#down"/></svg>
+            </button>
+            <div class="preset-panel" hidden>
+              <div class="preset-heading">
+                <svg aria-hidden="true"><use href="#knobs"/></svg>
+                <span id="preset-title" data-en="Factory presets">出厂预设</span>
+                <span id="preset-count" aria-hidden="true"></span>
+              </div>
+              <!-- [html-validate-disable-next prefer-native-element -- The themed picker includes bilingual tone descriptions.] -->
+              <ul id="preset-options" role="listbox" aria-labelledby="preset-title">
+                <li role="option" data-clip="clean" aria-selected="false"><b>CLEAN</b><span data-en="Bright clean">明亮清音</span></li>
+                <li role="option" data-clip="crunch" aria-selected="true"><b>CRUNCH</b><span data-en="Classic overdrive">经典过载</span></li>
+                <li role="option" data-clip="lead" aria-selected="false"><b>LEAD</b><span data-en="Lead / dual echo">主音 / 双回声</span></li>
+                <li role="option" data-clip="space" aria-selected="false"><b>SPACE</b><span data-en="Wide ambience">宽阔空间</span></li>
+                <li role="option" data-clip="strike" aria-selected="false"><b>STRIKE</b><span data-en="2204 / dual delay / hall">2204 / 双延迟 / 音乐厅</span></li>
+                <li role="option" data-clip="bass-di" aria-selected="false"><b>BASS DI</b><span data-en="Bass / parallel DI">贝斯 / 并联直通</span></li>
+                <li role="option" data-clip="glass" aria-selected="false"><b>GLASS</b><span data-en="Clean chorus">清音合唱</span></li>
+                <li role="option" data-clip="heavy" aria-selected="false"><b>HEAVY</b><span data-en="Heavy distortion">重型失真</span></li>
+                <li role="option" data-clip="swell" aria-selected="false"><b>SWELL</b><span data-en="Tremolo / long reverb">摇音 / 长混响</span></li>
+                <li role="option" data-clip="dual" aria-selected="false"><b>DUAL</b><span data-en="Two amps / stereo">双箱头 / 立体声</span></li>
+              </ul>
+            </div>
+          </div>
           <div class="transport">
             <div class="wave">
               <canvas aria-hidden="true"></canvas>

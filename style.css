@@ -15,8 +15,8 @@
 
 * { box-sizing: border-box }
 body, button, input, p, h1, h2, pre { margin: 0 }
-a, button, input, select { -webkit-tap-highlight-color: transparent; color: inherit; cursor: pointer }
-button, select { background: none; border: 0; font: inherit; padding: 0 }
+a, button, input { -webkit-tap-highlight-color: transparent; color: inherit; cursor: pointer }
+button { background: none; border: 0; font: inherit; padding: 0 }
 :is(a,button) { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; gap: 9px; transition: background .18s, color .18s, border-color .18s, transform .18s }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 5px }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
@@ -78,12 +78,55 @@ h1 span { margin-left: .025em; color: var(--gold); background: linear-gradient(1
 #play:hover { background: #ffc780; transform: scale(1.05) }
 #play svg { width: 25px; height: 25px; fill: currentColor; stroke: none }
 #play:not(.playing) #pause-icon, #play.playing #play-icon { display: none }
-.preset { display: block; position: relative; margin-left: -8px; cursor: pointer }
-#player-name { display: block; font-size: 13px; font-weight: 500; color: #bebdbd; margin-bottom: 4px }
-#preset { appearance: none; width: 108px; font: 650 20px/1.3 "Helvetica Neue", Arial, sans-serif; letter-spacing: .01em }
-#preset option { background: #1c1b1a }
-.preset svg { width: 18px; height: 18px; position: absolute; right: 0; bottom: 4px; color: #ccc; pointer-events: none }
-.preset:hover :is(svg,select) { color: var(--gold) }
+.preset { position: relative; margin-inline: -10px; flex: none }
+#preset {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left;
+  width: 151px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid #ffffff20; background: #101011b3; box-shadow: inset 0 1px 3px #0002;
+}
+#player-name { color: #bbbabc; font-size: 12px; font-weight: 500 }
+#preset-name { font: 650 18px/1.3 "Helvetica Neue", Arial, sans-serif; letter-spacing: .015em }
+#preset svg { grid-area: 1 / 2 / 3 / 3; width: 18px; color: var(--gold); transition: transform .18s }
+#preset:hover, #preset[aria-expanded=true] { border-color: #ffb45490; background: #272119 }
+#preset[aria-expanded=true] svg { transform: rotate(180deg) }
+#preset[aria-expanded=true] #preset-name { color: var(--gold) }
+.preset-panel {
+  position: absolute; z-index: 1; left: 0; top: calc(100% + 9px);
+  width: 336px; padding: 0 6px 6px; border-radius: 14px;
+  background: linear-gradient(145deg, #232324, #151516 75%);
+  border: 1px solid #ffffff29; box-shadow: 0 14px 48px #000a, 0 3px 9px #0006;
+}
+.preset-panel:not([hidden]) { display: flex; flex-direction: column }
+.preset-panel.above { top: auto; bottom: calc(100% + 9px) }
+.preset-heading {
+  display: flex; align-items: center; flex: none; gap: 9px; height: 44px;
+  margin: 0 6px 5px; border-bottom: 1px solid var(--line); padding-inline: 5px;
+  font-size: 13px; font-weight: 600; color: #e8e6e4;
+}
+.preset-heading svg { width: 17px; color: var(--gold) }
+#preset-count { margin-left: auto; color: #bcbabc; font: 12px var(--mono) }
+#preset-options {
+  padding: 0; margin: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #716656 transparent; counter-reset: tone;
+}
+#preset-options li {
+  display: grid; grid-template-columns: 20px 73px 1fr 16px; gap: 9px; align-items: center;
+  min-height: 40px; padding: 7px 11px; border-radius: 8px;
+  font-size: 14px; color: #f5f4f2; cursor: pointer;
+}
+#preset-options li::before { counter-increment: tone; content: counter(tone, decimal-leading-zero); font: 12px var(--mono); color: #98989e }
+#preset-options b { font-weight: 650; letter-spacing: .015em }
+#preset-options span { font-size: 13px; color: #b5b4b6; line-height: 1.4 }
+#preset-options li[aria-selected=true] { background: #ffab4226; color: var(--gold); box-shadow: inset 0 0 0 1px #ffb45438 }
+#preset-options [aria-selected=true] span, #preset-options [aria-selected=true]::before { color: #ffcb8a }
+#preset-options li[aria-selected=true]::after {
+  content: ""; width: 6px; height: 11px; justify-self: center; margin-bottom: 3px;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+#preset-options .highlight { outline: 1px solid var(--gold); outline-offset: -2px }
+@media (hover: hover) {
+  #preset-options li[aria-selected=false]:hover { background: #ffffff0f }
+}
 .transport { display: flex; align-items: center; gap: clamp(16px, 1.7vw, 30px); flex: 1; min-width: 0; position: relative; border-left: 1px solid var(--line); padding-left: clamp(18px, 2.15vw, 34px) }
 .wave { position: relative; height: 50px; flex: 1; min-width: 0 }
 .wave canvas, #seek { position: absolute; inset: 0; width: 100%; height: 100% }
@@ -177,8 +220,9 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .github span, .github .arrow, #gain { display: none }
   .github svg { width: 23px; height: 23px }
   .player { gap: 16px }
-  .preset { margin-left: 0 }
-  #preset { width: 96px; font-size: 18px }
+  .preset { margin-inline: -3px }
+  #preset { width: 128px; padding-inline: 9px }
+  #preset-name { font-size: 16px }
   .transport { padding-left: 16px }
   .time { font-size: 12px }
   .showcase { margin-block: 70px }
@@ -207,12 +251,15 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .transport { grid-column: 1/-1; grid-row: 2; border: 0; padding: 0 }
   .wave { height: 42px }
   .time { font-size: 11px }
-  .preset { justify-self: start }
+  .preset { position: static; margin: 0; min-width: 0 }
+  .preset-panel { width: min(340px, 100%) }
+  #preset-options li { min-height: 42px }
+  #preset { width: min(100%, 150px); gap: 1px 3px; padding: 6px clamp(5px, 1.7vw, 9px) }
+  #preset-name { font-size: 15px }
+  #preset svg { width: 16px }
+  #player-name { font-size: 11px }
   #play { width: 46px; height: 46px }
   #play svg { width: 21px; height: 21px }
-  #player-name { font-size: 12px; margin-bottom: 2px }
-  #preset { font-size: 16px; width: 86px }
-  .preset svg { width: 16px; height: 16px; bottom: 2px }
   .mix { padding: 3px }
   .mix button { min-width: 45px; height: 31px; font-size: 13px }
   .section-head { flex-direction: column; align-items: start; gap: 20px }
@@ -261,6 +308,10 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .mix button { min-width: 37px }
   #mute { width: 22px }
   #play { width: 40px; height: 40px }
+  #preset { padding-inline: 4px }
+  #preset-name { font-size: 14px }
+  #preset-options li { grid-template-columns: 17px 63px 1fr 13px; column-gap: 6px; padding-inline: 7px; font-size: 13px }
+  #preset-options span { font-size: 12px }
   .choices button { font-size: 13px; padding-inline: 6px }
   .button { font-size: 14px }
   .lede:lang(zh-CN) { font-size: 4.35vw }

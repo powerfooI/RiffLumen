@@ -4,7 +4,9 @@
 
 GitHub Pages serves the root of the `gh-pages` branch. No build step or dependencies are required. Use a static HTTP server to preview changes, for example `python3 -m http.server 8000` from this directory. Use relative paths so that assets work under the project URL.
 
-The homepage defaults to Simplified Chinese. Share the English page with `?lang=en` or the Chinese page with `?lang=zh`. The language switch also selects the matching desktop guide and screenshots.
+Use `?lang=en` or `?lang=zh` to share a specific language. Otherwise the page uses the visitor’s saved choice, then the browser’s primary language. Chinese locales use Simplified Chinese and all other locales use English. The switch also updates the desktop guide, screenshots and preset descriptions.
+
+Open the preset picker to compare the ten factory sounds. Use the arrow keys or type a name to highlight a preset, Enter or Space to apply it and Escape to cancel. Playback keeps its position when the sound changes.
 
 ## Assets
 
