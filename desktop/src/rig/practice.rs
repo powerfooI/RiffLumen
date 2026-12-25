@@ -54,6 +54,7 @@ impl Rig {
         if self.recording() && (reamp || path.starts_with(self.home.join("takes"))) {
             return Err(rifflumen::Diagnostic::RecordingActive.into());
         }
+        self.stop_sample()?;
         self.session.load_track(path.to_owned(), reamp)?;
         if self.page != Page::Compare || !reamp {
             self.set_page(Page::Practice);
@@ -95,11 +96,19 @@ impl Rig {
             Seek(seconds) => session.cue(seconds)?,
             Repeat => session.toggle_repeat(),
             Record => {
-                if let Some(seconds) = session.toggle_recording(&self.home.join("takes"))? {
+                if let Some(seconds) = session
+                    .toggle_layered_recording(&self.home.join("takes"), self.hub.prefs.layers)?
+                {
                     self.message = format!(
                         "{}  |  {seconds:.1} s",
-                        self.text("Saved dry and wet takes", "已保存干声与湿声")
+                        if self.hub.prefs.layers {
+                            self.text("Saved four tracks", "已保存四轨")
+                        } else {
+                            self.text("Saved dry and wet takes", "已保存干声与湿声")
+                        }
                     );
+                } else {
+                    self.register_take()?;
                 }
             }
             Reamp => session.reamp_last_take()?,

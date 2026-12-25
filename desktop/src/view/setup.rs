@@ -141,6 +141,13 @@ impl Studio {
             .gap_3()
             .child(ui::heading(Icon::Sliders, r.text("Studio", "设置"), GOLD))
             .child(section)
+            .child(button(
+                "more-settings",
+                r.text("More", "更多"),
+                BLUE,
+                Action::Hub(Command::Show(HubPanel::Settings)),
+                cx,
+            ))
             .child(div().flex_1());
         if r.page == Page::Locks {
             header = header.child(action_button(

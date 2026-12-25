@@ -37,6 +37,8 @@ impl Menu {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Form {
+    TakeName,
+    ProjectName,
     ModelTags,
     Instrument(InstrumentEdit),
     SaveAs,
@@ -315,6 +317,24 @@ impl Studio {
         }
         let board = r.session.board();
         let (title, hint, initial) = match form {
+            Form::TakeName => (
+                r.text("Rename recording", "重命名录音").into(),
+                r.text(
+                    "Display name only. Both WAV files keep their original names.",
+                    "只修改显示名称，保留两个 WAV 文件的原名。",
+                )
+                .into(),
+                Some(r.hub.title(r.hub.selected.as_ref().unwrap())),
+            ),
+            Form::ProjectName => (
+                r.text("New practice project", "新建练习项目").into(),
+                r.text(
+                    "Save the current backing track, tone, tempo and loop.",
+                    "保存当前伴奏、音色、速度和循环区间。",
+                )
+                .into(),
+                Some(String::new()),
+            ),
             Form::ModelTags => (
                 r.text("Model tags", "模型标签").into(),
                 r.text(
@@ -504,6 +524,8 @@ impl Studio {
             .map(|input| input.read(cx).value())
             .unwrap_or_default();
         let result = match p.form {
+            Form::TakeName => self.rig.rename_take(text),
+            Form::ProjectName => self.rig.new_project(text),
             Form::ModelTags => self.rig.tag_model(text),
             Form::Instrument(edit) => self.rig.edit_instrument(edit, text),
             Form::SaveAs => self.rig.save_named(text, false),
@@ -543,7 +565,9 @@ impl Studio {
             Form::Instrument(InstrumentEdit::Rename(_)) => r.text("Rename", "重命名"),
             Form::Instrument(InstrumentEdit::Update(_)) => r.text("Update", "更新"),
             Form::Instrument(InstrumentEdit::Remove(_)) => r.text("Delete", "删除"),
-            Form::ModelTags | Form::SaveAs => r.text("Save", "保存"),
+            Form::TakeName | Form::ProjectName | Form::ModelTags | Form::SaveAs => {
+                r.text("Save", "保存")
+            }
             Form::Rename => r.text("Rename", "重命名"),
             Form::KeepSide if r.session.side_b() => r.text("Keep B", "保留 B"),
             Form::KeepSide => r.text("Keep A", "保留 A"),

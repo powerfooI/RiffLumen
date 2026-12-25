@@ -225,11 +225,15 @@ impl Studio {
     }
     fn poll(&mut self, cx: &mut Context<Self>) -> Option<u64> {
         let switching = self.rig.session.input().pending() || self.rig.session.output().pending();
-        let monitor_status = self.rig.session.poll();
+        let monitor_status = self.rig.poll_devices();
         if self.rig.audition.is_some() && !self.rig.session.is_monitoring() {
             if let Err(e) = self.rig.act(Action::EndAudition(false)) {
                 self.report(e.as_ref(), cx);
             }
+            cx.notify();
+        }
+        if matches!(monitor_status, Ok(true)) {
+            self.show_feedback(false, cx);
             cx.notify();
         }
         if let Err(e) = monitor_status {

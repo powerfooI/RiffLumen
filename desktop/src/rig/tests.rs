@@ -393,6 +393,7 @@ fn gain_gestures_are_undoable_and_calibration_is_explicit() -> Result<()> {
     assert_eq!(r.session.board(), &before);
     assert!(r.act(Calibrate).is_err());
     r.calibration = Calibration::Ready(rifflumen::audio::calibration::Report {
+        detected: None,
         dry_peak: -18.,
         wet_peak: -6.,
         wet_rms: -24.,
@@ -1158,3 +1159,5 @@ fn model_audition_cycle_cancels_or_keeps_once() -> Result<()> {
     Ok(())
 }
 mod matching;
+
+mod studio;

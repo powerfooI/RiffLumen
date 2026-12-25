@@ -18,9 +18,10 @@ mod programs;
 mod routing;
 mod setup;
 mod stage;
+mod studio;
 use super::{
     art,
-    rig::{Action, LoopCommand, MidiCommand, Page, Tab},
+    rig::{Action, Command, LoopCommand, MidiCommand, Page, Panel as HubPanel, Tab},
     Meters, Studio, Tuner,
 };
 use gpui::{div, prelude::*, px, rgb, Context, Div, Pixels, Stateful, Window};
@@ -264,10 +265,11 @@ impl Panels {
 impl Studio {
     fn editor(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let size = window.viewport_size();
-        let short = size.height < px(790.);
+        let short = self.rig.hub.prefs.compact || size.height < px(790.);
         let narrow = size.width - self.panels.library_width(window) < px(976.);
         let inspector = match self.rig.page {
-            Page::Locks
+            Page::Hub(_)
+            | Page::Locks
             | Page::Instruments
             | Page::Audio
             | Page::Practice
@@ -342,6 +344,8 @@ impl Studio {
             self.looper_page(short, cx)
         } else if self.rig.page == Page::Midi {
             self.midi_page(short, cx)
+        } else if let Page::Hub(panel) = self.rig.page {
+            self.hub_view(panel, cx)
         } else if self.rig.page == Page::Practice {
             self.practice_page(short, narrow, cx)
         } else {

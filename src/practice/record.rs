@@ -19,6 +19,8 @@ use std::{
 struct Sample {
     dry: f32,
     wet: Frame,
+    backing: Frame,
+    rhythm: f32,
 }
 #[derive(Default)]
 struct State {
@@ -58,15 +60,20 @@ pub(super) fn pair(rate: u32) -> (Recorder, Capture) {
     )
 }
 impl Capture {
-    pub fn send(&mut self, dry: &[Frame], wet: &[Frame]) {
+    pub fn send(&mut self, dry: &[Frame], wet: &[Frame], backing: &[Frame], rhythm: &[Frame]) {
         if !self.state.active.load(SeqCst) {
             return;
         }
         self.state.writing.store(true, SeqCst);
         if self.state.active.load(SeqCst) {
             if self.tx.slots() >= dry.len() {
-                for (a, b) in dry.iter().zip(wet) {
-                    let _ = self.tx.push(Sample { dry: a[0], wet: *b });
+                for (i, (a, b)) in dry.iter().zip(wet).enumerate() {
+                    let _ = self.tx.push(Sample {
+                        dry: a[0],
+                        wet: *b,
+                        backing: backing[i],
+                        rhythm: rhythm[i][0],
+                    });
                 }
             } else {
                 self.state.lost.fetch_add(dry.len(), SeqCst);
@@ -83,13 +90,24 @@ fn writer(path: &Path, rate: u32, channels: u16) -> Result<Writer> {
         float_spec(rate, channels),
     )?)
 }
-fn drain(queue: &mut Queue, state: &State, mut dry: Writer, mut wet: Writer) -> Result<usize> {
+fn drain(
+    queue: &mut Queue,
+    state: &State,
+    mut dry: Writer,
+    mut wet: Writer,
+    mut layers: Option<Writer>,
+) -> Result<usize> {
     let mut count = 0;
     loop {
         while let Ok(s) = queue.pop() {
             dry.write_sample(s.dry)?;
             wet.write_sample(s.wet[0])?;
             wet.write_sample(s.wet[1])?;
+            if let Some(w) = &mut layers {
+                for x in [s.backing[0], s.backing[1], s.rhythm] {
+                    w.write_sample(x)?;
+                }
+            }
             count += 1;
         }
         if !state.active.load(SeqCst) && !state.writing.load(SeqCst) && queue.is_empty() {
@@ -99,6 +117,9 @@ fn drain(queue: &mut Queue, state: &State, mut dry: Writer, mut wet: Writer) -> 
     }
     dry.finalize()?;
     wet.finalize()?;
+    if let Some(w) = layers {
+        w.finalize()?;
+    }
     Ok(count)
 }
 impl Recorder {
@@ -109,6 +130,10 @@ impl Recorder {
         self.thread.as_ref().is_some_and(JoinHandle::is_finished)
     }
     pub fn start(&mut self, folder: &Path) -> Result<Take> {
+        self.start_with_layers(folder, false)
+    }
+    /// Optional guide tracks share the recording clock, including seeks and speed changes.
+    pub fn start_with_layers(&mut self, folder: &Path, include: bool) -> Result<Take> {
         if self.running() {
             return Err("Already recording".into());
         }
@@ -129,13 +154,27 @@ impl Recorder {
                 return Err(e);
             }
         };
+        // Keep auxiliary audio out of both the WAV browser and the dry/wet pair.
+        let layers = if include {
+            match writer(&take.dry.with_extension("rlback"), self.rate, 3) {
+                Ok(w) => Some(w),
+                Err(e) => {
+                    drop((dry, wet));
+                    let _ = fs::remove_file(&take.dry);
+                    let _ = fs::remove_file(&take.wet);
+                    return Err(e);
+                }
+            }
+        } else {
+            None
+        };
         let mut rx = self.rx.take().ok_or("Recorder unavailable")?;
         while rx.pop().is_ok() {}
         let state = self.state.clone();
         state.lost.store(0, SeqCst);
         state.active.store(true, SeqCst);
         self.thread = Some(thread::spawn(move || {
-            let result = drain(&mut rx, &state, dry, wet);
+            let result = drain(&mut rx, &state, dry, wet, layers);
             state.active.store(false, SeqCst);
             (rx, result)
         }));
@@ -172,8 +211,13 @@ mod tests {
         let (mut recorder, mut capture) = pair(8000);
         let take = recorder.start(tmp.path())?;
         let oversized = vec![[0.; 2]; 16001];
-        capture.send(&oversized, &oversized);
-        capture.send(&[[0.1; 2]; 64], &[[0.2; 2]; 64]);
+        capture.send(&oversized, &oversized, &oversized, &oversized);
+        capture.send(
+            &[[0.1; 2]; 64],
+            &[[0.2; 2]; 64],
+            &[[0.; 2]; 64],
+            &[[0.; 2]; 64],
+        );
         let error = recorder.stop().unwrap_err().to_string();
         assert!(error.contains("16001 frames dropped"));
         assert!(!recorder.running());

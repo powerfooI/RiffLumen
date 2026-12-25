@@ -100,7 +100,10 @@ impl Studio {
             return false;
         };
         let (devices, sel) = endpoints(&self.rig.session, picker.input);
-        let route = picker.focus.unwrap_or_else(|| Route::selected(sel));
+        let mut route = picker.focus.unwrap_or_else(|| Route::selected(sel));
+        if route.device >= devices.len() {
+            route = picker.preferred(0, devices, sel);
+        }
         match e.keystroke.key.as_str() {
             "escape" => self.close_devices(cx),
             _ if devices.is_empty() => {}

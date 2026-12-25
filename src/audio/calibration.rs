@@ -10,6 +10,7 @@ use std::sync::atomic::{
 pub struct Calibration {
     request: AtomicU32,
     done: AtomicU32,
+    detected: AtomicU32,
     input: AtomicU32,
     peak: AtomicU32,
     rms: AtomicU32,
@@ -17,6 +18,8 @@ pub struct Calibration {
 #[derive(Default)]
 pub(super) struct Window {
     token: u32,
+    detected: u32,
+    strongest: f32,
     frames: usize,
     active: usize,
     input: f32,
@@ -26,6 +29,8 @@ pub(super) struct Window {
 #[derive(Clone, Copy, Debug)]
 pub struct Report {
     pub dry_peak: f32,
+    /// One-based channel with the largest signal above the noise floor.
+    pub detected: Option<u32>,
     pub wet_peak: f32,
     pub wet_rms: f32,
 }
@@ -60,12 +65,35 @@ impl Calibration {
         let read = |v: &AtomicU32| 20. * f32::from_bits(v.load(Relaxed)).log10();
         Some(Report {
             dry_peak: read(&self.input),
+            detected: Some(self.detected.load(Relaxed)).filter(|&ch| ch > 0),
             wet_peak: read(&self.peak),
             wet_rms: read(&self.rms),
         })
     }
 }
 impl Window {
+    // Inspect the existing interleaved buffer during the requested measurement.
+    // No allocation, samples retained or automatic changes to the selected input.
+    pub fn inspect(&mut self, target: &Calibration, data: &[f32], channels: usize) {
+        let token = target.request.load(Acquire);
+        if token == 0 || token == target.done.load(Relaxed) || channels == 0 {
+            return;
+        }
+        if token != self.token {
+            *self = Self {
+                token,
+                ..Default::default()
+            };
+        }
+        for frame in data.chunks_exact(channels) {
+            for (i, v) in frame.iter().enumerate() {
+                if v.is_finite() && v.abs() > self.strongest.max(0.00316228) {
+                    self.strongest = v.abs();
+                    self.detected = i as u32 + 1;
+                }
+            }
+        }
+    }
     pub fn feed(&mut self, target: &Calibration, dry: &[Frame], wet: &[Frame], rate: u32) {
         let token = target.request.load(Acquire);
         if token == 0 {
@@ -97,7 +125,28 @@ impl Window {
             target.input.store(self.input.to_bits(), Relaxed);
             target.peak.store(self.peak.to_bits(), Relaxed);
             target.rms.store(rms.to_bits(), Relaxed);
+            target.detected.store(self.detected, Relaxed);
             target.done.store(token, Release);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn finds_activity_on_another_input_without_using_it_for_the_trim() {
+        let target = Calibration::default();
+        let mut window = Window::default();
+        target.begin();
+        window.inspect(&target, &[0., 0.001, 0., -0.3, 0., 0.02, 0., 0.], 4);
+        window.feed(&target, &[[0.; 2]; 3], &[[0.; 2]; 3], 1);
+        let report = target.report().unwrap();
+        assert_eq!(report.detected, Some(4));
+        assert_eq!(report.input_db(), None);
+        target.begin();
+        window.inspect(&target, &[0., 0.001, 0., 0.], 4);
+        window.feed(&target, &[[0.; 2]; 3], &[[0.; 2]; 3], 1);
+        assert_eq!(target.report().unwrap().detected, None);
     }
 }

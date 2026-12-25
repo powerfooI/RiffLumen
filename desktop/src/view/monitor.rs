@@ -279,7 +279,14 @@ impl Studio {
                                         if n > 0
                                             || matches!(
                                                 r.page,
-                                                Page::Locks | Page::Audio | Page::Instruments
+                                                Page::Locks
+                                                    | Page::Audio
+                                                    | Page::Instruments
+                                                    | Page::Hub(
+                                                        HubPanel::Settings
+                                                            | HubPanel::Latency
+                                                            | HubPanel::Setup
+                                                    )
                                             )
                                         {
                                             GOLD

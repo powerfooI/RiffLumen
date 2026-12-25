@@ -105,6 +105,67 @@ impl Session {
         Ok(driver)
     }
 
+    /// Temporarily use the existing player for an independent recording
+    /// audition. Preserve the backing, playhead and loop in the transport.
+    pub fn listen_take(&mut self, track: crate::practice::Track, start: f32) -> Result<()> {
+        if self.transport.decoding()
+            || self
+                .monitor
+                .as_ref()
+                .is_some_and(|m| m.practice.recorder.running())
+        {
+            return Err(Diagnostic::RecordingActive.into());
+        }
+        self.stop_preview();
+        self.transport.cue = self.playback_position();
+        let mut preview = if self.monitor.is_none() {
+            let device = self
+                .outputs
+                .get(self.output.index)
+                .ok_or(Diagnostic::NoOutput)?;
+            Some(audio::Preview::open(
+                device,
+                self.output.channel * 2,
+                self.format,
+                self.initial_controls(),
+            )?)
+        } else {
+            None
+        };
+        let player = if let Some(m) = &mut self.monitor {
+            &mut m.practice
+        } else {
+            &mut preview.as_mut().unwrap().practice
+        };
+        let start = if start < track.duration() {
+            start.max(0.)
+        } else {
+            0.
+        };
+        player.load(track)?;
+        player.update(crate::practice::Mix {
+            track: 100,
+            ..Default::default()
+        });
+        player.drums(0);
+        player.transpose(0);
+        player.seek(start);
+        player.play(true);
+        self.preview = preview;
+        Ok(())
+    }
+
+    /// Restore paused, so a preview ending never unexpectedly starts music.
+    pub fn finish_take(&mut self, cue: f32) -> Result<()> {
+        self.stop_preview();
+        self.transport.cue = cue;
+        if let Some(m) = &mut self.monitor {
+            m.practice.play(false);
+            self.transport.mount(&mut m.practice)?;
+        }
+        Ok(())
+    }
+
     fn toggle_playback(&mut self) -> Result<()> {
         if let Some(monitor) = &self.monitor {
             let player = &monitor.practice;
