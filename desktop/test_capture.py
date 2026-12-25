@@ -20,6 +20,12 @@ class CaptureTests(unittest.TestCase):
                 with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                     capture.options([str(png), *invalid])
             self.assertEqual(capture.options([str(png), *args, "--cue", "0"]).cue, 0)
+            pair = ["--page", "match", "--track", str(track)]
+            for invalid in (pair, pair + ["--reference", str(track), "--cue", "1"],
+                            args + ["--reference", str(track)]):
+                with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                    capture.options([str(png), *invalid])
+            self.assertEqual(capture.options([str(png), *pair, "--reference", str(track)]).reference, track)
             png.touch()
             with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                 capture.options([str(png)])

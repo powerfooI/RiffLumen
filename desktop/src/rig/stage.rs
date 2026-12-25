@@ -19,6 +19,8 @@ pub struct Stage {
 pub enum Cue {
     Compare,
     ToneMatch,
+    MatchSource(MatchMode),
+    NextReferencePair,
     AnalyzeMatch,
     ApplyMatch,
     ReplayMatch,
@@ -89,6 +91,8 @@ impl Rig {
                 }
             }
             ToneMatch => self.open_match(),
+            MatchSource(mode) => self.set_match_mode(mode),
+            NextReferencePair => self.next_reference_pair(),
             AnalyzeMatch => self.analyze_match()?,
             ApplyMatch => self.apply_match()?,
             ReplayMatch => self.replay_match()?,

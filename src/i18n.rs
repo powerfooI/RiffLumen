@@ -61,7 +61,15 @@ impl Language {
                 Some(MatchAlignment) => {
                     return "录音无法对齐。请使用有信号的同一段干声及其目标录音。".into()
                 }
+                Some(MatchDrift) => return "后段录音不同步，请使用同一次演奏的完整录音。".into(),
                 Some(MatchQuiet) => return "录音电平过低，无法匹配响度。".into(),
+                Some(MatchClipped) => {
+                    return "干声或参考录音接近削波，请调低源头增益后重录。".into()
+                }
+                Some(ReferenceFormat) => return "请检查设备输入格式和当前采样率。".into(),
+                Some(ReferenceTimeout) => return "采集超时，请检查干声通道后重新弹奏。".into(),
+                Some(ReferenceInterrupted) => return "输入中断，已丢弃不完整的采样。".into(),
+                Some(MatchPassage) => return "请在录音的前后两段都弹奏，并改变拨弦力度。".into(),
                 Some(MatchPeak) => return "请降低效果链增益后重新分析。".into(),
                 Some(PresetChanged) => return "原预设已被修改或移除，请另存副本。".into(),
                 Some(PresetNameTaken) => return "这个名称已被使用，请换一个名称。".into(),

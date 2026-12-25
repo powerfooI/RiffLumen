@@ -2,6 +2,7 @@ pub mod calibration;
 pub mod latency;
 mod metrics;
 mod preview;
+pub mod reference;
 pub(crate) use preview::Preview;
 #[cfg(any(test, feature = "offline-monitor"))]
 pub use preview::PreviewDriver;

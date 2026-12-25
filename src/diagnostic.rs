@@ -18,8 +18,14 @@ pub enum Diagnostic {
     ClipFormat(u32, u32),
     MatchRate(u32),
     MatchAlignment,
+    MatchDrift,
     MatchQuiet,
     MatchPeak,
+    MatchClipped,
+    MatchPassage,
+    ReferenceFormat,
+    ReferenceTimeout,
+    ReferenceInterrupted,
     CalibrationBypassed,
     CalibrationMonitorRequired,
     PlaybackMonitorRequired,
@@ -65,8 +71,24 @@ impl fmt::Display for Diagnostic {
             Self::MatchAlignment => {
                 f.write_str("Cannot align takes. Use the same audible DI performance.")
             }
+            Self::MatchDrift => {
+                f.write_str("The final passage is out of sync. Use the same unedited take.")
+            }
             Self::MatchQuiet => f.write_str("Too quiet for loudness matching."),
             Self::MatchPeak => f.write_str("Lower the rack gain before matching."),
+            Self::MatchClipped => {
+                f.write_str("Clipped DI or target. Lower the source gain and record again.")
+            }
+            Self::ReferenceFormat => f.write_str("Check the input format and session sample rate."),
+            Self::ReferenceTimeout => {
+                f.write_str("Capture timed out. Check the DI channel and play again.")
+            }
+            Self::ReferenceInterrupted => {
+                f.write_str("Input interrupted. Incomplete reference discarded.")
+            }
+            Self::MatchPassage => {
+                f.write_str("Play in both halves of the take. Vary your picking strength.")
+            }
             Self::AnalysisFailed => f.write_str("Loudness analysis failed."),
             Self::CalibrationBypassed => f.write_str("Turn off bypass before calibration."),
             Self::CalibrationMonitorRequired => f.write_str("Start monitoring before calibration."),

@@ -1,7 +1,8 @@
 //! Analyze two recordings off the audio thread and review a reversible edit.
 use super::*;
+use crate::rig::MatchMode;
 use gpui::PathPromptOptions;
-use rifflumen::tone_match::{Report, CENTERS};
+use rifflumen::{audio::reference::Progress, tone_match::Report};
 
 impl Studio {
     fn choose_match_file(&mut self, target: bool, cx: &mut Context<Self>) {
@@ -82,10 +83,178 @@ impl Studio {
             ))
     }
 
+    fn match_sources(&self, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let mut modes = row().rounded_lg().bg(rgb(WELL)).p_1().gap_1();
+        for (i, (mode, name)) in [
+            (MatchMode::Eq, r.text("EQ only", "仅匹配 EQ")),
+            (MatchMode::Reference, r.text("WAV calibration", "WAV 校准")),
+            (MatchMode::Usb, r.text("USB capture", "USB 同录")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let on = r.matching.mode == mode;
+            modes = modes.child(
+                action_button(
+                    ("match-source", i),
+                    name,
+                    if on { MINT } else { DIM },
+                    Action::Stage(Cue::MatchSource(mode)),
+                    !r.loading(),
+                    cx,
+                )
+                .h(px(26.))
+                .bg(rgb(if on { EDGE } else { WELL })),
+            );
+        }
+        let rejected = r
+            .match_report()
+            .and_then(|m| m.validation.as_ref())
+            .is_some_and(|v| v.rejected);
+        let info = match r.matching.mode {
+            MatchMode::Eq => r.text("4-band EQ and level", "四段均衡与电平"),
+            _ if rejected => r.text(
+                "Trial declined / Original kept",
+                "校正未采用 / 已保留原音色",
+            ),
+            MatchMode::Reference | MatchMode::Usb if r.match_report().is_some() => {
+                r.text("Checked on the final 40%", "以下结果来自后 40% 验证段")
+            }
+            MatchMode::Reference => r.text("Drive, EQ and level", "输入增益、均衡与电平"),
+            MatchMode::Usb => r.text("In memory only", "只在内存分析，不保存录音"),
+        };
+        row().justify_between().child(modes).child(label(
+            info,
+            12.,
+            if rejected { GOLD } else { DIM },
+        ))
+    }
+
+    fn usb_sources(&self, short: bool, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let input = r.session.input();
+        let name = r
+            .session
+            .inputs()
+            .get(input.index)
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| r.text("No input", "未选择输入设备").into());
+        let channels = r.reference_channels();
+        let wet = channels
+            .map(|ch| format!("CH {:02}–{:02}", ch.left + 1, ch.right + 1))
+            .unwrap_or_else(|| "—".into());
+        row()
+            .gap_3()
+            .rounded_lg()
+            .h(px(if short { 62. } else { 78. }))
+            .bg(rgb(SURFACE))
+            .px_4()
+            .child(
+                col()
+                    .gap_1()
+                    .min_w_0()
+                    .flex_1()
+                    .child(label(r.text("Input device", "输入设备"), 12., DIM))
+                    .child(ui::name(name, 14., FG)),
+            )
+            .child(
+                col()
+                    .gap_1()
+                    .w(px(110.))
+                    .child(label(r.text("Dry input", "干声输入"), 12., BLUE))
+                    .child(mono(
+                        if channels.is_some() {
+                            format!("CH {:02}", input.channel + 1)
+                        } else {
+                            "—".into()
+                        },
+                        14.,
+                        FG,
+                    )),
+            )
+            .child(
+                col()
+                    .gap_1()
+                    .w(px(110.))
+                    .child(label(r.text("Stereo target", "硬件效果声"), 12., LILAC))
+                    .child(mono(wet, 14., FG)),
+            )
+            .when(r.can_change_pair(), |v| {
+                v.child(action_button(
+                    "reference-pair",
+                    r.text("Next pair", "切换通道组"),
+                    LILAC,
+                    Action::Stage(Cue::NextReferencePair),
+                    !r.loading(),
+                    cx,
+                ))
+            })
+    }
+
+    fn capture_panel(&self) -> Div {
+        let r = &self.rig;
+        let (title, detail) = match r.matching.progress {
+            Some(Progress::Waiting) => (
+                r.text("Play to start", "请拨弦，自动开始采集").to_owned(),
+                r.text(
+                    "Waiting up to 60 s for the first pluck",
+                    "最多等待 60 秒，第一下拨弦触发采集",
+                ),
+            ),
+            Some(Progress::Recording(n)) => (
+                format!("{}    {n} s", r.text("Recording", "采集中")),
+                if n <= 6 {
+                    r.text(
+                        "Play a note, then mute the strings for half a second",
+                        "拨弦后轻触琴弦止音，停半秒让回声响完",
+                    )
+                } else {
+                    r.text("Alternate soft and hard picking", "请交替轻重弹奏")
+                },
+            ),
+            Some(Progress::Analyzing) => (
+                r.text("Checking the last passage…", "正在用后段验证校准效果…")
+                    .into(),
+                r.text(
+                    "Capture complete. The input is closed.",
+                    "采集完成，输入已关闭。",
+                ),
+            ),
+            None => (
+                r.reference_blocker()
+                    .unwrap_or(r.text("Capture one performance", "同步采集一次演奏"))
+                    .into(),
+                r.text(
+                    "Set the DI in the top bar. Select the hardware's stereo return above.",
+                    "在顶栏选择干声输入，在上方选择硬件效果声通道。",
+                ),
+            ),
+        };
+        panel(false, MINT)
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .child(strong(title, 19., FG))
+            .child(label(detail, 14., DIM))
+            .child(mono(
+                r.text(
+                    "15 s    /    DI + stereo    /    No playback",
+                    "15 秒    /    干声 + 立体声    /    无回放",
+                ),
+                12.,
+                BLUE,
+            ))
+    }
+
     fn match_graph(&self, m: &Report) -> Div {
         let r = &self.rig;
         let line = |values: [f32; 10]| values.map(|db| 1. + db / 60.).to_vec();
-        let plot = ui::Curve::new("match-response", line(m.after), vec![], 0, |_, _, _| {})
+        let (curve, legend) = match m.validation.as_ref().filter(|v| v.rejected) {
+            Some(v) => (v.trial.relative_bands_db, r.text("Trial", "未采用方案")),
+            None => (m.after, r.text("Corrected", "校正后")),
+        };
+        let plot = ui::Curve::new("match-response", line(curve), vec![], 0, |_, _, _| {})
             .overlay(BLUE, line(m.before))
             .overlay(LILAC, line(m.target));
         let mut axis = col().h_full().justify_between();
@@ -110,7 +279,7 @@ impl Studio {
                     .child(div().flex_1())
                     .child(status_label(r.text("Original", "原音色"), BLUE))
                     .child(status_label(r.text("Target", "目标"), LILAC))
-                    .child(status_label(r.text("Corrected", "校正后"), GOLD)),
+                    .child(status_label(legend, GOLD)),
             )
             .child(row().flex_1().min_h_0().gap_2().child(axis).child(plot))
             .child(hz)
@@ -118,6 +287,14 @@ impl Studio {
 
     fn match_results(&self, m: &Report, short: bool) -> Div {
         let r = &self.rig;
+        // A rejected candidate deliberately equals the original. Preview the
+        // attempted measurements here while Apply still uses the safe result.
+        let trial = m
+            .validation
+            .as_ref()
+            .filter(|v| v.rejected)
+            .map(|v| &v.trial);
+        let error = trial.map_or(m.error_after, |t| t.spectral_error_db);
         let mut detail = col()
             .w(px(if short { 204. } else { 236. }))
             .min_h_0()
@@ -125,35 +302,78 @@ impl Studio {
             .bg(rgb(SURFACE))
             .p_4()
             .justify_between()
-            .child(label(r.text("Weighted error", "加权误差"), 12., DIM))
+            .child(label(r.text("Spectral error", "频段误差"), 12., DIM))
             .child(strong(
-                format!("{:.2}  →  {:.2} dB", m.error_before, m.error_after),
+                format!("{:.2}  →  {:.2} dB", m.error_before, error),
                 if short { 17. } else { 20. },
-                MINT,
+                if trial.is_some() { GOLD } else { MINT },
             ));
-        for (title, value) in [
-            (
-                r.text("Offset", "偏移"),
-                format!(
-                    "{:+.2} ms",
-                    m.offset as f32 * 1000. / r.session.format().rate as f32
+        let timing = format!(
+            "{:+.2} ms",
+            m.offset as f32 * 1000. / r.session.format().rate as f32
+        );
+        let metrics = if let Some(v) = &m.validation {
+            [
+                (
+                    r.text("Dynamics", "动态误差"),
+                    format!(
+                        "{:.2} → {:.2} dB",
+                        v.envelope_before_db, v.trial.envelope_error_db
+                    ),
                 ),
-            ),
-            (
-                r.text("Correlation", "相关系数"),
-                format!("{:+.3}", m.correlation),
-            ),
-            (r.text("Level trim", "电平调整"), format!("{:+} dB", m.trim)),
-        ] {
+                (
+                    r.text("Level Δ", "响度差"),
+                    format!(
+                        "{:+.1} → {:+.1} LU",
+                        v.loudness_before_lu, v.trial.loudness_delta_lu
+                    ),
+                ),
+                (r.text("Offset", "偏移"), timing),
+            ]
+        } else {
+            [
+                (r.text("Offset", "偏移"), timing),
+                (
+                    r.text("Correlation", "相关系数"),
+                    format!("{:+.3}", m.correlation),
+                ),
+                (r.text("Level trim", "电平调整"), format!("{:+} dB", m.trim)),
+            ]
+        };
+        for (title, value) in metrics {
             detail = detail.child(
                 row()
                     .justify_between()
                     .child(label(title, 12., DIM))
-                    .child(mono(value, 13., FG)),
+                    .child(mono(value, if short { 11. } else { 13. }, FG)),
             );
         }
         let mut gains = row().gap_2();
-        for (freq, gain) in CENTERS.into_iter().zip(m.gains) {
+        let mut controls = vec![];
+        if let Some(v) = &m.validation {
+            let title = if v.input_locked {
+                r.text("Locked", "输入锁定")
+            } else {
+                r.text("Input", "输入增益")
+            };
+            controls.push((
+                title.to_owned(),
+                v.trial.input_db - r.session.board().input_db,
+            ));
+        }
+        controls.extend(
+            m.centers
+                .into_iter()
+                .zip(trial.map_or(m.gains, |t| t.eq_db))
+                .map(|(hz, gain)| (format!("{hz} Hz"), gain)),
+        );
+        if let Some(v) = &m.validation {
+            controls.push((
+                r.text("Output", "预设电平").to_owned(),
+                v.trial.output_db - r.session.board().level_db,
+            ));
+        }
+        for (name, gain) in controls {
             gains = gains.child(
                 col()
                     .flex_1()
@@ -161,7 +381,7 @@ impl Studio {
                     .bg(rgb(SURFACE))
                     .px_3()
                     .py_2()
-                    .child(mono(format!("{freq} Hz"), 11., DIM))
+                    .child(mono(name, 11., DIM))
                     .child(strong(
                         format!("{gain:+} dB"),
                         15.,
@@ -196,15 +416,47 @@ impl Studio {
         let m = r.match_report();
         let side_b = r.session.side_b();
         let can_apply = m.is_some_and(|v| &v.candidate != r.session.board());
-        let available = r.matching.dry.is_some()
-            && r.matching.target.is_some()
-            && !r.recording()
+        let usb = r.matching.mode == MatchMode::Usb;
+        let available = (if usb {
+            r.reference_blocker().is_none()
+        } else {
+            r.matching.dry.is_some() && r.matching.target.is_some()
+        }) && !r.recording()
             && !r.loading();
         let head = head
             .child(mono(format!("{} Hz", r.session.format().rate), 12., DIM))
+            .when(m.is_some(), |head| {
+                head.child(ui::button(
+                    "copy-match",
+                    r.text("Copy report", "复制报告"),
+                    BLUE,
+                    !r.loading(),
+                    cx.listener(|s, _, _, cx| {
+                        if let Some(report) = s.rig.match_report() {
+                            let data = report.measurements(s.rig.session.format().rate);
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                data.to_string(),
+                            ));
+                            s.rig.message = s
+                                .rig
+                                .text(
+                                    "Measurements copied without audio or file paths",
+                                    "已复制测量数值，不含录音和文件路径",
+                                )
+                                .into();
+                            s.show_feedback(false, cx);
+                            cx.notify();
+                        }
+                    }),
+                ))
+            })
             .child(action_button(
                 "fit-match",
-                r.text("Analyze", "分析"),
+                if usb {
+                    r.text("Capture 15 s", "采集 15 秒")
+                } else {
+                    r.text("Analyze", "分析")
+                },
                 MINT,
                 Action::Stage(Cue::AnalyzeMatch),
                 available,
@@ -222,19 +474,47 @@ impl Studio {
                 can_apply && !r.loading(),
                 cx,
             ));
-        let mut body = col().flex_1().min_h_0().gap_3().child(
-            row()
-                .gap_3()
-                .child(self.match_input(false, short, cx))
-                .child(self.match_input(true, short, cx)),
-        );
+        let mut body = col()
+            .flex_1()
+            .min_h_0()
+            .gap_3()
+            .child(self.match_sources(cx))
+            .child(if usb {
+                self.usb_sources(short, cx)
+            } else {
+                row()
+                    .gap_3()
+                    .child(self.match_input(false, short, cx))
+                    .child(self.match_input(true, short, cx))
+            });
         let hint = if let Some(report) = m {
             body = body.child(self.match_results(report, short));
-            if !can_apply {
+            if let Some(v) = report.validation.as_ref().filter(|v| v.rejected) {
+                match &v.trial.strike {
+                    Some(check) if check.too_dark() => r.text(
+                        "The correction would dull the pick attack. STRIKE is unchanged.",
+                        "校正会削弱拨弦的清晰度，已保留 STRIKE 原音色。",
+                    ),
+                    Some(check) if check.louder_returns() => r.text(
+                        "The correction would make the echoes louder. STRIKE is unchanged.",
+                        "校正会让回声相对变大，已保留 STRIKE 原音色。",
+                    ),
+                    _ if v.needs_pause => r.text(
+                        "Couldn't check echoes. Near the end, play a note and mute the strings for half a second.",
+                        "停顿不足，无法判断回声。请在演奏后段拨弦，轻触琴弦止音并停半秒。",
+                    ),
+                    _ => r.text(
+                        "The correction did not hold up on the last passage. No changes made.",
+                        "校正在后段未能稳定改善音色，已保留原预设。",
+                    ),
+                }
+            } else if !can_apply {
                 r.text(
                     "No useful correction found. The preset is unchanged.",
                     "未找到有效校正，预设保持不变。",
                 )
+            } else if report.validation.is_some() {
+                r.text("Changes in dB. Apply to the current side, then compare with F7 or undo with ⌘Z.","数值为相对调整量。应用到当前侧后，按 F7 对比，按 ⌘Z 撤销。")
             } else if report.gains == [0; 4] {
                 r.text(
                     "Level adjustment only. Apply, then load the DI and compare with F7.",
@@ -245,6 +525,16 @@ impl Studio {
                     "Adds an editable POST EQ. Load the DI after applying and press F7 to compare.",
                     "将新增可编辑的 POST 均衡器。应用后载入 DI，按 F7 对比。",
                 )
+            }
+        } else if usb {
+            body = body.child(self.capture_panel());
+            if r.loading() {
+                r.text(
+                    "Esc cancels capture and discards the take.",
+                    "按 Esc 取消并丢弃本次采集。",
+                )
+            } else {
+                r.text("Use the same hardware preset. Vary your picking and pause briefly between notes near the end.","请选择对应硬件预设，前后两段都要轻重交替弹奏。后段请在音符间停半秒。")
             }
         } else {
             body = body.child(
@@ -285,10 +575,17 @@ impl Studio {
                         DIM,
                     ))
                     .child(mono(
-                        r.text(
-                            "WAV    |    0.5–30 s    |    Mono / Stereo",
-                            "WAV    |    0.5–30 秒    |    单声道 / 立体声",
-                        ),
+                        if r.matching.mode == MatchMode::Reference {
+                            r.text(
+                                "WAV    /    2–30 s    /    Play in both halves, with short pauses near the end",
+                                "WAV    /    2–30 秒    /    前后两段都要有演奏，后段请在音符间留出停顿",
+                            )
+                        } else {
+                            r.text(
+                                "WAV    |    0.5–30 s    |    Mono / Stereo",
+                                "WAV    |    0.5–30 秒    |    单声道 / 立体声",
+                            )
+                        },
                         12.,
                         BLUE,
                     )),

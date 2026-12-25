@@ -14,7 +14,10 @@ pub fn run() -> Result<()> {
         _ => return Err("Unknown language".into()),
     };
     let mut session = Session::new(factory(4), rig::FORMAT, 0, vec![], vec![]);
-    if let Some(path) = std::env::var_os("RL_TRACK").map(PathBuf::from) {
+    if let Some(path) = std::env::var_os("RL_TRACK")
+        .filter(|_| std::env::var_os("RL_REFERENCE").is_none())
+        .map(PathBuf::from)
+    {
         let audio = Track::load(&path, false)?;
         session.cue_project(path, audio)?;
     }
@@ -28,6 +31,30 @@ pub fn run() -> Result<()> {
         "settings" => rig.act(Action::Hub(Show(Panel::Settings)))?,
         "recovery" => rig.act(Action::Hub(Show(Panel::Recovery)))?,
         "practice" => rig.act(Action::Practice)?,
+        page @ ("match" | "usb") => {
+            use rig::{Cue, MatchMode};
+            rig.act(Action::Stage(Cue::Compare))?;
+            rig.act(Action::Stage(Cue::ToneMatch))?;
+            if page == "match" {
+                rig.act(Action::Stage(Cue::MatchSource(MatchMode::Reference)))?;
+                for (target, key) in [(false, "RL_TRACK"), (true, "RL_REFERENCE")] {
+                    rig.match_file(target, std::env::var_os(key).ok_or("Missing WAV")?.into());
+                }
+                rig.act(Action::Stage(Cue::AnalyzeMatch))?;
+                let start = std::time::Instant::now();
+                while rig.loading() {
+                    if start.elapsed().as_secs() > 30 {
+                        return Err("Analysis timed out".into());
+                    }
+                    rig.poll_library()?;
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                rig.match_report().ok_or("No measurement")?;
+            } else {
+                // Layout only. The review library has no devices.
+                rig.act(Action::Stage(Cue::MatchSource(MatchMode::Usb)))?;
+            }
+        }
         "board" => {}
         _ => return Err("Unknown page".into()),
     }
