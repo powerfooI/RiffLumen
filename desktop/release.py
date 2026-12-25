@@ -44,7 +44,7 @@ def smoke(executable, home, *options):
         raise RuntimeError("The test session did not preserve its language and preset")
 
 
-def verify(app, work):
+def verify(app, work, *, launch=True):
     subprocess.run(["codesign", "--verify", "--strict", app], check=True)
     contents = app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
@@ -57,6 +57,10 @@ def verify(app, work):
         raise RuntimeError("Missing microphone permission text")
     subprocess.run(["plutil", "-lint", strings], check=True)
     exe = contents / "MacOS" / info["CFBundleExecutable"]
+    if not exe.is_file():
+        raise RuntimeError("Missing application executable")
+    if not launch:
+        return
     home = work / "library"
     home.mkdir()
     smoke(exe, home, "--lang", "zh", "--factory", "1")

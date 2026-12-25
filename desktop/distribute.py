@@ -1,0 +1,220 @@
+"""Build and verify the Apple Silicon desktop release. Publishing is always manual."""
+import argparse
+from contextlib import nullcontext
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import shutil
+import subprocess
+import tempfile
+
+import bundle
+import notices
+import release
+import signing
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def read(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def version_tag(version, ref):
+    tag = "v" + version
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        raise ValueError("Expected a numeric desktop version such as 0.2.0")
+    if ref.startswith("refs/tags/") and ref != "refs/tags/" + tag:
+        raise ValueError(f"Tag {ref} does not match desktop version {tag}")
+    return tag
+
+
+def archive(app, path):
+    run("ditto", "-c", "-k", "--keepParent", app, path)
+
+
+def app_version(app):
+    info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    exe = app / "Contents/MacOS" / info["CFBundleExecutable"]
+    if read("lipo", "-archs", exe) != "arm64":
+        raise RuntimeError("Expected an Apple Silicon executable")
+    return info["CFBundleShortVersionString"]
+
+
+def diskutil_images():
+    # Earlier macOS runners only provide hdiutil for image creation.
+    return subprocess.run(["diskutil", "image", "create", "from", "--help"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def create_image(source, image):
+    if diskutil_images():
+        run("diskutil", "image", "create", "from", "--volumeName", "RiffLumen",
+            "--format", "UDZO", source, image)
+    else:
+        run("hdiutil", "create", "-volname", "RiffLumen", "-srcfolder", source,
+            "-fs", "HFS+", "-format", "UDZO", image)
+
+
+def verify_image(image, work, signed):
+    run("hdiutil", "verify", image)
+    mount = work / "mounted"
+    mount.mkdir()
+    modern = diskutil_images()
+    if modern:
+        run("diskutil", "image", "attach", "--readOnly", "--nobrowse", "--mountPoint", mount, image)
+    else:
+        run("hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, image)
+    try:
+        if os.readlink(mount / "Applications") != "/Applications":
+            raise RuntimeError("Invalid Applications link in disk image")
+        app = mount / "RiffLumen.app"
+        release.verify(app, work, launch=False)
+        if signed:
+            signing.validate_ticket(app)
+    finally:
+        if modern:
+            run("diskutil", "eject", mount)
+        else:
+            run("hdiutil", "detach", mount)
+
+
+def package(app, work, version, identity=None, auth=None):
+    """Sign the app first. A ZIP carries the stapled app but cannot itself be stapled."""
+    stem = f"RiffLumen-{version}-macOS-arm64" + ("" if identity else "-local")
+    result = work / "artifacts"
+    result.mkdir()
+    zip_path, dmg = result / (stem + ".zip"), result / (stem + ".dmg")
+    signing.sign(app, identity)
+    if identity:
+        submission = work / "submission.zip"
+        archive(app, submission)
+        signing.notarize(submission, app, auth)
+
+    archive(app, zip_path)
+    extracted = work / "extracted"
+    run("ditto", "-x", "-k", zip_path, extracted)
+    verified = extracted / app.name
+    # Hosted runners may lack a Metal display. Run the two launches on local Macs.
+    release.verify(verified, work, launch=os.environ.get("GITHUB_ACTIONS") != "true")
+    if identity:
+        signing.validate_ticket(verified)
+    if not (verified / "Contents/Resources/ThirdPartyNotices.txt").stat().st_size:
+        raise RuntimeError("Missing third-party notices")
+
+    (extracted / "Applications").symlink_to("/Applications")
+    create_image(extracted, dmg)
+    signing.sign(dmg, identity)
+    if identity:
+        signing.notarize(dmg, dmg, auth)
+    verify_image(dmg, work, bool(identity))
+
+    sums = result / "SHA256SUMS"
+    sums.write_text("".join(
+        f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+        for path in (zip_path, dmg)
+    ), encoding="utf-8")
+    subprocess.run(["shasum", "-a", "256", "-c", sums.name], cwd=result, check=True)
+    return result
+
+
+def git_revision():
+    if read("git", "status", "--porcelain"):
+        raise RuntimeError("Create drafts from a clean checkout")
+    return read("git", "rev-parse", "HEAD")
+
+
+def draft(output, tag, revision, token):
+    if git_revision() != revision:
+        raise RuntimeError("The checkout changed during the build")
+    env = os.environ.copy()
+    if token:
+        env["GH_TOKEN"] = token
+    repo = os.environ.get("GITHUB_REPOSITORY") or subprocess.check_output(
+        ["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"],
+        env=env, text=True).strip()
+    existing = subprocess.check_output([
+        "gh", "api", "--paginate", f"repos/{repo}/releases?per_page=100", "--jq", ".[].tag_name",
+    ], env=env, text=True).splitlines()
+    if tag in existing:
+        raise RuntimeError(f"A release or draft for {tag} already exists")
+    refs = read("git", "ls-remote", "origin", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}")
+    if refs and refs.splitlines()[-1].split()[0] != revision:
+        raise RuntimeError(f"Remote tag {tag} points to a different commit")
+    stem = f"RiffLumen-{tag[1:]}-macOS-arm64"
+    assets = [output / f"{stem}.zip", output / f"{stem}.dmg", output / "SHA256SUMS"]
+    subprocess.run([
+        "gh", "release", "create", tag, "--draft", "--repo", repo, "--target", revision,
+        "--title", f"RiffLumen {tag} for Apple Silicon", "--generate-notes", *assets,
+    ], env=env, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="For local signing import a Developer ID Application identity with its private "
+               "key and run 'xcrun notarytool store-credentials RiffLumen'. Use a new output "
+               "directory under desktop/target. Draft creation also needs gh with release access.",
+    )
+    parser.add_argument("output", type=Path, help="New directory for the DMG, ZIP and SHA256SUMS")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--rehearse", action="store_true", help="Local ad hoc packages, no Apple or GitHub upload")
+    mode.add_argument("--sign", action="store_true", help="Sign and notarize without creating a draft")
+    mode.add_argument("--draft", action="store_true", help="Sign, notarize and create a GitHub draft")
+    parser.add_argument("--profile", default="RiffLumen", help="Local notarytool keychain profile")
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if output.exists():
+        parser.error("Choose a new directory for this build")
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        parser.error("Run on an Apple Silicon Mac")
+
+    # Never forward signing material or a release token to build tools and tests.
+    token = os.environ.pop("GH_TOKEN", None)
+    os.environ.pop("GITHUB_TOKEN", None)
+    secrets = {key: os.environ.pop(key, "") for key in signing.RUNNER_SECRETS}
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        secrets = {}
+    os.chdir(ROOT.parent)
+    revision = git_revision() if args.draft else None
+    metadata = json.loads(read("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1",
+                               "--manifest-path", ROOT / "Cargo.toml"))
+    version = next(p["version"] for p in metadata["packages"] if p["name"] == "rifflumen-desktop")
+    tag = version_tag(version, os.environ.get("GITHUB_REF", ""))
+    if not args.rehearse:
+        if secrets:
+            signing.check_secrets(secrets)
+        else:
+            signing.developer_id()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        work = Path(temp)
+        run("bash", ROOT / "check-release.sh")
+        app = bundle.build(destination=work / "stage")
+        if app_version(app) != version:
+            raise RuntimeError("Bundle version differs from the desktop manifest")
+        notices.write(app, work)
+        credentials = nullcontext((None, None)) if args.rehearse else signing.credentials(secrets, args.profile)
+        with credentials as (identity, auth):
+            if not args.rehearse and not identity:
+                raise RuntimeError("Distribution requires a Developer ID Application identity")
+            result = package(app, work, version, identity, auth)
+        output.mkdir()
+        for file in result.iterdir():
+            shutil.move(file, output)
+    print(f"Verified {output}", flush=True)
+    if args.draft:
+        draft(output, tag, revision, token)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,54 @@
+name: macOS Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_draft:
+        description: Sign, notarize and create a GitHub draft (requires macos-release secrets)
+        required: true
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    timeout-minutes: 130
+    environment: macos-release
+    permissions:
+      contents: write
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a revision from main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustup component add clippy rustfmt
+      - name: Rehearse without signing credentials or uploads
+        if: github.event_name == 'workflow_dispatch' && !inputs.create_draft
+        run: python3 desktop/distribute.py --rehearse "$RUNNER_TEMP/rehearsal"
+      - name: Verify, sign, notarize and create a draft
+        if: github.event_name == 'push' || inputs.create_draft
+        env:
+          MACOS_P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 desktop/distribute.py --draft "$RUNNER_TEMP/release"
