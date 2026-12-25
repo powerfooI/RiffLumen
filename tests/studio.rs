@@ -183,3 +183,77 @@ fn distortion_reduces_foldback_without_losing_the_driven_tone() {
         }
     }
 }
+
+#[test]
+fn strike_keeps_its_low_end_and_harmonics_without_treble_foldback() {
+    // Drive the actual front end, including the input trim, Green Drive
+    // and V30. Leave the time effects out of the steady-state spectrum.
+    let mut board = rifflumen::preset::factory(4);
+    board.lanes[2].clear();
+    const SIZE: usize = 8192;
+    for rate in [44100, 48000, 96000] {
+        let mut rack = Rack::prepare(&board, Format { rate, size: 128 }).unwrap();
+        // 701c36c measured -70, -58, -59 and -52 dBc near 830, 1790,
+        // 3170 and 3990 Hz at 48 kHz. Absolute limits also cover the other
+        // rates, where the bins and pre-existing residuals differ.
+        for (hz, ceiling, fundamental, thd) in [
+            (110, -86., -17.4, -18.),
+            (330, -80., -23.7, -2.5),
+            (830, -80., -26., 4.),
+            (1790, -75., -20., -8.5),
+            (3170, -75., -12.3, -41.5),
+            (3990, -70., -13.5, -50.),
+        ] {
+            let bin = (hz * SIZE / rate as usize) | 1;
+            let (residual, level, harmonics) =
+                measure_sine::<SIZE>(&mut rack, bin, 0.025, 3 + rate as usize / 24000);
+            assert!(residual < ceiling, "{rate}/{hz}: {residual} dBc");
+            assert!(
+                (level - fundamental).abs() < 1.,
+                "{rate}/{hz}: {level} dBFS"
+            );
+            assert!((harmonics - thd).abs() < 1.5, "{rate}/{hz}: {harmonics} dB");
+        }
+    }
+}
+
+#[test]
+fn cabinet_resonances_and_rolloff_follow_the_48k_voicing() {
+    let response = |pedal: &Pedal, rate: u32| {
+        let mut board = Preset::empty("Cabinet");
+        board.lanes[0].push(pedal.clone());
+        let mut rack = Rack::prepare(&board, Format { rate, size: 128 }).unwrap();
+        let mut ir = vec![[0.; 2]; (rate as usize / 16).next_multiple_of(128)];
+        ir[0] = [1.; 2];
+        for block in ir.as_chunks_mut::<128>().0 {
+            rack.process(block);
+        }
+        [
+            82., 119., 367., 810., 1580., 2460., 3580., 4710., 5900., 15500.,
+        ]
+        .map(|hz| {
+            let step = Complex64::from_polar(1., std::f64::consts::TAU * hz / f64::from(rate));
+            let y = ir.iter().rev().fold(Complex64::default(), |sum, frame| {
+                sum * step + f64::from(frame[0])
+            });
+            20. * y.norm().log10()
+        })
+    };
+    for pedal in [
+        Pedal::new(Kind::V30),
+        Pedal::new(Kind::Speaker),
+        Pedal::new(Kind::Speaker).with(&[50, 19, 20001, 1, 1, 2]),
+        Pedal::new(Kind::Speaker).with(&[50, 19, 20001, 16, 0, 0]),
+    ] {
+        let reference = response(&pedal, 48000);
+        for rate in [32000, 44100, 88200, 96000, 192000] {
+            let actual = response(&pedal, rate);
+            // A truncated sinc kernel normalized per tap can introduce a
+            // high-frequency shelf even when the midrange matches.
+            assert!(actual[9] < -46., "{rate}: {} dB", actual[9]);
+            for (&gain, target) in actual[..9].iter().zip(reference) {
+                assert!((gain - target).abs() < 0.1, "{rate}: {gain} vs {target} dB");
+            }
+        }
+    }
+}

@@ -5,7 +5,7 @@ use super::{
     oversampling::{self, FACTOR as OS},
     DrivePair, Frame,
 };
-use crate::{crunch::Biquad, strike::Peak};
+use crate::{cabinet, crunch::Biquad, strike::Peak};
 use std::f32::consts::TAU;
 
 #[derive(Default, Clone, Copy)]
@@ -48,18 +48,22 @@ impl Gate {
 
 #[derive(Clone)]
 struct Clip {
+    up: Biquad,
     prev: f32,
     high: Low,
     tone: Low,
     aa: Biquad,
+    down: Biquad,
 }
 pub(super) struct Green(DrivePair<Clip>);
 impl Green {
     pub fn new(rate: u32) -> Self {
         Self(DrivePair::new(Clip {
+            up: oversampling::guard(rate),
             prev: 0.,
             high: Low::default(),
             tone: Low::default(),
+            down: oversampling::guard(rate),
             aa: Biquad::lowpass(rate as f32 * OS as f32, 6400., 0.72),
         }))
     }
@@ -75,13 +79,13 @@ impl Green {
             let step = (v - c.prev) / OS as f32;
             // The high-pass state advances in order and does not depend on the tone filter.
             let samples: [f32; OS] = std::array::from_fn(|i| {
-                let s = c.prev + step * (i + 1) as f32;
+                let s = c.up.tick(c.prev + step * (i + 1) as f32);
                 let clipped = 0.23 * (c.high.high(s, high) * gain / 0.23).tanh();
                 s + clipped
             });
             let mut y = 0.;
             for sample in samples {
-                y = c.aa.tick(c.tone.tick(sample, tone));
+                y = c.down.tick(c.aa.tick(c.tone.tick(sample, tone)));
             }
             c.prev = v;
             y * level
@@ -90,28 +94,34 @@ impl Green {
 }
 
 pub(super) struct Head {
+    up: Biquad,
     prev: f32,
     bright: Low,
     interstage: Low,
     coupling: Low,
     dc: Low,
+    plate: [Low; 3],
     sag: f32,
     eq: [Peak; 4],
     last: Option<[f32; 4]>,
     aa: [Biquad; 2],
+    down: Biquad,
 }
 impl Head {
     pub fn new(rate: u32) -> Self {
         let fs = rate as f32 * OS as f32;
         Self {
+            up: oversampling::guard(rate),
             prev: 0.,
             bright: Low::default(),
             interstage: Low::default(),
             coupling: Low::default(),
             dc: Low::default(),
+            plate: [Low::default(); 3],
             sag: 0.,
             eq: std::array::from_fn(|_| Peak::new(rate as f32, 800., 1., 0.)),
             last: None,
+            down: oversampling::guard(rate),
             aa: [
                 Biquad::lowpass(fs, 11000., 0.54),
                 Biquad::lowpass(fs, 11000., 1.31),
@@ -149,6 +159,9 @@ impl Head {
         let low = pole(fs, cutoff);
         let coupling = pole(fs, if cutoff < 40. { 20. } else { 48. });
         let dc = pole(fs, 28.);
+        // Limit the bandwidth between gain stages. A final low-pass alone
+        // cannot undo high harmonics mixed back into the guitar band.
+        let plate = pole(fs, 24000.);
         let cold_bias = 0.42_f32.tanh();
         let pre_bias = 0.12_f32.tanh();
         let follow = pole(fs, 4.);
@@ -160,7 +173,7 @@ impl Head {
                 let input = (frame[0] + frame[1]) * 0.5;
                 let step = (input - self.prev) / OS as f32;
                 for (i, v) in out.iter_mut().enumerate() {
-                    let x = self.prev + step * (i + 1) as f32;
+                    let x = self.up.tick(self.prev + step * (i + 1) as f32);
                     *v = (x + boost * self.bright.high(x, bright)) * drive;
                 }
                 self.prev = input;
@@ -169,15 +182,17 @@ impl Head {
             oversampling::tanh(buf);
             // Asymmetric cold stage and AC coupling ahead of the master.
             for v in buf.iter_mut() {
-                *v = self.interstage.high(*v, low) * stage + 0.42;
+                let first = self.plate[0].tick(*v, plate);
+                *v = self.interstage.high(first, low) * stage + 0.42;
             }
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                *v = self.coupling.high(*v - cold_bias, coupling) * 1.85 - 0.12;
+                let cold = self.plate[1].tick(*v - cold_bias, plate);
+                *v = self.coupling.high(cold, coupling) * 1.85 - 0.12;
             }
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                let pre = *v + pre_bias;
+                let pre = self.plate[2].tick(*v + pre_bias, plate);
                 self.sag += follow * (pre.abs() - self.sag);
                 *v = pre * master / (1. + 0.25 * self.sag);
             }
@@ -186,7 +201,7 @@ impl Head {
                 let mut y = 0.;
                 for &sample in samples {
                     let filtered = self.aa[0].tick(self.dc.high(sample, dc));
-                    y = self.aa[1].tick(filtered);
+                    y = self.down.tick(self.aa[1].tick(filtered));
                 }
                 for band in &mut self.eq {
                     y = band.tick(y);
@@ -201,7 +216,7 @@ impl Head {
 // low resonance, cone breakup and short path differences at a center mic.
 // This is a synthesized response, not a recording of a particular cabinet.
 pub(super) fn v30(rate: u32) -> Vec<f32> {
-    let fs = rate as f32;
+    let fs = cabinet::MODEL_RATE as f32;
     let mut bass = [Low::default(); 2];
     let cut = pole(fs, 78.);
     let mut bands = [
@@ -243,7 +258,7 @@ pub(super) fn v30(rate: u32) -> Vec<f32> {
             *x = f.tick(*x);
         }
     }
-    ir
+    cabinet::model_impulse(ir, rate)
 }
 
 #[derive(Default)]
@@ -278,7 +293,7 @@ pub(super) fn speaker(rate: u32, p: &[i16]) -> Vec<f32> {
 }
 
 pub(crate) fn placed_speaker(rate: u32, profile: usize, mic_index: usize, edge: f32) -> Vec<f32> {
-    let fs = rate as f32;
+    let fs = cabinet::MODEL_RATE as f32;
     let acoustic = profile >= 10;
     // Air resonance, cone/body resonance, upper bandwidth and midrange.
     let (fundamental, color, cutoff, mid) = [
@@ -343,7 +358,7 @@ pub(crate) fn placed_speaker(rate: u32, profile: usize, mic_index: usize, edge: 
             *value = f.tick(*value);
         }
     }
-    ir
+    cabinet::model_impulse(ir, rate)
 }
 
 #[derive(Default)]

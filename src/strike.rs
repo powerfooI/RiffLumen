@@ -70,6 +70,8 @@ impl Peak {
 
 #[derive(Clone)]
 pub(crate) struct Amp {
+    // Band-limit each stage before driving the next nonlinearity.
+    plate: [Pole; 2],
     env: f32,
     release: f32,
     previous: f32,
@@ -90,6 +92,7 @@ impl Amp {
         let fs = rate as f32;
         let high = fs * OS as f32;
         Self {
+            plate: std::array::from_fn(|_| Pole::new(high, 30000.)),
             env: 0.,
             release: (-1. / (fs * 0.055)).exp(),
             previous: 0.,
@@ -125,11 +128,11 @@ impl Amp {
             let buf = phases.as_flattened_mut();
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                *v = *v * 3.8 + 0.14;
+                *v = self.plate[0].low(*v) * 3.8 + 0.14;
             }
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                let ac = self.coupling.high(*v - pre_bias);
+                let ac = self.coupling.high(self.plate[1].low(*v - pre_bias));
                 *v = ac * 1.9 + self.bright.high(ac) * 0.77 - 0.08;
             }
             oversampling::tanh(buf);

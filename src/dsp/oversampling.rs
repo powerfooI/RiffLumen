@@ -23,6 +23,18 @@ pub(crate) fn tanh(samples: &mut [f32]) {
     }
 }
 
+// A two-pole Butterworth at the oversampled rate. The corner follows the
+// host's Nyquist limit. Before saturation it rejects interpolation images,
+// and after clipping it supplements the voice's existing tone filters.
+pub(crate) fn guard(rate: u32) -> crate::crunch::Biquad {
+    let host = rate as f32;
+    crate::crunch::Biquad::lowpass(
+        host * FACTOR as f32,
+        host * 0.35,
+        std::f32::consts::FRAC_1_SQRT_2,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::FRAMES;

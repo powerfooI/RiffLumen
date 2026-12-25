@@ -6,9 +6,9 @@ use super::{
     rig::{pole, Low},
     Frame,
 };
-use crate::{crunch::Biquad, strike::Peak};
+use crate::{cabinet, crunch::Biquad, strike::Peak};
 
-// Sixth-order Butterworth sections. Filter the zero-stuffed input *before*
+// Sixth-order Butterworth sections. Filter the interpolated input *before*
 // clipping as well as the harmonics before decimation. An image mixed back
 // into the passband by a valve cannot be removed by the output filter.
 fn filter(fs: f32, hz: f32) -> [Biquad; 3] {
@@ -52,15 +52,17 @@ impl Stage {
 }
 
 pub(super) struct Head {
+    prev: f32,
     input_stage: Stage,
     cold_stage: Stage,
     driver: Stage,
+    power: Stage,
     fs: f32,
     up: [Biquad; 3],
-    down: [Biquad; 4],
+    down: [Biquad; 5],
     bright: Low,
     coupling: Low,
-    plate: Low,
+    plate: [Low; 3],
     dc: Low,
     bass: Low,
     treble: Low,
@@ -75,16 +77,24 @@ impl Head {
         let fs = rate * OS as f32;
         Self {
             fs,
+            prev: 0.,
             input_stage: Stage::new(0.),
             cold_stage: Stage::new(0.45),
             driver: Stage::new(-0.12),
-            up: filter(fs, (rate * 0.4).min(20000.)),
+            power: Stage::new(0.),
+            up: filter(fs, (rate * 0.31).min(20000.)),
             // Steeper decimation skirt preserves the upper mids while rejecting foldback.
-            down: [0.509796, 0.601345, 0.899976, 2.562915]
-                .map(|q| Biquad::lowpass(fs, (rate * 0.265).min(11800.), q)),
+            down: [
+                0.506233,
+                0.561163,
+                std::f32::consts::FRAC_1_SQRT_2,
+                1.101345,
+                3.196227,
+            ]
+            .map(|q| Biquad::lowpass(fs, (rate * 0.257).min(11500.), q)),
             bright: Low::default(),
             coupling: Low::default(),
-            plate: Low::default(),
+            plate: [Low::default(); 3],
             dc: Low::default(),
             bass: Low::default(),
             treble: Low::default(),
@@ -100,6 +110,7 @@ impl Head {
         let boost = 1.1 - 0.009 * p[0];
         let bright = pole(fs, 1250.);
         let coupling = pole(fs, 115.);
+        let limit = pole(fs, 22000.);
         let plate = pole(fs, 10600.);
         let dc = pole(fs, 38.);
         let output = pole(fs, 24.);
@@ -120,31 +131,32 @@ impl Head {
 
         oversampling::batches(block, |frames, phases| {
             for (out, frame) in phases.iter_mut().zip(frames.iter()) {
-                let mut x = (frame[0] + frame[1]) * (0.5 * OS as f32);
-                for v in out {
-                    let input = cascade(&mut self.up, x);
-                    x = 0.;
+                let x = (frame[0] + frame[1]) * 0.5;
+                let step = (x - self.prev) / OS as f32;
+                for (i, v) in out.iter_mut().enumerate() {
+                    let input = cascade(&mut self.up, self.prev + step * (i + 1) as f32);
                     *v = drive * (input + boost * self.bright.high(input, bright));
                 }
+                self.prev = x;
             }
             let buf = phases.as_flattened_mut();
             for v in buf.iter_mut() {
                 *v = self.input_stage.tick(*v);
             }
             for v in buf.iter_mut() {
-                *v = 3.5 * self.coupling.high(*v, coupling);
+                *v = 3.5 * self.coupling.high(self.plate[0].tick(*v, limit), coupling);
             }
             for v in buf.iter_mut() {
                 *v = self.cold_stage.tick(*v);
             }
             for v in buf.iter_mut() {
-                *v = 1.95 * self.plate.tick(*v, plate);
+                *v = 1.95 * self.plate[1].tick(*v, plate);
             }
             for v in buf.iter_mut() {
                 *v = self.driver.tick(*v);
             }
             for v in buf.iter_mut() {
-                let ac = self.dc.high(*v, dc);
+                let ac = self.dc.high(self.plate[2].tick(*v, limit), dc);
                 let low = self.bass.tick(ac, bass);
                 let high = self.treble.high(ac, treble);
                 let tone = low * low_gain + (ac - low - high) * mid_gain + high * high_gain;
@@ -163,7 +175,7 @@ impl Head {
                 *v /= 1. + 0.36 * self.supply;
             }
             for v in buf.iter_mut() {
-                *v = valve(*v);
+                *v = self.power.tick(*v);
             }
             for (samples, frame) in phases.iter().zip(frames.iter_mut()) {
                 let mut y = 0.;
@@ -179,7 +191,7 @@ impl Head {
 // Positions run from the dust cap to the rim, then angled and distant.
 // Distances in metres relative to one driver of a 2 by 2 baffle.
 pub(super) fn cabinet(rate: u32, mic: usize, position: usize) -> Vec<f32> {
-    let fs = rate as f32;
+    let fs = cabinet::MODEL_RATE as f32;
     let (offset, depth, axis): (f32, f32, f32) = [
         (0., 0.055, 1.),
         (0.038, 0.055, 0.95),
@@ -197,8 +209,8 @@ pub(super) fn cabinet(rate: u32, mic: usize, position: usize) -> Vec<f32> {
     let depth = if mic == 3 { depth + 0.45 } else { depth };
     let direct = depth.hypot(offset);
     let mut ir = vec![0.; (fs * 0.048) as usize];
-    // Keep the nearest path at time zero. Distribute each arrival between
-    // adjacent samples to preserve sub-sample path lengths across host rates.
+    // Keep the nearest path at time zero. Split fractional arrivals
+    // between adjacent taps before converting the completed impulse.
     let mut tap = |metres: f32, gain: f32| {
         let at = metres * fs / 343.;
         let i = at as usize;
@@ -237,7 +249,7 @@ pub(super) fn cabinet(rate: u32, mic: usize, position: usize) -> Vec<f32> {
         }
         *sample = cascade(&mut lp, *sample);
     }
-    ir
+    cabinet::model_impulse(ir, rate)
 }
 
 #[cfg(test)]
