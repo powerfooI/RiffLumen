@@ -1,77 +1,72 @@
 <p align="center">
-  <img src="docs/screenshots/rifflumen.png" width="120" height="120" alt="">
+  <img src="docs/screenshots/rifflumen.png" width="80" height="80" alt="">
 </p>
 
 <h1 align="center">RiffLumen</h1>
 
 <p align="center">
-  <strong>A guitar and bass pedalboard for macOS, built with Rust and GPUI.</strong>
+  <strong>A guitar and bass pedalboard for macOS, built with Rust and GPUI.</strong><br>
+  Blend two amps, slow down a backing track and try new tones on the same take.
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> &emsp;
-  <a href="docs/desktop-guide.md">Desktop guide</a> &emsp;
-  <a href="docs/desktop-guide.zh-CN.md">桌面版使用手册</a> &emsp;
-  <a href="desktop/README.md">Desktop reference</a>
+  <a href="docs/desktop-guide.md">English guide</a> &emsp;
+  <a href="docs/desktop-guide.zh-CN.md">中文指南</a>
 </p>
 
-[![RiffLumen on macOS showing the STRIKE signal chain, Brit 2204 amp controls and live input and output meters](docs/screenshots/desktop/en-board.webp)](docs/desktop-guide.md#02-find-your-way-around)
+![RiffLumen with the Brit 2204 amp selected, two parallel signal paths and shared delay and reverb](docs/screenshots/readme/pedalboard.webp)
 
-Start with one of ten factory presets, plug in your own NAM amp model or cabinet impulse response, and save a sound for each instrument. Record dry and processed takes together, then compare different rigs on the same performance. Everything runs locally.
+**Try this sound.** Load **STRIKE** and [build a second chain](docs/desktop-guide.md#11-add-move-and-replace-effects) with **Compressor → Classic Amp → Chorus** in row **B**. Set the blend to **65% A / 35% B**. Both paths share the delay and reverb in **POST**. Choose **Save copy** to keep your version.
 
 ## Quick start
 
-On a Mac with [Rust via rustup](https://rustup.rs/), Python 3 and the Xcode Command Line Tools, run these commands from the repository root. The first build downloads dependencies and creates a locally signed app.
+RiffLumen runs locally and includes ten factory presets. Install [Rust via rustup](https://rustup.rs/), Python 3 and the Xcode Command Line Tools on your Mac. Run these commands from the repository root to build and open the app.
 
 ```sh
-python3 desktop/bundle.py
-open desktop/target/bundles/RiffLumen.app
+cd desktop
+open "$(python3 bundle.py)"
 ```
 
-1. **Connect your guitar or bass.** Plug into your audio interface, connect headphones or speakers and turn the listening volume down. Monitoring starts off.
-2. **Choose the channels.** Click **IN** and select the channel carrying your instrument. Click **OUT** and choose the output pair you listen to. [See the device picker](docs/desktop-guide.md#03-select-an-input-and-an-output).
-3. **Play a note.** Choose **Factory → CLEAN**, then click **Monitor** or press **Space**. Allow microphone access when prompted. Check the **IN** meter and raise the volume gradually. Press **T** to tune.
-4. **Make it yours.** Select an effect to adjust its controls. Click its indicator to hear the difference. Use **Save copy** to keep the result.
+1. Plug your instrument into an audio interface. Turn down your headphones or speakers. Monitoring starts off.
+2. Click **IN** to [select your instrument channel](docs/desktop-guide.md#03-select-an-input-and-an-output) and **OUT** to select your listening pair.
+3. Choose **Factory → CLEAN** and press <kbd>Space</kbd> to start monitoring. Allow microphone access when prompted. Play a note, check the **IN** meter and bring the volume up gradually.
+4. Press <kbd>T</kbd> to [tune silently](docs/desktop-guide.md#05-tune-one-string-at-a-time). Press it again to return to your previous mute setting.
 
-Press **F6** to switch between English and Simplified Chinese. For help getting sound, follow the [signal checks](docs/desktop-guide.md#22-trace-a-missing-or-unexpected-sound).
+![The chromatic tuner detects an in-tune A2 at 110 Hz with Mute output enabled](docs/screenshots/readme/tuner.webp)
 
-## Explore the pedalboard
+[No sound? Check the signal path](docs/desktop-guide.md#22-trace-a-missing-or-unexpected-sound) &emsp; [Keyboard shortcuts](desktop/README.md#shortcuts) &emsp; <kbd>F6</kbd> English / 简体中文
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="docs/desktop-guide.md#11-add-move-and-replace-effects"><img src="docs/screenshots/desktop/en-bank.webp" width="100%" alt="Effect bank open below the signal chain"></a>
-      <strong>Build a signal chain</strong><br>
-      Drag effects into A or B, blend the two paths, then add delay or reverb to the shared POST section.
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/desktop-guide.md#09-save-input-and-eq-for-each-guitar"><img src="docs/screenshots/desktop/en-profile09.webp" width="100%" alt="Instrument profiles and four-band input EQ"></a>
-      <strong>Switch instruments</strong><br>
-      Open <strong>F4 → Instruments</strong> to save input trim and EQ for each guitar or bass. Recall a favorite preset or a private chain with it.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <a href="docs/desktop-guide.md#12-slow-down-a-difficult-passage"><img src="docs/screenshots/desktop/en-region.webp" width="100%" alt="Practice waveform with a passage marked for repeat"></a>
-      <strong>Practice a passage</strong><br>
-      Press <strong>J</strong> to open Practice. Mark a loop with <strong>A</strong> and <strong>B</strong>, slow it down without changing pitch, and record with <strong>R</strong>.
-    </td>
-    <td valign="top">
-      <a href="docs/desktop-guide.md#15-compare-two-sounds-at-equal-level"><img src="docs/screenshots/desktop/en-ab.webp" width="100%" alt="CLEAN and CRUNCH side by side with level matching enabled"></a>
-      <strong>Compare two sounds</strong><br>
-      Open <strong>A/B</strong> to compare rigs at matched listening levels. Replay a dry take to hear how each rig handles the same notes.
-    </td>
-  </tr>
-</table>
+## Practice and record
 
-The screenshots use a test signal and example device names. The [illustrated guide](docs/desktop-guide.md) also covers the [looper and drums](docs/desktop-guide.md#14-loop-a-phrase-with-drums), [scenes](docs/desktop-guide.md#18-switch-scenes-within-a-song), [setlists](docs/desktop-guide.md#19-build-a-setlist-for-a-performance) and [MIDI control](docs/desktop-guide.md#21-control-an-effect-with-a-midi-pedal).
+Press <kbd>J</kbd> and drop a backing track into **Practice**. Drag the playhead to any position or use <kbd>←</kbd> and <kbd>→</kbd> to jump five seconds. Mark the start with <kbd>A</kbd> and the end with <kbd>B</kbd>. Try [looping the passage](docs/desktop-guide.md#12-slow-down-a-difficult-passage) at **75%** speed without changing pitch.
 
-## More ways to use RiffLumen
+![Practice looping from 6 to 18 seconds at 75% speed, with dry and wet playback controls for Take 01](docs/screenshots/readme/practice.webp)
 
-- [DAW plug-ins](docs/plugins.md) for CLAP, VST3 and AUv2 hosts
-- [Terminal app (TUI) and command line](docs/tui.md)
-- [RiffLumen Lab](docs/lab.md) for WAV comparisons and performance measurements
-- [Preset conversion](docs/ampero-conversion.md#factory-bank) for local Ampero II Stomp files
+With monitoring on, press <kbd>R</kbd> to start recording and again to finish. Each take saves two WAV files without the backing track or metronome. Open **Recordings** to listen back.
+
+- **Dry** plays the unprocessed mono input.
+- **Wet** plays the stereo sound with the effects you used while recording.
+- **Dry through current rig** lets you change amps or pedals as the original performance plays.
+
+You can play **Dry** and **Wet** with monitoring off. Turn it on to run a take through the current rig.
+
+## Compare two tones
+
+With monitoring on, open [**A/B**](docs/desktop-guide.md#15-compare-two-sounds-at-equal-level) on the pedalboard. Keep your sound on **A**, select **B** and load another preset. Press <kbd>Y</kbd> to replay the latest dry take from this session. Turn on **Level match** with <kbd>N</kbd> and press <kbd>F7</kbd> to switch between rigs.
+
+![A/B comparison of the edited STRIKE preset and CLEAN using the same dry take, with Level match enabled](docs/screenshots/readme/compare.webp)
+
+Here, RiffLumen turns down STRIKE by **8.1 dB** to match the estimated loudness of CLEAN. This only changes what you hear during the comparison. Your recording and saved presets stay unchanged.
+
+_Screenshots use an offline test signal and an example audio interface._
+
+## Explore RiffLumen
+
+- **Tone** &ensp; [Save settings for each instrument](docs/studio.md#instrument-profiles), [load a NAM model or cabinet IR](docs/desktop-guide.md#17-try-a-nam-model-or-cabinet-ir) or [match a reference tone](docs/studio.md#match-a-reference-tone).
+- **Performance** &ensp; [Loop a phrase with drums](docs/desktop-guide.md#14-loop-a-phrase-with-drums), [switch scenes](docs/desktop-guide.md#18-switch-scenes-within-a-song), [build a setlist](docs/desktop-guide.md#19-build-a-setlist-for-a-performance) or [map a MIDI pedal](docs/desktop-guide.md#21-control-an-effect-with-a-midi-pedal).
+- **Apps** &ensp; [Desktop reference](desktop/README.md), [CLAP, VST3 and AUv2 plug-ins](docs/plugins.md), [terminal app and CLI](docs/tui.md).
+- **Tools** &ensp; [Compare WAV files and measure performance](docs/lab.md) or [convert local Ampero II Stomp presets](docs/ampero-conversion.md#factory-bank).
 
 ## Project and license
 
