@@ -2,12 +2,11 @@
 //! local to the voice. Cabinet synthesis happens during rack preparation.
 use super::{
     db,
+    oversampling::{self, FACTOR as OS},
     rig::{pole, Low},
     Frame,
 };
 use crate::{crunch::Biquad, strike::Peak};
-
-const OS: usize = 4;
 
 // Sixth-order Butterworth sections. Filter the zero-stuffed input *before*
 // clipping as well as the harmonics before decimation. An image mixed back
@@ -119,38 +118,61 @@ impl Head {
         let master = p[2] * 0.028;
         let bite = (p[1] - 35.) * 0.011;
 
-        for frame in block {
-            let mut x = (frame[0] + frame[1]) * (0.5 * OS as f32);
-            let mut y = 0.;
-            for _ in 0..OS {
-                let input = cascade(&mut self.up, x);
-                x = 0.;
-                let first = self
-                    .input_stage
-                    .tick(drive * (input + boost * self.bright.high(input, bright)));
-                let coupled = self.coupling.high(first, coupling);
-                let cold = self.cold_stage.tick(3.5 * coupled);
-                let pre = self.driver.tick(1.95 * self.plate.tick(cold, plate));
-                let ac = self.dc.high(pre, dc);
+        oversampling::batches(block, |frames, phases| {
+            for (out, frame) in phases.iter_mut().zip(frames.iter()) {
+                let mut x = (frame[0] + frame[1]) * (0.5 * OS as f32);
+                for v in out {
+                    let input = cascade(&mut self.up, x);
+                    x = 0.;
+                    *v = drive * (input + boost * self.bright.high(input, bright));
+                }
+            }
+            let buf = phases.as_flattened_mut();
+            for v in buf.iter_mut() {
+                *v = self.input_stage.tick(*v);
+            }
+            for v in buf.iter_mut() {
+                *v = 3.5 * self.coupling.high(*v, coupling);
+            }
+            for v in buf.iter_mut() {
+                *v = self.cold_stage.tick(*v);
+            }
+            for v in buf.iter_mut() {
+                *v = 1.95 * self.plate.tick(*v, plate);
+            }
+            for v in buf.iter_mut() {
+                *v = self.driver.tick(*v);
+            }
+            for v in buf.iter_mut() {
+                let ac = self.dc.high(*v, dc);
                 let low = self.bass.tick(ac, bass);
                 let high = self.treble.high(ac, treble);
                 let tone = low * low_gain + (ac - low - high) * mid_gain + high * high_gain;
-                let power = master * (tone + bite * self.feedback.high(tone, presence));
-
-                // Rectified demand pulls the supply down on a sustained note.
-                // The slower recharge keeps the very first attack distinct.
-                let demand = power.abs().min(1.);
+                *v = master * (tone + bite * self.feedback.high(tone, presence));
+            }
+            // Rectified demand pulls the supply down on a sustained note.
+            // The slower recharge keeps the very first attack distinct.
+            for v in buf.iter_mut() {
+                let demand = v.abs().min(1.);
                 let speed = if demand > self.supply {
                     attack
                 } else {
                     release
                 };
                 self.supply += speed * (demand - self.supply);
-                let driven = valve(power / (1. + 0.36 * self.supply));
-                y = cascade(&mut self.down, self.output.high(driven, output));
+                *v /= 1. + 0.36 * self.supply;
             }
-            *frame = [y * 0.274; 2];
-        }
+            for v in buf.iter_mut() {
+                *v = valve(*v);
+            }
+            for (samples, frame) in phases.iter().zip(frames.iter_mut()) {
+                let mut y = 0.;
+                for &v in samples {
+                    y = cascade(&mut self.down, self.output.high(v, output));
+                }
+                *frame = [y * 0.274; 2];
+            }
+        });
     }
 }
 

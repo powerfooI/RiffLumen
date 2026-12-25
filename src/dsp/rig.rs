@@ -1,6 +1,10 @@
 //! Independent models for the serial A00-1 front end. Knob positions follow
 //! the factory patch. The tapers and transfer functions are our own.
-use super::{db, DrivePair, Frame};
+use super::{
+    db,
+    oversampling::{self, FACTOR as OS},
+    DrivePair, Frame,
+};
 use crate::{crunch::Biquad, strike::Peak};
 use std::f32::consts::TAU;
 
@@ -42,7 +46,6 @@ impl Gate {
     }
 }
 
-const OS: usize = 4;
 #[derive(Clone)]
 struct Clip {
     prev: f32,
@@ -152,30 +155,45 @@ impl Head {
         let drive = 7.5 * db((p[0] - 50.) * 0.36) * (p[0] / 5.).min(1.) * input_gain;
         let master = p[2] * 0.024;
         let boost = (1.1 - 0.009 * p[0]) * bright_gain;
-        for frame in block {
-            let input = (frame[0] + frame[1]) * 0.5;
-            let step = (input - self.prev) / OS as f32;
-            let power: [f32; OS] = std::array::from_fn(|i| {
-                let x = self.prev + step * (i + 1) as f32;
-                let bright_x = x + boost * self.bright.high(x, bright);
-                let first = (bright_x * drive).tanh();
-                // Asymmetric cold stage and AC coupling ahead of the master.
-                let cold = (self.interstage.high(first, low) * stage + 0.42).tanh() - cold_bias;
-                let pre = (self.coupling.high(cold, coupling) * 1.85 - 0.12).tanh() + pre_bias;
+        oversampling::batches(block, |frames, phases| {
+            for (out, frame) in phases.iter_mut().zip(frames.iter()) {
+                let input = (frame[0] + frame[1]) * 0.5;
+                let step = (input - self.prev) / OS as f32;
+                for (i, v) in out.iter_mut().enumerate() {
+                    let x = self.prev + step * (i + 1) as f32;
+                    *v = (x + boost * self.bright.high(x, bright)) * drive;
+                }
+                self.prev = input;
+            }
+            let buf = phases.as_flattened_mut();
+            oversampling::tanh(buf);
+            // Asymmetric cold stage and AC coupling ahead of the master.
+            for v in buf.iter_mut() {
+                *v = self.interstage.high(*v, low) * stage + 0.42;
+            }
+            oversampling::tanh(buf);
+            for v in buf.iter_mut() {
+                *v = self.coupling.high(*v - cold_bias, coupling) * 1.85 - 0.12;
+            }
+            oversampling::tanh(buf);
+            for v in buf.iter_mut() {
+                let pre = *v + pre_bias;
                 self.sag += follow * (pre.abs() - self.sag);
-                (pre * master / (1. + 0.25 * self.sag)).tanh()
-            });
-            let mut y = 0.;
-            for sample in power {
-                let filtered = self.aa[0].tick(self.dc.high(sample, dc));
-                y = self.aa[1].tick(filtered);
+                *v = pre * master / (1. + 0.25 * self.sag);
             }
-            self.prev = input;
-            for band in &mut self.eq {
-                y = band.tick(y);
+            oversampling::tanh(buf);
+            for (samples, frame) in phases.iter().zip(frames.iter_mut()) {
+                let mut y = 0.;
+                for &sample in samples {
+                    let filtered = self.aa[0].tick(self.dc.high(sample, dc));
+                    y = self.aa[1].tick(filtered);
+                }
+                for band in &mut self.eq {
+                    y = band.tick(y);
+                }
+                *frame = [y * output; 2];
             }
-            *frame = [y * output; 2];
-        }
+        });
     }
 }
 

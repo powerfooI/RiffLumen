@@ -23,6 +23,15 @@ fn head(studio: bool, rate: u32, gain: i16) -> Rack {
 
 const N: usize = 4096;
 fn spectrum(rack: &mut Rack, bin: usize, level: f64) -> (f64, f64, f64) {
+    measure_sine::<N>(rack, bin, level, 12)
+}
+
+fn measure_sine<const N: usize>(
+    rack: &mut Rack,
+    bin: usize,
+    level: f64,
+    cycles: usize,
+) -> (f64, f64, f64) {
     rack.reset();
     let sine: Vec<_> = (0..N)
         .map(|i| {
@@ -30,7 +39,7 @@ fn spectrum(rack: &mut Rack, bin: usize, level: f64) -> (f64, f64, f64) {
         })
         .collect();
     let mut signal = sine.clone();
-    for _ in 0..12 {
+    for _ in 0..cycles {
         signal.copy_from_slice(&sine);
         for frames in signal.as_chunks_mut::<128>().0 {
             rack.process(frames);
@@ -130,4 +139,47 @@ fn studio_pair_keeps_the_original_strike_available_and_close_in_level() {
     };
     let level = |board| loudness::measure(board, fmt, None).unwrap().unwrap();
     assert!((level(&original) - level(&other)).abs() < 1.);
+}
+
+#[test]
+fn distortion_reduces_foldback_without_losing_the_driven_tone() {
+    // Residual dBc of the previous point clipper (0357e28), measured with
+    // these exact odd bins at 32 and 50 dB drive, respectively.
+    const SIZE: usize = 8192;
+    for (rate, gain, old) in [
+        (44100, 32, [-59.53, -37.11, -34.10, -34.34]),
+        (44100, 50, [-43.95, -30.37, -26.01, -22.69]),
+        (48000, 32, [-65.74, -45.13, -34.87, -34.35]),
+        (48000, 50, [-47.12, -32.80, -27.36, -23.27]),
+        (96000, 32, [-84.25, -70.66, -58.55, -48.81]),
+        (96000, 50, [-69.39, -47.60, -37.79, -32.19]),
+    ] {
+        let mut board = Preset::empty("Hard clip");
+        board.lanes[0].push(Pedal::new(Kind::Distortion).with(&[gain, 55]));
+        let mut rack = Rack::prepare(&board, Format { rate, size: 128 }).unwrap();
+        for ((hz, fundamental, distortion), baseline) in [
+            (830, -8., -9.),
+            (3170, -9.1, -15.3),
+            (5050, -10.6, -21.),
+            (7160, -12.5, -28.),
+        ]
+        .into_iter()
+        .zip(old)
+        {
+            let bin = (hz * SIZE / rate as usize) | 1;
+            let (residual, level, thd) = measure_sine::<SIZE>(&mut rack, bin, 0.13, 3);
+            assert!(
+                residual < baseline - 6.,
+                "{rate}/{gain}/{hz}: {residual} dBc"
+            );
+            assert!(
+                (level - fundamental).abs() < 0.4,
+                "{rate}/{gain}/{hz}: {level} dBFS"
+            );
+            assert!(
+                (thd - distortion).abs() < 4.,
+                "{rate}/{gain}/{hz}: {thd} dB"
+            );
+        }
+    }
 }

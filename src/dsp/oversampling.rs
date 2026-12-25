@@ -1,0 +1,73 @@
+//! Short, stack-backed batches for the 4x amp stages.
+//!
+//! Run each recursive filter in time order, but group the independent
+//! nonlinear evaluations between filters. This breaks long dependency chains
+//! without changing the transfer function or buffering across callbacks.
+pub(crate) const FACTOR: usize = 4;
+const FRAMES: usize = 64;
+
+#[inline]
+pub(crate) fn batches<T>(block: &mut [T], mut process: impl FnMut(&mut [T], &mut [[f32; FACTOR]])) {
+    let mut scratch = [[0.; FACTOR]; FRAMES];
+    for frames in block.chunks_mut(FRAMES) {
+        // Every stage writes all four phases before consuming them.
+        let work = &mut scratch[..frames.len()];
+        process(frames, work);
+    }
+}
+
+#[inline]
+pub(crate) fn tanh(samples: &mut [f32]) {
+    for x in samples {
+        *x = x.tanh();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FRAMES;
+    use crate::{
+        dsp::{rig, studio},
+        strike,
+    };
+
+    // A one-frame call runs every stage before accepting the next frame.
+    // Changing the batch length must not add latency or lose filter history.
+    #[test]
+    fn amp_batches_match_single_frames_across_partial_boundaries() {
+        let controls = [73., 52., 81., 53., 36., 65., 0.];
+        let mono: Vec<_> = (0..FRAMES * 3 + 13)
+            .map(|i| (i as f32 * 0.37).sin() * 0.21)
+            .collect();
+        let stereo: Vec<_> = mono.iter().map(|&x| [x, x * 0.8]).collect();
+        for rate in [32000, 48000, 96000, 192000] {
+            let british = |n| {
+                let mut amp = strike::Amp::new(rate);
+                let mut out = mono.clone();
+                for buf in out.chunks_mut(n) {
+                    amp.process(buf);
+                }
+                out
+            };
+            let legacy = |n| {
+                let mut amp = rig::Head::new(rate);
+                let mut out = stereo.clone();
+                for buf in out.chunks_mut(n) {
+                    amp.run(buf, rate as f32, &controls);
+                }
+                out
+            };
+            let studio = |n| {
+                let mut amp = studio::Head::new(rate);
+                let mut out = stereo.clone();
+                for buf in out.chunks_mut(n) {
+                    amp.run(buf, &controls);
+                }
+                out
+            };
+            assert_eq!(british(1), british(131));
+            assert_eq!(legacy(1), legacy(131));
+            assert_eq!(studio(1), studio(131));
+        }
+    }
+}
