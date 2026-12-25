@@ -49,6 +49,7 @@ impl Rig {
             return Ok(scanned);
         }
         let job = self.job.take().unwrap();
+        self.hub.probing = false;
         let result = job
             .task
             .join()

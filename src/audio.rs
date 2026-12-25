@@ -1,4 +1,5 @@
 pub mod calibration;
+pub mod latency;
 mod metrics;
 mod preview;
 pub(crate) use preview::Preview;
@@ -32,9 +33,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone)]
 pub struct Endpoint {
+    stable_id: Option<String>,
     pub name: String,
     pub channels: usize,
+    pub discovered_rate: u32,
     device: Device,
     formats: Vec<cpal::SupportedStreamConfigRange>,
 }
@@ -67,11 +71,20 @@ impl Endpoint {
         verdict
     }
 
+    pub fn nominal_rate(&self, input: bool) -> Option<u32> {
+        let config = if input {
+            self.device.default_input_config()
+        } else {
+            self.device.default_output_config()
+        };
+        config.ok().map(|c| c.sample_rate())
+    }
+    pub fn hardware_id(&self) -> Option<&str> {
+        self.stable_id.as_deref()
+    }
+
     pub fn id(&self) -> String {
-        self.device
-            .id()
-            .map(|id| id.to_string())
-            .unwrap_or_else(|_| self.name.clone())
+        self.stable_id.clone().unwrap_or_else(|| self.name.clone())
     }
 }
 
@@ -80,7 +93,9 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
     for device in host.devices()? {
-        let endpoint = |channels: u16, formats| Endpoint {
+        let endpoint = |channels: u16, discovered_rate: u32, formats| Endpoint {
+            discovered_rate,
+            stable_id: device.id().ok().map(|v| v.to_string()),
             formats,
             name: device
                 .to_string()
@@ -94,6 +109,7 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
             if let Ok(c) = device.default_input_config() {
                 inputs.push(endpoint(
                     c.channels(),
+                    c.sample_rate(),
                     device
                         .supported_input_configs()
                         .map(Iterator::collect)
@@ -105,6 +121,7 @@ pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
             if let Ok(c) = device.default_output_config() {
                 outputs.push(endpoint(
                     c.channels(),
+                    c.sample_rate(),
                     device
                         .supported_output_configs()
                         .map(Iterator::collect)
@@ -135,6 +152,7 @@ pub struct Controls {
     capacity: AtomicUsize,
     bypass: AtomicBool,
     pub calibration: calibration::Calibration,
+    probe: Option<latency::Probe>,
     pub input: AtomicU32,
     pub output: AtomicU32,
     pub xruns: AtomicU32,
@@ -276,6 +294,7 @@ struct Input {
 
 impl Input {
     fn feed(&mut self, samples: &[f32], channels: usize, route: Route, ctl: &Controls) {
+        self.window.inspect(&ctl.calibration, samples, channels);
         let frames = samples.chunks_exact(channels);
         let len = frames.len() as f32;
         for (i, frame) in frames.enumerate() {
@@ -283,6 +302,14 @@ impl Input {
             self.filled += 1;
             if self.filled == self.block.len() {
                 self.filled = 0;
+                if let Some(probe) = &ctl.probe {
+                    // A dedicated loopback stream never echoes the incoming signal.
+                    probe.process(&mut self.block);
+                    if self.tx.push_entire_slice(&self.block).is_err() {
+                        ctl.failed.store(true, Relaxed);
+                    }
+                    continue;
+                }
                 meter(&ctl.input, self.block.as_flattened());
                 let gain = f32::from_bits(ctl.gain.load(Relaxed));
                 self.practice.before(&mut self.block);
@@ -364,6 +391,7 @@ impl Sink for Output {
 struct Status {
     channel: AtomicUsize,
     failed: AtomicBool,
+    generation: AtomicUsize,
 }
 
 impl Status {
@@ -371,6 +399,7 @@ impl Status {
         Self {
             channel: AtomicUsize::new(channel),
             failed: AtomicBool::new(false),
+            generation: AtomicUsize::new(0),
         }
     }
 
@@ -480,6 +509,7 @@ impl Callback<Input> {
     fn feed(&mut self, data: &[f32], channels: usize, ctl: &Controls) {
         let start = Instant::now();
         if self.run(|source, route| source.feed(data, channels, route, ctl)) {
+            self.status.generation.fetch_add(1, Relaxed);
             ctl.input_times.record(start.elapsed());
         }
     }
@@ -512,6 +542,7 @@ impl<T: Sink> Callback<T> {
     fn play(&mut self, data: &mut [f32], channels: usize, ctl: &Controls) {
         let start = Instant::now();
         if self.run(|sink, route| sink.play(data, channels, route, ctl)) {
+            self.status.generation.fetch_add(1, Relaxed);
             ctl.output_times.record(start.elapsed());
         } else {
             data.fill(0.);
@@ -581,6 +612,13 @@ impl Monitor {
         &self.setup.controls
     }
 
+    pub(crate) fn progress(&self) -> Option<(usize, usize)> {
+        self.input._stream.as_ref()?;
+        Some((
+            self.input.status.generation.load(Relaxed),
+            self.output.status.generation.load(Relaxed),
+        ))
+    }
     pub fn failed(&self) -> bool {
         self.input.status.failed.load(Relaxed)
             || self.output.status.failed.load(Relaxed)

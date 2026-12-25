@@ -4,6 +4,7 @@ pub mod looper;
 pub mod loudness;
 #[cfg(feature = "media")]
 mod media;
+pub mod mixdown;
 pub mod record;
 mod stream;
 mod stretch;
@@ -161,6 +162,7 @@ pub struct Player {
     stretch: stretch::Stretch,
     dry: Vec<Frame>,
     backing: Vec<Frame>,
+    rhythm: Vec<Frame>,
     rate: u32,
 }
 pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
@@ -193,6 +195,7 @@ pub fn pair(rate: u32, size: usize) -> (Practice, Player) {
             rate,
             dry: vec![[0.; 2]; size],
             backing: vec![[0.; 2]; size],
+            rhythm: vec![[0.; 2]; size],
         },
     )
 }
@@ -274,8 +277,9 @@ impl Player {
         }
         self.render_track(block, mix);
         let sync = self.looper.begin();
+        self.rhythm.fill([0.; 2]);
         self.clock.add(
-            &mut self.backing,
+            &mut self.rhythm,
             self.rate,
             mix,
             self.state.drums.load(Relaxed),
@@ -423,7 +427,8 @@ impl Player {
     ) {
         self.looper.mix(block, &self.bars, true);
         self.looper.publish();
-        self.capture.send(&self.dry, block);
+        self.capture
+            .send(&self.dry, block, &self.backing, &self.rhythm);
         filter(block);
         if from == to {
             crate::dsp::ramp(block, from, to);
@@ -447,9 +452,9 @@ impl Player {
             },
             Relaxed,
         );
-        for (x, y) in block.iter_mut().zip(&self.backing) {
-            x[0] += y[0];
-            x[1] += y[1];
+        for ((x, y), beat) in block.iter_mut().zip(&self.backing).zip(&self.rhythm) {
+            x[0] += y[0] + beat[0];
+            x[1] += y[1] + beat[1];
         }
     }
 }

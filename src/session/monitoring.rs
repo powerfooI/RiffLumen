@@ -36,6 +36,15 @@ impl Levels {
 }
 
 impl Session {
+    /// Monotonic callback counters let an interactive client detect suspended
+    /// streams even when the driver delivered no error notification.
+    pub fn stream_progress(&self) -> Option<(usize, usize)> {
+        if let Some(m) = &self.monitor {
+            return m.progress();
+        }
+        self.preview.as_ref()?.progress()
+    }
+
     /// Reclaim retired graphs and complete delayed route changes. Only the
     /// control thread can wait for device handoff or finalize a recording.
     pub fn poll(&mut self) -> Result<()> {

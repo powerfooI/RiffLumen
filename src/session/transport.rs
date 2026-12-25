@@ -156,14 +156,51 @@ impl Session {
         Ok(true)
     }
 
+    /// Publish an already decoded project track, always paused. Never start
+    /// the microphone or autoplay when recalling a workspace.
+    pub fn cue_project(&mut self, path: PathBuf, audio: Track) -> Result<()> {
+        if self.transport.decoding() {
+            return Err(Diagnostic::DecoderBusy.into());
+        }
+        if let Some(m) = &mut self.monitor {
+            m.practice.load(audio.clone())?;
+        }
+        self.stop_preview();
+        self.comparison.reset_source();
+        let t = &mut self.transport;
+        t.source = Some(Source {
+            path,
+            audio,
+            reamp: false,
+        });
+        t.cue = 0.;
+        t.region_start = 0.;
+        t.region_end = 0.;
+        Ok(())
+    }
+
+    pub fn forget_take(&mut self, path: &Path) {
+        if self.transport.last_take() == Some(path) {
+            self.transport.last_take = None;
+        }
+    }
+
     /// Start a dry/wet take or finish the active one and return its duration.
     pub fn toggle_recording(&mut self, folder: &Path) -> Result<Option<f32>> {
+        self.toggle_layered_recording(folder, false)
+    }
+
+    pub fn toggle_layered_recording(
+        &mut self,
+        folder: &Path,
+        include: bool,
+    ) -> Result<Option<f32>> {
         let m = self.monitor.as_mut().ok_or(Diagnostic::MonitorRequired)?;
         let recorder = &mut m.practice.recorder;
         if recorder.running() {
             Ok(Some(recorder.stop()? as f32 / self.format.rate as f32))
         } else {
-            self.transport.last_take = Some(recorder.start(folder)?.dry);
+            self.transport.last_take = Some(recorder.start_with_layers(folder, include)?.dry);
             Ok(None)
         }
     }

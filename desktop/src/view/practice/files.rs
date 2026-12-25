@@ -169,7 +169,14 @@ impl Studio {
                 let files = &mut studio.practice.files;
                 files.scan = None;
                 match result {
-                    Ok(paths) => files.items = paths,
+                    Ok(mut paths) => {
+                        if takes {
+                            paths.sort_by_key(|item| {
+                                !studio.rig.hub.take(&item.path).is_some_and(|t| t.star)
+                            });
+                        }
+                        files.items = paths;
+                    }
                     Err(err) => studio.report(err.as_ref(), cx),
                 }
                 cx.notify();
@@ -204,6 +211,11 @@ impl Studio {
                 .trim_end_matches("-wet")
                 .to_string()
         };
+        let meta = r.hub.take(&item.path);
+        let title = meta
+            .filter(|t| !t.name.is_empty())
+            .map_or(title, |t| t.name.clone());
+        let file = item.path.clone();
         let mut pair = row().gap_1p5();
         for (id, path, title, subtitle, tint) in [
             (
@@ -286,18 +298,46 @@ impl Studio {
                     row()
                         .gap_2()
                         .child(
-                            ui::name(title, 12., if selected { FG } else { DIM })
-                                .id(("take-name", idx))
-                                .tooltip(ui::tooltip(
-                                    item.path
-                                        .file_name()
-                                        .unwrap_or_default()
-                                        .to_string_lossy()
-                                        .into_owned(),
-                                )),
+                            ui::name(
+                                title,
+                                12.,
+                                if meta.is_some_and(|t| t.star) {
+                                    GOLD
+                                } else if selected {
+                                    FG
+                                } else {
+                                    DIM
+                                },
+                            )
+                            .min_w_0()
+                            .id(("take-name", idx))
+                            .tooltip(ui::tooltip(
+                                item.path
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .into_owned(),
+                            )),
                         )
                         .child(div().flex_1())
-                        .child(mono("WAV", 11., SOFT)),
+                        .when(original.is_some() && wet.is_some(), |v| {
+                            v.child(
+                                ui::button(
+                                    ("mix-take", idx),
+                                    r.text("Mix", "混音"),
+                                    MINT,
+                                    enabled,
+                                    cx.listener(move |s, _, _, cx| {
+                                        if let Err(e) = s.rig.select_take(file.clone()) {
+                                            s.report(e.as_ref(), cx);
+                                        }
+                                        s.sync(cx);
+                                    }),
+                                )
+                                .h(px(20.))
+                                .px_2(),
+                            )
+                        }),
                 )
                 .child(pair)
                 .when_some(original, |v, path| {
@@ -426,6 +466,17 @@ impl Studio {
                         BLUE,
                     ))
                     .child(
+                        button(
+                            "projects",
+                            r.text("Projects", "项目"),
+                            if r.hub.project.is_some() { GOLD } else { BLUE },
+                            Action::Hub(Command::Show(HubPanel::Projects)),
+                            cx,
+                        )
+                        .h(px(26.))
+                        .px_2(),
+                    )
+                    .child(
                         ui::button(
                             "refresh",
                             Icon::Refresh,
@@ -486,7 +537,25 @@ impl Studio {
                 row()
                     .justify_between()
                     .child(strong(r.text("Recorder", "录音机"), 15., FG))
-                    .child(label(r.text("Guitar only", "仅录吉他"), 12., DIM)),
+                    .child(
+                        action_button(
+                            "layers",
+                            if r.hub.prefs.layers {
+                                r.text("4 tracks", "四轨")
+                            } else {
+                                r.text("Guitar only", "仅吉他")
+                            },
+                            if r.hub.prefs.layers { MINT } else { BLUE },
+                            Action::Hub(Command::Layers),
+                            !recording,
+                            cx,
+                        )
+                        .h(px(24.))
+                        .px_2()
+                        .tooltip(ui::tooltip(
+                            r.text("Include backing and rhythm", "同时录制伴奏和节拍"),
+                        )),
+                    ),
             )
             .child(
                 action_button(
@@ -514,7 +583,9 @@ impl Studio {
                 cx,
             ))
             .child(label(
-                if live {
+                if live && r.hub.prefs.layers {
+                    r.text("Dry, wet, backing and rhythm", "干声、湿声、伴奏和节拍")
+                } else if live {
                     r.text("Dry and wet, no backing", "分录干声与湿声，不含伴奏")
                 } else {
                     r.text(

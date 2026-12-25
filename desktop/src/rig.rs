@@ -17,6 +17,7 @@ mod practice;
 mod routing;
 mod slots;
 mod stage;
+mod studio;
 pub use practice::Jam;
 use rifflumen::dsp::locks::Lock;
 use rifflumen::{
@@ -31,6 +32,7 @@ use rifflumen::{
 pub use slots::ProgramSlot;
 pub use stage::Cue;
 use std::{path::PathBuf, time::Instant};
+pub use studio::{Command, Hub, Panel};
 
 pub const FORMAT: Format = Format {
     rate: 48_000,
@@ -39,6 +41,7 @@ pub const FORMAT: Format = Format {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
+    Hub(Panel),
     Parameters,
     Looper,
     Midi,
@@ -69,6 +72,7 @@ pub enum Tab {
 
 #[derive(Clone, Copy)]
 pub enum Action {
+    Hub(Command),
     Stage(Cue),
     Loop(LoopCommand),
     Midi(MidiCommand),
@@ -147,6 +151,7 @@ pub enum Action {
 }
 
 pub struct Rig {
+    pub hub: Hub,
     pub session: Session,
     pub stage: stage::Stage,
     pub matching: matching::Matching,
@@ -219,7 +224,13 @@ impl Rig {
             Ok(s) => (s, None),
             Err(e) => (Session::new(board, FORMAT, 0, vec![], vec![]), Some(e)),
         };
+        let first = preset.is_none()
+            && !home.join("session.json").exists()
+            && !home.join("recovery.json").exists();
         let mut rig = Self::attach(session, home, language, preset.is_some());
+        if first && !rig.needs_recovery() {
+            rig.set_page(Page::Hub(Panel::Setup));
+        }
         if let Some(e) = error {
             rig.message = rig.language.describe(e.as_ref());
         }
@@ -242,6 +253,7 @@ impl Rig {
             },
         );
         let mut rig = Self {
+            hub: Hub::read(&home),
             instrument_focus: None,
             proposed: session.format(),
             session,
@@ -318,7 +330,8 @@ impl Rig {
         self.store.as_ref().is_some_and(Store::needs_recovery)
     }
     pub fn pending(&self) -> bool {
-        self.browser.scanning()
+        self.hub.recovering()
+            || self.browser.scanning()
             || self.analyzing_cab()
             || self.stage.measure_at.is_some()
             || self.session.comparison().pending()
@@ -376,6 +389,8 @@ impl Rig {
     }
 
     fn set_page(&mut self, page: Page) {
+        self.hub.armed = false;
+        self.hub.confirm = false;
         let tuning = page == Page::Tuner;
         if tuning != self.session.transport().mix().tuner {
             // Only the monitor output is muted. The tuner still reads the dry input.
@@ -388,7 +403,7 @@ impl Rig {
                 self.session.set_muted(self.muted_before_tuning);
             }
         }
-        if page != Page::Diagnostics {
+        if !matches!(page, Page::Diagnostics | Page::Hub(Panel::Setup)) {
             self.calibration = Calibration::Idle;
         }
         if page != Page::Routing {
@@ -545,7 +560,37 @@ impl Rig {
     }
 
     pub fn act(&mut self, action: Action) -> Result<()> {
+        if self.hub.probing && self.loading() {
+            return Ok(());
+        }
+        if self.hub.loop_connected
+            && matches!(action, Action::Listen)
+            && !self.session.is_monitoring()
+        {
+            self.set_page(Page::Hub(Panel::Latency));
+            return Err(self
+                .text(
+                    "Disconnect the loopback cable and confirm before monitoring.",
+                    "请拔掉回路线并确认，再开启监听。",
+                )
+                .into());
+        }
+        if matches!(
+            action,
+            Action::Route(..) | Action::Listen | Action::ApplyFormat
+        ) {
+            self.hub.reset_watch();
+            self.hub.armed = false;
+        }
         use Action::*;
+        if self.hub.listening.is_some()
+            && !matches!(
+                action,
+                Hub(Command::Preview | Command::Compare(_)) | Master(_) | Mute | Language
+            )
+        {
+            self.stop_sample()?;
+        }
         if self.needs_recovery() && !matches!(action, Recover(_) | Language) {
             return Ok(());
         }
@@ -633,9 +678,11 @@ impl Rig {
                     Ok(())
                 };
             }
+            Hub(cmd) => return self.hub_command(cmd),
             Loop(cmd) => return self.loop_command(cmd),
             Stage(cue) => self.cue(cue)?,
             Listen => {
+                self.calibration = Calibration::Idle;
                 if session.is_monitoring() {
                     session.stop()?
                 } else {
@@ -679,10 +726,13 @@ impl Rig {
                 self.calibration = Calibration::Idle;
             }
             StudioSettings => self.set_page(
-                if matches!(self.page, Page::Locks | Page::Audio | Page::Instruments) {
+                if matches!(
+                    self.page,
+                    Page::Locks | Page::Audio | Page::Instruments | Page::Hub(_)
+                ) {
                     Page::Parameters
                 } else {
-                    Page::Locks
+                    Page::Hub(Panel::Settings)
                 },
             ),
             Audio => {
@@ -741,6 +791,7 @@ impl Rig {
                 self.change_gain(gain, value)?;
             }
             Route(input, device, channel) => {
+                self.calibration = Calibration::Idle;
                 if input {
                     session.select_input(device, Some(channel))?
                 } else {

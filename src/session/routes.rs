@@ -83,6 +83,41 @@ impl Selection {
 }
 
 impl Session {
+    /// A refresh must never replace a working stream. Auto recovery only
+    /// accepts the original pair, even if the system default has changed.
+    pub fn refresh_devices(&mut self, require_same: bool) -> Result<bool> {
+        if self.has_audio_output() {
+            return Err("Stop audio before rescanning".into());
+        }
+        let (inputs, outputs) = crate::audio::devices()?;
+        let locate = |old: &[Endpoint], sel: &Selection, new: &[Endpoint], input: bool| {
+            let (index, ch) = sel.committed();
+            let id = old.get(index)?.hardware_id()?;
+            let mut matches = new
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| d.hardware_id() == Some(id));
+            let (i, d) = matches.next()?;
+            let n = if input {
+                d.channels
+            } else {
+                d.channels.div_ceil(2)
+            };
+            (matches.next().is_none() && ch < n).then(|| Selection::new(i, ch))
+        };
+        let i = locate(&self.inputs, &self.input, &inputs, true);
+        let o = locate(&self.outputs, &self.output, &outputs, false);
+        let same = i.is_some() && o.is_some();
+        if require_same && !same {
+            return Ok(false);
+        }
+        self.input = i.unwrap_or_else(|| Selection::new(inputs.len(), 0));
+        self.output = o.unwrap_or_else(|| Selection::new(outputs.len(), 0));
+        self.inputs = inputs;
+        self.outputs = outputs;
+        Ok(same)
+    }
+
     pub fn inputs(&self) -> &[Endpoint] {
         &self.inputs
     }

@@ -45,6 +45,11 @@ impl Sink for Renderer {
 }
 
 impl Preview {
+    pub(crate) fn progress(&self) -> Option<(usize, usize)> {
+        self.output._stream.as_ref()?;
+        let n = self.output.status.generation.load(Relaxed);
+        Some((n, n))
+    }
     fn prepare(format: Format, controls: Controls, first: usize) -> (Self, Callback<Renderer>) {
         let (practice, player) = practice::pair(format.rate, format.size);
         let slot = Arc::new(AtomicCell::new(Some(Box::new(Renderer {
