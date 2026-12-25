@@ -60,7 +60,7 @@
           </div>
           <h1 id="name">Riff<span>Lumen</span></h1>
           <p class="lede"><span data-en="A guitar and bass pedalboard for macOS.">为 macOS 打造的吉他与贝斯综合效果器。</span>
-            <span data-en="Blend two amps, slow down a track and try new tones on the same take.">并联两台音箱，放慢伴奏，用同一段录音反复试音。</span>
+            <span data-en="Blend two amps, slow down a backing track and compare tones on the same take.">放慢伴奏练习，用同一段录音对比不同音色。</span>
           </p>
           <div class="actions">
             <a class="button primary" href="#start"><svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Get started">开始使用</span></a>
@@ -68,16 +68,16 @@
           </div>
         </div>
         <section id="listen" class="player" aria-labelledby="player-name">
-          <audio id="audio" preload="none" src="audio/strike.mp3"></audio>
+          <audio id="audio" preload="none" src="audio/crunch.mp3"></audio>
           <button type="button" id="play" aria-label="播放" data-label="Play">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M6 4.3Q6 2.6 7.5 3.4L21 11.1Q22.5 12 21 12.9L7.5 20.6Q6 21.4 6 19.7Z"/><path id="pause-icon" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
           </button>
           <label class="preset">
             <span id="player-name" data-en="Tone preview">音色试听</span>
             <select id="preset">
-              <option value="clean">CLEAN</option><option value="crunch">CRUNCH</option>
+              <option value="clean">CLEAN</option><option value="crunch" selected>CRUNCH</option>
               <option value="lead">LEAD</option><option value="space">SPACE</option>
-              <option value="strike" selected>STRIKE</option><option value="bass-di">BASS DI</option>
+              <option value="strike">STRIKE</option><option value="bass-di">BASS DI</option>
               <option value="glass">GLASS</option><option value="heavy">HEAVY</option>
               <option value="swell">SWELL</option><option value="dual">DUAL</option>
             </select>

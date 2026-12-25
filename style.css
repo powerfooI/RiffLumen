@@ -29,7 +29,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 header { background: #070707; border-bottom: 1px solid #ffffff17; position: relative; z-index: 2 }
 .header-row, .utilities, nav { display: flex; align-items: center }
 .header-row { min-height: 78px; justify-content: space-between }
-.brand { font-weight: 740; font-size: 24px; letter-spacing: -.95px; gap: 7px }
+.brand { font-weight: 740; font-size: 24px; letter-spacing: -.65px; gap: 7px }
 .brand img { margin-left: -5px }
 nav { gap: clamp(24px, 3.3vw, 54px); font-size: 15px; font-weight: 500; color: #d6d5d4 }
 nav a, .utilities > * { min-height: 42px }
@@ -45,7 +45,7 @@ nav a:hover, #language:hover, footer a:hover { color: var(--gold) }
 /* Cover */
 .hero { position: relative; isolation: isolate; background: linear-gradient(black 65%, #0b0b0c 95%) }
 .art {
-  position: absolute; z-index: -1; inset: 0 0 48px;
+  position: absolute; z-index: -1; inset: 0 0 48px min(2vw, 30px);
   background: linear-gradient(90deg, black 5%, transparent 55%), url(assets/guitar.webp) no-repeat;
   background-position: center;
   background-size: cover;
@@ -54,17 +54,17 @@ nav a:hover, #language:hover, footer a:hover { color: var(--gold) }
 .intro { padding-block: clamp(84px, 7.5vw, 128px) clamp(88px, 7.9vw, 132px) }
 .eyebrow { display: flex; align-items: center; gap: 12px; color: var(--gold); text-transform: uppercase; font: 600 13px/1 var(--mono); letter-spacing: 2px }
 .eyebrow svg { width: 39px; height: 25px; stroke-width: 2.5 }
-h1 { font: 750 clamp(80px, 8.35vw, 125px)/1.05 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.068em; margin: 17px 0 24px -.055em; color: #fff }
-h1 span { color: var(--gold); background: linear-gradient(116deg, #ffc473 18%, #ffa233 95%); background-clip: text; -webkit-text-fill-color: transparent }
+h1 { font: 750 clamp(80px, 8.35vw, 125px)/1.05 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.045em; margin: 17px 0 24px -.055em; color: #fff }
+h1 span { margin-left: .025em; color: var(--gold); background: linear-gradient(116deg, #ffc473 18%, #ffa233 95%); background-clip: text; -webkit-text-fill-color: transparent }
 .lede { color: #c6c4c2; font-size: clamp(17px, 1.38vw, 20px); line-height: 1.8; text-wrap: pretty }
 .lede span { display: block }
-.lede:lang(en) { width: min(45%, 485px); line-height: 1.58; letter-spacing: -.012em }
+.lede:lang(en) { width: min(41%, 440px); line-height: 1.58; letter-spacing: -.012em }
 .actions { display: flex; gap: 16px; margin-top: 36px }
 .button { min-height: 54px; border-radius: 10px; padding-inline: 25px; font-size: 17px; font-weight: 620; gap: 11px }
 .primary { background: linear-gradient(110deg,#ffbd66,#ffac41); color: #170f08; box-shadow: inset 0 1px 1px #ffffff40, 0 3px 20px #ffab4014; padding-inline: 30px }
 .primary:hover { background: #ffc878; transform: translateY(-2px) }
 .primary svg { width: 22px; height: 22px; margin-top: -2px }
-.secondary { border: 1px solid #ffffff38; background: #151516d6 }
+.secondary { border: 1px solid #ffffff38; background: #151516 }
 .secondary .arrow { margin-left: 5px; color: #cecdca }
 
 /* Tone preview */
@@ -148,7 +148,7 @@ code { font: inherit }
 footer { display: flex; align-items: center; padding-block: 38px; gap: 30px; color: var(--gray); font-size: 14px }
 footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
 @media (min-width: 1680px) {
-  .art { background-size: 1680px auto; mask-image: linear-gradient(to left, transparent, black 15%, black 85%, transparent), linear-gradient(black 79%, transparent); mask-composite: intersect; width: 1680px; margin: 0 auto }
+  .art { background-size: 1680px auto; mask-image: linear-gradient(to left, transparent, black 15%, black 85%, transparent), linear-gradient(black 79%, transparent); mask-composite: intersect; left: 0; width: 1680px; margin: 0 auto }
 }
 @media (max-width: 1150px) {
   .wrap { width: 88% }
@@ -166,7 +166,7 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .art { background-position: 34% center }
   .intro { padding-block: 74px 88px }
   .lede { width: 54%; font-size: 16px }
-  .lede span { display: inline }
+  .lede:lang(en) span { display: inline }
   .lede:lang(en) { width: 49% }
   .button { padding-inline: 19px; min-height: 50px; font-size: 16px }
   .actions { margin-top: 30px }
@@ -224,32 +224,35 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .note { text-align: left; margin-top: 15px }
   #preview { border-radius: 10px }
   .setup { padding-block: 54px }
-  pre { padding: 18px; line-height: 1.8 }
+  pre { padding: 18px; line-height: 1.8; overflow-x: auto; white-space: pre }
   .terminal > div { padding-inline: 18px; min-height: 50px }
   footer { flex-wrap: wrap; gap: 22px; padding-block: 30px }
   footer .brand { width: 100%; justify-content: start }
 }
 @media (max-width: 600px) {
   .art {
-    background-image: url(assets/guitar.webp); background-position: 76% center; background-size: cover; height: clamp(245px, 60vw, 300px); opacity: 1;
-    mask-image: linear-gradient(black 45%, transparent 100%);
+    left: 0; background-image: url(assets/guitar.webp); background-position: 76% center; background-size: cover; height: clamp(245px, 60vw, 300px); opacity: 1;
+    mask-image: linear-gradient(black 47%, #0003 83%, transparent 100%);
   }
-  .intro { padding-block: clamp(174px, 43vw, 230px) 36px }
-  h1 { font-size: 17.2vw; margin: 9px 0 15px -.045em }
+  .intro { padding-block: clamp(202px, 50vw, 250px) 36px }
+  h1 { font-size: 17.9vw; margin: 9px 0 15px -.045em }
   .eyebrow { font-size: 10px; gap: 8px }
   .lede, .lede:lang(en) { width: auto; font-size: 16px; line-height: 1.7 }
   .lede span { display: block }
+  .lede:lang(zh-CN) { font-size: clamp(14px, 4.35vw, 16px) }
   .actions { margin-top: 23px }
   .button { flex: 1; padding-inline: 9px }
   .player { gap: 10px; padding: 16px 15px 10px; border-radius: 15px }
   .choices button { font-size: 14px; min-height: 40px; padding-inline: 7px }
   .choices svg { display: none }
+  #preview span { opacity: 1; width: 32px; height: 32px; bottom: 8px; right: 8px; border-radius: 7px }
+  #preview span svg { width: 16px; height: 16px }
   .choices { border-bottom: 1px solid var(--line); padding-bottom: 8px }
   #detail { font-size: 15px }
   .setup { padding-block: 46px }
   h2 { font-size: 29px }
   dialog[open] { display: flex; align-items: center; overflow-x: auto }
-  dialog img { width: auto; height: auto; max-width: none; width: 190vw; flex: none }
+  dialog img { width: auto; height: auto; max-width: none; min-width: 190vw; flex: none }
 }
 @media (max-width: 375px) {
   .brand { font-size: 19px }
@@ -260,6 +263,7 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   #play { width: 40px; height: 40px }
   .choices button { font-size: 13px; padding-inline: 6px }
   .button { font-size: 14px }
+  .lede:lang(zh-CN) { font-size: 4.35vw }
   .secondary .arrow { display: none }
   footer { gap: 15px; font-size: 13px }
 }

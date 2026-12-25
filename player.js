@@ -32,7 +32,9 @@ function draw() {
   for (let i = 0; i < columns; i++) {
     const start = Math.floor(i * levels.length / columns);
     const end = Math.floor((i + 1) * levels.length / columns);
-    const level = Math.max(...levels.slice(start, end)) / 100;
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += levels[j];
+    const level = (sum / (end - start) / 100) ** 1.45;
     const height = Math.max(3, level * (h - 2));
     const played = i / columns < progress;
     ctx.fillStyle = played ? '#fff0d9' : 'rgba(255, 173, 70, ' + (.52 + .48 * level) + ')';

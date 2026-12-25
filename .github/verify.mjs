@@ -55,13 +55,14 @@ async function check(width, height, lang) {
   await page.click('#mute');
   await page.click('#play');
   await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3);
-  for (const name of ['dry', 'wet', 'clean', 'crunch', 'lead', 'space', 'bass-di', 'glass', 'heavy', 'swell', 'dual']) {
+  const initialPreset = await page.inputValue('#preset');
+  for (const name of ['dry', 'wet', 'clean', 'crunch', 'lead', 'space', 'strike', 'bass-di', 'glass', 'heavy', 'swell', 'dual']) {
     if (name === 'dry' || name === 'wet') await page.click('#' + name);
     else await page.selectOption('#preset', name);
     await page.waitForFunction(src => {
       const audio = document.querySelector('audio');
       return audio.currentSrc.endsWith(src) && audio.readyState >= 2 && !audio.paused && audio.currentTime > .25;
-    }, (name === 'wet' ? 'strike' : name) + '.mp3');
+    }, (name === 'wet' ? initialPreset : name) + '.mp3');
   }
   await page.click('#play');
   await page.locator('#seek').press('Home');
