@@ -1,10 +1,12 @@
 //! Offline tone matching. The original and the candidate each run through
 //! the complete rack. Only the lightweight EQ search uses a predicted response.
 mod analysis;
+mod listening;
+pub use listening::ListeningSet;
 mod reference;
 use analysis::Spectrum;
 pub use analysis::{align, bands, power, power_db, score, BANDS};
-pub use reference::{match_reference, StrikeCheck, Trial, Validation};
+pub use reference::{match_reference, review_reference, StrikeCheck, Trial, Validation};
 
 use crate::{
     dsp::{locks::Locks, peq::Response},
@@ -154,6 +156,18 @@ pub fn analyze_reference(
 ) -> Result<Report> {
     let (src, goal) = clips(format, dry, reference, 2000)?;
     match_reference(board, format, locks, &src, &goal)
+}
+
+/// Like `analyze_reference`, but also keep the aligned renders for local listening.
+pub fn review_files(
+    board: &Preset,
+    format: Format,
+    locks: Locks,
+    dry: &Path,
+    reference: &Path,
+) -> Result<(Report, ListeningSet)> {
+    let (src, goal) = clips(format, dry, reference, 2000)?;
+    review_reference(board, format, locks, &src, &goal)
 }
 
 fn clips(

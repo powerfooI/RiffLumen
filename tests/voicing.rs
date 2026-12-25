@@ -43,8 +43,8 @@ fn stereo_timing_and_cross_feedback_are_rate_independent() {
 #[test]
 fn all_new_voices_reset_and_stay_finite_at_extreme_settings() {
     for (kind, choice, count) in [
-        (Kind::Stack, 6, 8),
-        (Kind::Speaker, 3, 16),
+        (Kind::Stack, 6, 9),
+        (Kind::Speaker, 3, 17),
         (Kind::StereoDelay, 6, 4),
         (Kind::Voices, 0, 1),
         (Kind::Swell, 0, 1),

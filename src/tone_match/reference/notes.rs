@@ -1,6 +1,6 @@
 use super::{bands, energy, power_db};
 use crate::{
-    preset::{factory, Kind, Pedal, Preset},
+    preset::{factory, Kind, Pedal, Preset, BRIT_STUDIO, STUDIO_4X12},
     Frame,
 };
 use serde::Serialize;
@@ -47,7 +47,7 @@ impl Notes {
 
     // Measure returns only in sustained DI gaps, outside the fades. Require
     // at least 80 ms of evidence and ignore inaudible changes near silence.
-    fn return_level(&self, audio: &[Frame]) -> Option<f32> {
+    pub(super) fn return_level(&self, audio: &[Frame]) -> Option<f32> {
         let (mut notes, mut rests) = (0., 0.);
         let (mut played, mut quiet) = (0, 0);
         let mut start = 0;
@@ -108,7 +108,18 @@ impl Notes {
 // renamed the preset, bypassed the ambience or appended a correction EQ.
 pub(super) fn strike_path(board: &Preset) -> bool {
     let stock = factory(4);
-    let active = |p: &Pedal| p.enabled.then_some(p.kind);
+    // Keep the return and presence checks when substituting the studio head
+    // or cabinet, without applying them to every Stack or Speaker setting.
+    let active = |p: &Pedal| {
+        if !p.enabled {
+            return None;
+        }
+        Some(match p.kind {
+            Kind::Stack if p.values[6] == BRIT_STUDIO => Kind::Brit2204,
+            Kind::Speaker if p.values[3] == STUDIO_4X12 => Kind::V30,
+            kind => kind,
+        })
+    };
     // A nonempty B still mixes in a copy of the input when all its pedals
     // are bypassed. Only ignore bypassed slots on the two serial paths.
     board.lanes[1].is_empty()
@@ -142,6 +153,20 @@ impl StrikeCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn studio_substitutions_preserve_strike_protection() {
+        let mut board = factory(4);
+        board.lanes[0][3] = Pedal::new(Kind::Stack);
+        board.lanes[0][3].set(6, BRIT_STUDIO);
+        assert!(strike_path(&board));
+        board.lanes[0][4] = Pedal::new(Kind::Speaker);
+        assert!(!strike_path(&board));
+        board.lanes[0][4].set(3, STUDIO_4X12);
+        assert!(strike_path(&board));
+        board.lanes[0][3].set(6, 1);
+        assert!(!strike_path(&board));
+    }
 
     #[test]
     fn quiet_gaps_measure_relative_returns_and_require_enough_silence() {

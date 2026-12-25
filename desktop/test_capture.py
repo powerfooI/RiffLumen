@@ -26,6 +26,14 @@ class CaptureTests(unittest.TestCase):
                 with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                     capture.options([str(png), *invalid])
             self.assertEqual(capture.options([str(png), *pair, "--reference", str(track)]).reference, track)
+            preset = Path(folder) / "preset.json"
+            board = ["--preset", str(preset), "--page", "board"]
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                capture.options([str(png), *board])
+            preset.touch()
+            self.assertEqual(capture.options([str(png), *board]).preset, preset)
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                capture.options([str(png), "--preset", str(preset)])
             png.touch()
             with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
                 capture.options([str(png)])

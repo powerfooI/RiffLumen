@@ -56,6 +56,7 @@ impl Studio {
                             cx.notify();
                         }),
                     )
+                    .when(compact, |s| s.gap_1().px_2())
                     .w_full(),
                 )
                 .into_any_element();

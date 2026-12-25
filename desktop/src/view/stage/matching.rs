@@ -239,8 +239,8 @@ impl Studio {
             .child(label(detail, 14., DIM))
             .child(mono(
                 r.text(
-                    "15 s    /    DI + stereo    /    No playback",
-                    "15 秒    /    干声 + 立体声    /    无回放",
+                    "15 s    /    DI + stereo    /    Input only",
+                    "15 秒    /    干声 + 立体声    /    仅采集输入",
                 ),
                 12.,
                 BLUE,
@@ -414,6 +414,13 @@ impl Studio {
     ) -> (Div, Div, &'static str) {
         let r = &self.rig;
         let m = r.match_report();
+        let listening = r.listening();
+        if let (Some(l), Some(v)) = (
+            listening.filter(|l| l.open),
+            m.and_then(|m| m.validation.as_ref()),
+        ) {
+            return self.listening_page(head, l, v, short, cx);
+        }
         let side_b = r.session.side_b();
         let can_apply = m.is_some_and(|v| &v.candidate != r.session.board());
         let usb = r.matching.mode == MatchMode::Usb;
@@ -424,7 +431,19 @@ impl Studio {
         }) && !r.recording()
             && !r.loading();
         let head = head
-            .child(mono(format!("{} Hz", r.session.format().rate), 12., DIM))
+            .when(!short || listening.is_none(), |h| {
+                h.child(mono(format!("{} Hz", r.session.format().rate), 12., DIM))
+            })
+            .when(listening.is_some(), |h| {
+                h.child(action_button(
+                    "listen-match",
+                    Icon::Wave.before(r.text("Listen", "对比试听")),
+                    LILAC,
+                    Action::Stage(Cue::Review(crate::rig::ListenCommand::Panel)),
+                    !r.loading(),
+                    cx,
+                ))
+            })
             .when(m.is_some(), |head| {
                 head.child(ui::button(
                     "copy-match",

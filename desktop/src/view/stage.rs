@@ -1,5 +1,6 @@
 //! Shared navigation, keyboard controls and presentation for performance pages.
 mod compare;
+mod listening;
 mod matching;
 mod scenes;
 mod setlist;

@@ -6,6 +6,7 @@ mod neural;
 pub mod peq;
 pub(crate) mod rig;
 mod router;
+mod studio;
 mod time;
 
 use crate::{
@@ -78,6 +79,7 @@ enum Processor {
     CustomGate(rig::Gate),
     Green(rig::Green),
     Head(Box<rig::Head>),
+    Studio(Box<studio::Head>),
     Dual(time::Dual),
     Stereo(time::Stereo),
     Voices(time::Voices),
@@ -119,6 +121,9 @@ impl Unit {
         let processor = match p.kind {
             CustomGate => Processor::CustomGate(rig::Gate::default()),
             GreenDrive => Processor::Green(rig::Green::new(rate)),
+            Stack if p.values[6] == crate::preset::BRIT_STUDIO => {
+                Processor::Studio(Box::new(studio::Head::new(rate)))
+            }
             Brit2204 | Stack => Processor::Head(Box::new(rig::Head::new(rate))),
             StereoDelay => Processor::Stereo(time::Stereo::new(rate)),
             Voices => Processor::Voices(time::Voices::new(rate)),
@@ -209,6 +214,7 @@ impl Unit {
             Processor::CustomGate(f) => *f = rig::Gate::default(),
             Processor::Green(f) => *f = rig::Green::new(rate),
             Processor::Head(f) => **f = rig::Head::new(rate),
+            Processor::Studio(f) => **f = studio::Head::new(rate),
             Processor::Dual(f) => f.reset(),
             Processor::Stereo(f) => f.reset(),
             Processor::Voices(f) => f.reset(),
@@ -246,6 +252,7 @@ impl Unit {
             Processor::CustomGate(f) => f.run(data, rate, p),
             Processor::Green(f) => f.run(data, rate, p),
             Processor::Head(f) => f.run(data, rate, &self.values),
+            Processor::Studio(f) => f.run(data, &self.values),
             Processor::Dual(f) => f.run(data, rate, &self.values),
             Processor::Stereo(f) => f.run(data, rate, &self.values),
             Processor::Voices(f) => f.run(data, rate, &self.values),

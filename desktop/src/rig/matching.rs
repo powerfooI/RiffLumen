@@ -1,5 +1,7 @@
 //! Keep the measurement separate from both A/B histories until acceptance.
+mod listening;
 use super::*;
+pub use listening::{ListenCommand, Listening};
 use rifflumen::{
     audio::reference::{self, Channels, Progress},
     dsp::locks::Locks,
@@ -39,6 +41,7 @@ pub struct Matching {
     pub dry: Option<PathBuf>,
     pub target: Option<PathBuf>,
     review: Option<(Source, Report)>,
+    pub(super) listening: Option<Listening>,
     pub replay: Option<PathBuf>,
 }
 
@@ -63,6 +66,7 @@ impl Source {
 impl Matching {
     pub(super) fn clear_review(&mut self) {
         self.review = None;
+        self.listening = None;
         self.stop_capture();
     }
     pub(super) fn stop_capture(&mut self) {
@@ -175,7 +179,7 @@ impl Rig {
             let mut pairs = reference_pairs(count, ch.dry);
             let first = pairs.next().unwrap();
             self.matching.pair = pairs.find(|&left| left > ch.left).unwrap_or(first);
-            self.matching.review = None;
+            self.matching.clear_review();
         }
     }
 
@@ -205,7 +209,7 @@ impl Rig {
         } else {
             self.matching.dry = Some(path);
         }
-        self.matching.review = None;
+        self.matching.clear_review();
         self.message.clear();
     }
 
@@ -231,13 +235,19 @@ impl Rig {
             side_b: self.session.side_b(),
             route: self.reference_route(),
         };
-        let complete = |r: &mut Rig, (source, report): (Source, Report)| {
+        let complete = |r: &mut Rig,
+                        (source, report, audio): (
+            Source,
+            Report,
+            Option<tone_match::ListeningSet>,
+        )| {
             if source.current(r) {
                 r.matching.review = Some((source, report));
+                r.matching.listening = audio.map(Listening::new);
             }
             Ok(())
         };
-        self.matching.review = None;
+        self.matching.clear_review();
         self.message.clear();
         let mode = self.matching.mode;
         if mode == MatchMode::Usb {
@@ -256,14 +266,14 @@ impl Rig {
                     let take = reference::capture(&device, fmt.rate, channels, &worker, |msg| {
                         let _ = tx.send(msg);
                     })?;
-                    let report = tone_match::match_reference(
+                    let (report, audio) = tone_match::review_reference(
                         &source.board,
                         fmt,
                         source.locks,
                         &take.dry,
                         &take.reference,
                     )?;
-                    Ok((source, report))
+                    Ok((source, report, Some(audio)))
                 },
                 complete,
             )?;
@@ -278,13 +288,20 @@ impl Rig {
             };
             self.prepare(
                 move |fmt| {
-                    let analyze = if mode == MatchMode::Eq {
-                        tone_match::analyze
+                    if mode == MatchMode::Eq {
+                        let report =
+                            tone_match::analyze(&source.board, fmt, source.locks, &dry, &target)?;
+                        Ok((source, report, None))
                     } else {
-                        tone_match::analyze_reference
-                    };
-                    let report = analyze(&source.board, fmt, source.locks, &dry, &target)?;
-                    Ok((source, report))
+                        let (report, audio) = tone_match::review_files(
+                            &source.board,
+                            fmt,
+                            source.locks,
+                            &dry,
+                            &target,
+                        )?;
+                        Ok((source, report, Some(audio)))
+                    }
                 },
                 complete,
             )
