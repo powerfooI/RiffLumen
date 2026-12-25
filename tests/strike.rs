@@ -20,7 +20,7 @@ fn impulse(kind: Kind, rate: u32, input: Frame, seconds: usize) -> Vec<Frame> {
 fn factory_strike_is_serial_and_macro_targets_are_independent() {
     use Kind::*;
     let mut p = factory(4);
-    assert_eq!((p.input_db, p.level_db), (12, 3));
+    assert_eq!((p.input_db, p.level_db), (18, -4));
     assert_eq!(Pedal::new(DualDelay).values[0], 120);
     assert!(p.lanes[1].is_empty());
     assert_eq!(
@@ -35,15 +35,15 @@ fn factory_strike_is_serial_and_macro_targets_are_independent() {
         [MagicWah]
     );
     assert_eq!(p.lanes[0][2].values, [0, 80, 60]);
-    assert_eq!(p.lanes[0][3].values, [50, 60, 50, 50, 30, 50]);
+    assert_eq!(p.lanes[0][3].values, [50, 60, 50, 40, 45, 50]);
     assert_eq!(
         p.lanes[2][0].values,
-        [170, 30, 13, 40, 10, 10, 400, 10000, 50]
+        [170, 30, 10, 40, 10, 10, 400, 10000, 50]
     );
-    assert_eq!(p.lanes[2][1].values, [60, 45, 18, 75, 50, 50]);
+    assert_eq!(p.lanes[2][1].values, [60, 45, 14, 75, 50, 50]);
     let d = Dials::read(&p);
     assert!(d.drive_percent && d.linked_space);
-    assert_eq!((d.drive, d.tone, d.level), (50, 80, 13));
+    assert_eq!((d.drive, d.tone, d.level), (50, 80, 10));
     Macro::Drive.change(&mut p, Some(2)).unwrap();
     Macro::Tone.change(&mut p, Some(-1)).unwrap();
     assert_eq!(p.lanes[0][3].values[0], 52);
@@ -53,7 +53,7 @@ fn factory_strike_is_serial_and_macro_targets_are_independent() {
     Macro::Space.change(&mut p, None).unwrap();
     assert_eq!(p.lanes[2], factory(4).lanes[2]);
     Macro::Space.change(&mut p, Some(13)).unwrap();
-    assert_eq!(p.lanes[2][1].values[2], 36);
+    assert_eq!(p.lanes[2][1].values[2], 32);
     Macro::Space.change(&mut p, Some(90)).unwrap();
     p.validate().unwrap();
 }

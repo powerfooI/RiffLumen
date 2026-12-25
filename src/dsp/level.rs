@@ -6,6 +6,68 @@ fn decay(rate: f32, ms: f32) -> f32 {
     (-1000. / (ms * rate)).exp()
 }
 
+fn limit_frame(x: &mut Frame, peak: f32, ceiling: f32) -> f32 {
+    if peak <= ceiling {
+        return 1.;
+    }
+    let gain = ceiling / peak;
+    x[0] *= gain;
+    x[1] *= gain;
+    gain
+}
+
+/// Final, stereo-linked protection shared by monitoring and file preview.
+/// Keep this detector separate from the user-configurable Limiter pedal.
+pub(crate) struct OutputLimiter {
+    peak: f32,
+    sustained: f32,
+    release: f32,
+    attack: f32,
+    recovery: f32,
+}
+
+impl OutputLimiter {
+    pub fn new(rate: u32) -> Self {
+        let fs = rate as f32;
+        Self {
+            peak: 0.,
+            sustained: 0.,
+            release: decay(fs, 90.),
+            attack: 1. - decay(fs, 4.),
+            recovery: decay(fs, 1200.),
+        }
+    }
+
+    pub fn protect(&mut self, block: &mut [Frame], master: f32) -> f32 {
+        const CEILING: f32 = 0.891_250_9; // -1 dBFS
+        let max_hold = CEILING * master;
+        let mut minimum = 1_f32;
+        for x in block {
+            let level = x[0].abs().max(x[1].abs());
+            // Repeated peaks >6 dB over the ceiling would let the fast
+            // release bring quiet echoes back up between notes. Follow
+            // their body slowly enough to ignore an isolated pick transient.
+            self.sustained *= self.recovery;
+            if level > 2. * CEILING {
+                self.sustained += self.attack * (level - self.sustained).max(0.);
+            }
+            // Only the extra master boost can be held. Turning it down
+            // hands recovery back to the fast envelope without a gain jump.
+            self.sustained = self.sustained.min(max_hold);
+            self.peak = level.max(self.peak * self.release).max(self.sustained);
+            minimum = minimum.min(limit_frame(x, self.peak, CEILING));
+        }
+        // A long silent stretch must not leave a subnormal detector state.
+        if self.sustained < 1e-15 {
+            self.sustained = 0.;
+        }
+        if self.peak < CEILING {
+            self.peak = 0.;
+        }
+        minimum
+    }
+}
+
 /// Stereo-linked peak detector. Limiter uses zero lookahead and immediate
 /// attack; a common gain envelope preserves the stereo image.
 pub(crate) struct Dynamics {
@@ -26,29 +88,15 @@ impl Dynamics {
             close: decay(fs, 3.),
         }
     }
-    /// Shared final output ceiling (-1 dBFS) and release for live and file audio.
-    pub fn protect(&mut self, block: &mut [Frame]) -> f32 {
-        self.limit(block, 0.891_250_9, 90.)
-    }
-    pub fn limit(&mut self, block: &mut [Frame], ceiling: f32, release_ms: f32) -> f32 {
-        let mut minimum = 1_f32;
-        let release = decay(self.rate, release_ms);
-        for x in block {
-            let peak = x[0].abs().max(x[1].abs());
-            self.peak = peak.max(self.peak * release);
-            if self.peak > ceiling {
-                let g = ceiling / self.peak;
-                minimum = minimum.min(g);
-                x[0] *= g;
-                x[1] *= g;
-            }
-        }
-        minimum
-    }
     pub fn run(&mut self, kind: Kind, block: &mut [Frame], p: [f32; 3]) {
         let threshold = db(p[0]);
         if kind == Kind::Limiter {
-            self.limit(block, threshold, p[1]);
+            let release = decay(self.rate, p[1]);
+            for x in block {
+                let peak = x[0].abs().max(x[1].abs());
+                self.peak = peak.max(self.peak * release);
+                limit_frame(x, self.peak, threshold);
+            }
             return;
         }
         let gate = kind == Kind::Gate;
@@ -181,5 +229,46 @@ impl Drive {
             state.lp += low * (out - state.lp);
             state.lp * trim
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_hold_is_linked_and_only_follows_sustained_master_overload() {
+        for (gain, hot_frames, held) in [(1., 4800, false), (32., 1, false), (32., 4800, true)] {
+            let mut limiter = OutputLimiter::new(48000);
+            let mut hot = vec![[-0.75, 6.]; hot_frames];
+            let reduced = limiter.protect(&mut hot, gain);
+            assert!((reduced * 6. - db(-1.)).abs() < 1e-6);
+            assert!(hot.iter().all(|[l, r]| *l == -0.125 * r));
+
+            let mut tail = vec![[0.1, -0.2]; 14400];
+            limiter.protect(&mut tail, gain);
+            let [l, r] = tail[14399];
+            assert_eq!(l, -0.5 * r);
+            if held {
+                assert!(l < 0.025);
+            } else {
+                assert_eq!(l, 0.1);
+            }
+
+            // Dropping the master back to unity releases the slow hold.
+            let mut normal = vec![[0.2; 2]; 14400];
+            limiter.protect(&mut normal, 1.);
+            assert_eq!(normal[14399], [0.2; 2]);
+        }
+    }
+
+    #[test]
+    fn pedal_limiter_still_uses_its_own_ceiling_and_release() {
+        let mut pedal = Dynamics::new(48000);
+        let mut frames = vec![[0.1; 2]; 9600];
+        frames[..4800].fill([6.; 2]);
+        pedal.run(Kind::Limiter, &mut frames, [-6., 20., 0.]);
+        assert!((frames[4799][0] - db(-6.)).abs() < 1e-6);
+        assert_eq!(frames[9599], [0.1; 2]);
     }
 }

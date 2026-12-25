@@ -101,12 +101,14 @@ fn edits_drag_between_paths_and_reset_in_single_undo_steps() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut r = open(tmp.path());
     let amp = r.selected.unwrap();
-    let before = r.session.board().clone();
+    // STRIKE overrides the amp EQ. Reset restores the pedal defaults.
+    let mut reset = r.session.board().clone();
+    reset.lanes[amp.lane][amp.index] = rifflumen::preset::Pedal::new(Kind::Brit2204);
     r.act(SetValue(0, 62))?;
     r.act(SetValue(1, 50))?;
     let changed = r.session.board().clone();
     r.act(Reset)?;
-    assert_eq!(r.session.board(), &before);
+    assert_eq!(r.session.board(), &reset);
     r.act(Undo)?;
     assert_eq!(r.session.board(), &changed);
     let b = Slot { lane: 1, index: 0 };

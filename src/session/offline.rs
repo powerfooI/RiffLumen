@@ -469,6 +469,34 @@ fn muted_tuner_follows_the_dry_input_and_clears_after_silence() -> Result<()> {
 }
 
 #[test]
+fn boosted_master_keeps_the_tail_below_the_note_and_recovers() {
+    for (rate, size) in [(44100, 64), (48000, 128), (96000, 512)] {
+        let (mut s, mut driver) = start(Preset::empty("Tail"), Format { rate, size });
+        s.set_master_db(30);
+        let mut play = |ms: usize, amplitude: f32| {
+            let block = vec![amplitude; size];
+            let mut last = 0.;
+            for _ in 0..(rate as usize * ms).div_ceil(1000 * size) {
+                let out = driver.block(&block);
+                assert!(out.as_flattened().iter().all(|v| v.abs() <= 0.891_252));
+                last = out[size - 1][0];
+            }
+            last
+        };
+
+        // A sustained note drives the output 17 dB over the ceiling. Its
+        // -20 dB return should still be a quiet echo one beat later.
+        let note = play(300, 0.2);
+        let tail = play(350, 0.02);
+        assert!((note - 0.891_250_9).abs() < 1e-5);
+        assert!(tail / note < 0.16, "tail/note = {}", tail / note);
+        assert!(s.take_levels().unwrap().reduction_db > 16.);
+        play(4000, 0.);
+        assert!((play(10, 0.01) - 0.01 * crate::dsp::db(30.)).abs() < 1e-5);
+    }
+}
+
+#[test]
 fn pre_and_post_peaks_and_calibration_survive_real_processing() -> Result<()> {
     let (s, mut driver) = start(
         Preset::empty("Meter"),

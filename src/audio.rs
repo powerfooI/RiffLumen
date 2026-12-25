@@ -338,7 +338,7 @@ impl Input {
                 crate::dsp::ramp(&mut self.block, self.master, gain);
                 self.master = gain;
                 ctl.protect(&mut self.block, |block| {
-                    self.engine.protect_with_gain(block)
+                    self.engine.protect_with_gain(block, gain)
                 });
                 if self.tx.push_entire_slice(&self.block).is_err() {
                     ctl.overflows.fetch_add(1, Relaxed);

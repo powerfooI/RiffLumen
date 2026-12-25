@@ -16,7 +16,8 @@ use crate::{
     strike::Amp,
     Result,
 };
-pub(crate) use level::Dynamics;
+use level::Dynamics;
+pub(crate) use level::OutputLimiter;
 
 pub type Frame = [f32; 2];
 pub fn db(value: f32) -> f32 {

@@ -1,7 +1,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rifflumen::{
     library,
-    preset::{factory, Kind, Preset},
+    preset::{factory, Kind, Pedal, Preset},
     wav, Format, Rack,
 };
 use rifflumen_ampero::{convert, decode, Asset, Options, Reason, Routing, Status};
@@ -57,11 +57,13 @@ fn write_wave(path: &Path) {
     writer.finalize().unwrap();
 }
 
-// Individual editor exports retain their own tempo and input trim.
+// Individual editor exports keep their own controls and level mapping.
 fn exported_strike() -> Preset {
     let mut preset = factory(4);
     preset.input_db = 0;
-    preset.lanes[2][0].set(0, 120);
+    preset.level_db = 3; // Legacy compensation for an individual export.
+    preset.lanes[0][3] = Pedal::new(Kind::Brit2204);
+    preset.lanes[2] = vec![Pedal::new(Kind::DualDelay), Pedal::new(Kind::Concert)];
     preset
 }
 

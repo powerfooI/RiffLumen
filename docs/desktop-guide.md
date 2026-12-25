@@ -163,7 +163,7 @@ _Click the meters or press F9. Gain controls sit on the left and performance on 
 
 With LIVE on and bypass off, press **G**. Play continuously at your usual strength for three seconds. Review the results, apply one suggestion and measure again. Use `⌘Z` for preset edits. For a locked input, see chapter 09.
 
-> **Sustained gain reduction**　Lower the preset output first. If GR stays high, adding more gain can flatten the attack of a hard-picked note.
+> **Sustained gain reduction**　If you boosted the master, bring it back toward 0 dB first. Lower the preset output if only one preset triggers limiting. Under sustained overload the monitor recovers more slowly to keep echoes from swelling between notes.
 
 [Back to contents](#contents)
 

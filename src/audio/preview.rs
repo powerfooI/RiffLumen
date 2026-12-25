@@ -1,7 +1,7 @@
 //! File playback is clocked by the output device alone. No input stream,
 //! guitar processor or monitor FIFO is needed to listen to a finished take.
 use super::*;
-use crate::dsp::{ramp, Dynamics};
+use crate::dsp::{ramp, OutputLimiter};
 
 pub(crate) struct Preview {
     output: LiveStream,
@@ -15,7 +15,7 @@ pub(crate) struct Preview {
 struct Renderer {
     player: Player,
     block: Vec<Frame>,
-    limiter: Dynamics,
+    limiter: OutputLimiter,
     master: f32,
 }
 
@@ -35,7 +35,7 @@ impl Sink for Renderer {
                 ctl.failed.store(true, Relaxed);
                 return;
             }
-            ctl.protect(block, |b| self.limiter.protect(b));
+            ctl.protect(block, |b| self.limiter.protect(b, gain));
             for (frame, sample) in chunk.chunks_exact_mut(channels).zip(block) {
                 index += 1;
                 route.write(frame, *sample, index as f32 / frames as f32);
@@ -55,7 +55,7 @@ impl Preview {
         let slot = Arc::new(AtomicCell::new(Some(Box::new(Renderer {
             player,
             block: vec![[0.; 2]; format.size],
-            limiter: Dynamics::new(format.rate),
+            limiter: OutputLimiter::new(format.rate),
             master: 0.,
         }))));
         let cb = Callback::new(&slot, first);
