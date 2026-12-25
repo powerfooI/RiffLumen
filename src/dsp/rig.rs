@@ -5,17 +5,17 @@ use crate::{crunch::Biquad, strike::Peak};
 use std::f32::consts::TAU;
 
 #[derive(Default, Clone, Copy)]
-struct Low(f32);
+pub(super) struct Low(f32);
 impl Low {
-    fn tick(&mut self, x: f32, pole: f32) -> f32 {
+    pub(super) fn tick(&mut self, x: f32, pole: f32) -> f32 {
         self.0 += pole * (x - self.0);
         self.0
     }
-    fn high(&mut self, x: f32, pole: f32) -> f32 {
+    pub(super) fn high(&mut self, x: f32, pole: f32) -> f32 {
         x - self.tick(x, pole)
     }
 }
-fn pole(rate: f32, hz: f32) -> f32 {
+pub(super) fn pole(rate: f32, hz: f32) -> f32 {
     1. - (-TAU * hz / rate).exp()
 }
 
@@ -253,6 +253,9 @@ impl CabFilter {
 // Generate a short cabinet or instrument-body impulse off the audio thread.
 // The resonant frequencies, damping and reflection paths are original models.
 pub(super) fn speaker(rate: u32, p: &[i16]) -> Vec<f32> {
+    if p[3] == crate::preset::STUDIO_4X12 {
+        return super::studio::cabinet(rate, p[4] as usize, p[5] as usize);
+    }
     placed_speaker(rate, p[3] as usize, p[4] as usize, p[5] as f32 * 0.08)
 }
 

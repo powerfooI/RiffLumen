@@ -20,12 +20,15 @@ def options(argv=None):
                         default="setup")
     parser.add_argument("--lang", choices=["zh", "en"], default="en")
     parser.add_argument("--compact", action="store_true")
+    parser.add_argument("--preset", type=Path, help="local preset for --page board")
     parser.add_argument("--track", type=Path)
     parser.add_argument("--reference", type=Path, help="target WAV for --page match")
     parser.add_argument("--cue", type=float, help="position in seconds in --track")
     args = parser.parse_args(argv)
     if args.png.suffix.lower() != ".png" or args.png.exists():
         parser.error("choose a new .png file")
+    if args.preset and (args.page != "board" or not args.preset.is_file()):
+        parser.error("choose an existing preset for --page board")
     if args.page in ("match", "listen", "blind"):
         if (not args.track or not args.track.is_file() or not args.reference
                 or not args.reference.is_file() or args.cue is not None):
@@ -125,6 +128,8 @@ def main():
         env = {k: v for k, v in os.environ.items() if not k.startswith("RL_")}
         env.update(RL_HOME=str(work / "library"), RL_PAGE=args.page, RL_LANG=args.lang,
                    RL_PNG=str(png))
+        if args.preset:
+            env["RL_PRESET"] = str(args.preset.resolve())
         if args.track:
             env["RL_TRACK"] = str(args.track.resolve())
         if args.reference:

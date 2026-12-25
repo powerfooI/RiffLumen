@@ -13,7 +13,11 @@ pub fn run() -> Result<()> {
         "en" => Language::English,
         _ => return Err("Unknown language".into()),
     };
-    let mut session = Session::new(factory(4), rig::FORMAT, 0, vec![], vec![]);
+    let board = match std::env::var_os("RL_PRESET") {
+        Some(path) => library::load(&PathBuf::from(path))?,
+        None => factory(4),
+    };
+    let mut session = Session::new(board, rig::FORMAT, 0, vec![], vec![]);
     if let Some(path) = std::env::var_os("RL_TRACK")
         .filter(|_| std::env::var_os("RL_REFERENCE").is_none())
         .map(PathBuf::from)

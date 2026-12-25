@@ -68,6 +68,10 @@ const FEEDBACK: Parameter = param("Feedback", "%", 0, 85, 28, 1);
 const RELEASE: Parameter = param("Release", "ms", 10, 600, 120, 5);
 const THRESHOLD: Parameter = param("Threshold", "dB", -80, 0, -52, 1);
 
+// Stable selector indices on disk. Append new voices after existing ones.
+pub(crate) const BRIT_STUDIO: i16 = 8;
+pub(crate) const STUDIO_4X12: i16 = 16;
+
 // Single source of truth for value ranges, defaults, editor and MIDI labels.
 macro_rules! catalog {
     ($($kind:ident => $name:literal [$($param:expr),*]),* $(,)?) => {
@@ -130,9 +134,9 @@ catalog! {
     Concert => "Concert" [param("Pre Delay","ms",0,300,60,1),pct("Decay",45),pct("Mix",18),
         pct("Low Damp",75),pct("Hi Damp",50),pct("Mod",50)],
     Stack => "Amp Stack" [pct("Gain",35),pct("Presence",50),pct("Master",50),
-        pct("Bass",50),pct("Middle",50),pct("Treble",50),param("Voice","",0,7,1,1)],
+        pct("Bass",50),pct("Middle",50),pct("Treble",50),param("Voice","",0,BRIT_STUDIO,1,1)],
     Speaker => "Speaker" [pct("Volume",50),param("Low Cut","Hz",19,2000,19,1),
-        param("High Cut","Hz",2000,20001,20001,1),param("Cabinet","",0,15,2,1),
+        param("High Cut","Hz",2000,20001,20001,1),param("Cabinet","",0,STUDIO_4X12,2,1),
         param("Mic","",0,3,0,1),param("Position","",0,5,0,1)],
     StereoDelay => "Stereo Delay" [param("Time L","ms",10,2000,500,1),param("Feedback","%",0,90,28,1),pct("Mix",18),
         param("Time R","ms",10,2000,375,1),pct("Tone",70),pct("Mod",0),param("Mode","",0,3,0,1),pct("Level",50)],
@@ -161,7 +165,15 @@ impl Kind {
     pub fn choices(self, param: usize) -> &'static [&'static str] {
         match (self, param) {
             (Self::Stack, 6) => &[
-                "British", "Clean", "Chime", "Vintage", "Hot", "Modern", "Bass", "Jazz",
+                "British",
+                "Clean",
+                "Chime",
+                "Vintage",
+                "Hot",
+                "Modern",
+                "Bass",
+                "Jazz",
+                "Brit Studio",
             ],
             (Self::Speaker, 3) => &[
                 "1x10",
@@ -180,6 +192,7 @@ impl Kind {
                 "Concert",
                 "Mandolin",
                 "Upright",
+                "Studio 4x12",
             ],
             (Self::Speaker, 4) => &["Dynamic", "Ribbon", "Condenser", "Room"],
             (Self::Speaker, 5) => &["Center", "Cap", "Cone", "Edge", "Off axis", "Far"],
