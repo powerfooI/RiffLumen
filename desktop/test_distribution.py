@@ -64,7 +64,7 @@ class DistributionTests(unittest.TestCase):
             self.assertIn("execute", run.call_args_list[3].args[0])
 
     def test_rehearsal_never_notarizes_and_signed_archive_uses_stapled_app(self):
-        for identity in (None, "identity"):
+        for identity, local in [(None, False), ("identity", False), ("identity", True)]:
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 app = root / "RiffLumen.app"
@@ -87,15 +87,30 @@ class DistributionTests(unittest.TestCase):
                         audit.append(".dmg")
 
                 with patch.object(distribute, "run", run), patch.object(distribute, "archive", archive), \
-                        patch.object(signing, "sign"), patch.object(signing, "notarize", notarize), \
-                        patch.object(signing, "validate_ticket"), patch.object(distribute, "verify_image"), \
+                        patch.object(signing, "sign") as sign, patch.object(signing, "notarize", notarize), \
+                        patch.object(signing, "validate_ticket") as ticket, patch.object(distribute, "verify_image") as image, \
                         patch.object(distribute.release, "verify"):
-                    result = distribute.package(app, root, "0.2.0", identity, [])
-                if identity:
+                    result = distribute.package(app, root, "0.2.0", identity,
+                                                None if local else [], local_only=local)
+                if local:
+                    ticket.assert_not_called()
+                    self.assertFalse(image.call_args.args[-1])
+                    self.assertEqual(len(sign.call_args_list), 2)
+                    for call in sign.call_args_list:
+                        self.assertFalse(call.kwargs["timestamp"])
+                        self.assertEqual(call.args[1], identity)
+                if identity and not local:
                     self.assertEqual(audit, [".zip", "staple .app", ".zip", ".dmg", "staple .dmg"])
                 else:
                     self.assertEqual(audit, [".zip", ".dmg"])
-                self.assertEqual("-local" in (result / "SHA256SUMS").read_text(), identity is None)
+                self.assertEqual("-local" in (result / "SHA256SUMS").read_text(), identity is None or local)
+
+    @patch.object(subprocess, "run")
+    def test_no_secure_timestamp_for_local_only(self, run):
+        signing.sign(Path("RiffLumen.app"), "identity", timestamp=False)
+        self.assertIn("--timestamp=none", run.call_args_list[0].args[0])
+        with self.assertRaises(ValueError):
+            distribute.package(None, None, "0.3.2", "identity", ["--profile"], local_only=True)
 
     def test_notice_contains_source_and_excludes_local_paths(self):
         package = {"name": "example", "version": "1.2.3", "source": "registry",

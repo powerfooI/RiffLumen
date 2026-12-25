@@ -1,5 +1,5 @@
 use super::*;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 struct Route {
@@ -21,11 +21,24 @@ pub(super) struct Watch {
     last: Option<(Instant, (usize, usize))>,
     retry: Option<(Instant, u8)>,
     clock: Option<Instant>,
+    wall: Option<SystemTime>,
+    preview: bool,
+    pub(super) exhausted: bool,
 }
 impl Watch {
-    fn stalled(&mut self, now: Instant, current: (usize, usize)) -> bool {
+    fn stalled(&mut self, now: Instant, wall: SystemTime, current: (usize, usize)) -> bool {
+        // Instant may pause during system sleep. Recheck the device clock
+        // immediately on a long wall gap, but keep a healthy stream running.
+        let wake = self
+            .wall
+            .replace(wall)
+            .and_then(|last| wall.duration_since(last).ok())
+            .is_some_and(|gap| gap >= Duration::from_secs(5));
+        if wake {
+            self.clock = None;
+        }
         if let Some((then, previous)) = self.last {
-            if now.duration_since(then) < Duration::from_secs(2) {
+            if !wake && now.duration_since(then) < Duration::from_secs(2) {
                 return false;
             }
             if previous.0 == current.0 || previous.1 == current.1 {
@@ -42,6 +55,8 @@ impl Hub {
     }
     pub(crate) fn reset_watch(&mut self) {
         self.watch = Watch::default();
+        self.signals = Default::default();
+        self.last_signal = None;
     }
 }
 impl Rig {
@@ -105,6 +120,7 @@ impl Rig {
 
     pub(super) fn scan_devices(&mut self) -> Result<()> {
         self.session.refresh_devices(false)?;
+        self.calibration = Calibration::Idle;
         self.hub.reset_watch();
         self.message = self
             .text(
@@ -124,27 +140,29 @@ impl Rig {
             return Ok(true);
         }
         let progress = self.session.stream_progress();
+        let preview = !self.session.is_monitoring();
         let watch = &mut self.hub.watch;
         let mut lost = false;
         if let Some(current) = progress {
             watch.retry = None;
-            lost = watch.stalled(now, current);
+            lost = watch.stalled(now, SystemTime::now(), current);
             if watch.clock.is_none_or(|t| now >= t) {
                 watch.clock = Some(now + Duration::from_secs(4));
                 let s = &self.session;
                 let different = |rate: u32| rate != s.format().rate;
                 lost |= s
                     .outputs()
-                    .get(s.output().index)
+                    .get(s.output().committed().0)
                     .and_then(|d| d.nominal_rate(false))
                     .is_some_and(different)
                     || (s.is_monitoring()
                         && s.inputs()
-                            .get(s.input().index)
+                            .get(s.input().committed().0)
                             .and_then(|d| d.nominal_rate(true))
                             .is_some_and(different));
             }
         } else {
+            watch.wall = None;
             watch.last = None;
             watch.clock = None;
         }
@@ -155,22 +173,31 @@ impl Rig {
         };
         // Output-only previews drain the last device buffer in Session::poll.
         // Preserve file errors instead of treating them as disconnected devices.
+        let read_error = status.as_ref().is_err_and(|e| {
+            matches!(
+                e.downcast_ref::<rifflumen::Diagnostic>(),
+                Some(rifflumen::Diagnostic::TrackRead)
+            )
+        });
         if self.hub.listening.is_some()
             && !lost
-            && (status.as_ref().is_err_and(|e| {
-                matches!(
-                    e.downcast_ref::<rifflumen::Diagnostic>(),
-                    Some(rifflumen::Diagnostic::TrackRead)
-                )
-            }) || (status.is_ok()
-                && !self.session.is_playing()
-                && (self.session.is_monitoring() || !self.session.has_audio_output())))
+            && (read_error
+                || (status.is_ok()
+                    && !self.session.is_playing()
+                    && (self.session.is_monitoring() || !self.session.has_audio_output())))
         {
             self.stop_sample()?;
             return status.map(|_| true);
         }
-        if lost || (progress.is_some() && status.is_err() && !self.session.has_audio_output()) {
+        if lost
+            || (progress.is_some()
+                && status.is_err()
+                && !read_error
+                && !self.session.has_audio_output())
+        {
+            self.calibration = Calibration::Idle;
             self.hub.watch = Watch {
+                preview,
                 retry: Some((now + Duration::from_secs(1), 15)),
                 ..Default::default()
             };
@@ -188,21 +215,33 @@ impl Rig {
         if let Some((next, left)) = watch.retry {
             if now >= next && !self.loading() && !self.session.has_audio_output() {
                 self.hub.watch.retry = None;
-                if self.session.refresh_devices(true).unwrap_or(false) {
-                    self.message = self
-                        .text(
-                            "Route restored. Check the format before resuming.",
-                            "已找回原设备，请核对音频格式后恢复监听。",
+                let restored = if self.hub.watch.preview {
+                    self.session.recover_preview_output()
+                } else {
+                    self.session.refresh_devices(true)
+                };
+                if restored.unwrap_or(false) {
+                    self.message = if self.hub.watch.preview {
+                        self.text(
+                            "Output restored. Press Play to resume.",
+                            "已找回输出设备，按播放继续。",
                         )
-                        .into();
+                    } else {
+                        self.text(
+                            "Devices restored. Press Space to monitor.",
+                            "已找回原设备，按空格恢复监听。",
+                        )
+                    }
+                    .into();
                 } else if left > 1 {
                     self.hub.watch.retry = Some((now + Duration::from_secs(2), left - 1));
                     return Ok(false);
                 } else {
+                    self.hub.watch.exhausted = true;
                     self.message = self
                         .text(
-                            "Reconnect your interface and rescan.",
-                            "请重新连接声卡并刷新设备。",
+                            "Check your devices and sample rate, then rescan.",
+                            "请核对声卡连接与采样率，再刷新设备。",
                         )
                         .into();
                 }
@@ -219,9 +258,15 @@ mod tests {
     fn either_frozen_callback_is_detected_but_sleep_with_progress_is_fine() {
         let mut watch = Watch::default();
         let now = Instant::now();
-        assert!(!watch.stalled(now, (12, 14)));
-        assert!(!watch.stalled(now + Duration::from_millis(200), (12, 14)));
-        assert!(!watch.stalled(now + Duration::from_secs(500), (14, 15)));
-        assert!(watch.stalled(now + Duration::from_secs(503), (14, 90)));
+        let wall = SystemTime::now();
+        let soon = now + Duration::from_millis(200);
+        assert!(!watch.stalled(now, wall, (12, 14)));
+        assert!(!watch.stalled(soon, wall, (12, 14)));
+        watch.clock = Some(now + Duration::from_secs(4));
+        let wake = wall + Duration::from_secs(500);
+        assert!(!watch.stalled(soon, wake, (14, 15)));
+        assert!(watch.clock.is_none());
+        assert!(watch.stalled(now + Duration::from_secs(3), wake, (14, 90)));
+        assert!(watch.stalled(soon, wake + Duration::from_secs(8), (15, 15)));
     }
 }

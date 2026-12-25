@@ -104,6 +104,9 @@ fn measure(mode: &str, dry: &Path) -> Result<()> {
     let mut times = Vec::with_capacity(BLOCKS);
     let mut peak = 0f32;
     let mut max_cpu = 0f64;
+    // Pair the worst wall time with CPU from that very callback. The two
+    // maxima need not belong to the same block when the thread is preempted.
+    let mut worst = (0f64, 0f64);
     let mut cpu_late = 0;
     let cpu = usage()?.0;
     let start = Instant::now();
@@ -118,8 +121,12 @@ fn measure(mode: &str, dry: &Path) -> Result<()> {
         let before = thread_us()?;
         let now = Instant::now();
         let audio = driver.block(&[0.; SIZE]);
-        times.push(now.elapsed().as_secs_f64() * 1e6);
+        let elapsed = now.elapsed().as_secs_f64() * 1e6;
         let used = thread_us()? - before;
+        times.push(elapsed);
+        if elapsed > worst.0 {
+            worst = (elapsed, used);
+        }
         max_cpu = max_cpu.max(used);
         cpu_late += usize::from(used > PERIOD * 1e6);
         for v in audio.as_flattened() {
@@ -135,9 +142,9 @@ fn measure(mode: &str, dry: &Path) -> Result<()> {
     let p99 = times[BLOCKS * 99 / 100];
     let late = times.iter().filter(|&&v| v > PERIOD * 1e6).count();
     println!(
-        "{mode:>9}  {setup:8.2}  {:6.2}  {rss:8.2}  {p99:8.2}  {:8.2}  {max_cpu:10.2}  {late:4} {cpu_late:4} / {BLOCKS}",
+        "{mode:>9}  {setup:8.2}  {:6.2}  {rss:8.2}  {p99:8.2}  {:8.2}  {max_cpu:10.2}  {:11.2}  {late:4} {cpu_late:4} / {BLOCKS}",
         (end - cpu) / wall * 100.,
-        times[BLOCKS - 1]
+        worst.0, worst.1
     );
     if !s.is_playing()
         || peak == 0.
@@ -160,7 +167,7 @@ fn main() -> Result<()> {
         return measure(&mode.to_string_lossy(), Path::new(path));
     }
     println!(
-        "     mode  ready_ms  CPU_%  peak_MiB    p99_us    max_us  max_cpu_us  wall  cpu / total"
+        "     mode  ready_ms  CPU_%  peak_MiB    p99_us    max_us  max_cpu_us  cpu_at_max  wall  cpu / total"
     );
     for seconds in [30, 180] {
         let tmp = tempfile::tempdir()?;

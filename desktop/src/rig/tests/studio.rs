@@ -2,6 +2,36 @@ use super::*;
 use crate::rig::Command as Cmd;
 use std::fs;
 
+#[cfg(feature = "profiling")]
+#[test]
+fn setup_follows_monitor_mute_bypass_and_stop() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Action::Hub(Cmd::Show(Panel::Setup)))?;
+    assert_eq!(r.sound_status(), Sound::Input);
+    r.act(Listen)?;
+    assert!(!r.session.is_monitoring());
+    let mut driver = r.session.start_offline()?;
+    assert_eq!(r.sound_status(), Sound::Quiet);
+    r.act(Bypass)?;
+    for _ in 0..8 {
+        driver.block(&[0.05; 128]);
+    }
+    let levels = r.session.take_levels();
+    assert!(r.observe_setup(levels));
+    assert!(!r.observe_setup(levels));
+    assert_eq!(r.sound_status(), Sound::Bypass);
+    r.act(Mute)?;
+    assert_eq!(r.sound_status(), Sound::Muted);
+    r.act(Mute)?;
+    r.act(Bypass)?;
+    assert_eq!(r.sound_status(), Sound::Signal);
+    r.session.stop()?;
+    r.observe_setup(None);
+    assert_eq!(r.sound_status(), Sound::Input);
+    Ok(())
+}
+
 #[test]
 fn corrupt_preferences_are_not_replaced_and_probe_requires_confirmation() -> Result<()> {
     let dir = tempfile::tempdir()?;

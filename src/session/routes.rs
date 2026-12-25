@@ -82,32 +82,64 @@ impl Selection {
     }
 }
 
+// Match identity before checking capability. Duplicate IDs remain ambiguous
+// even when only one endpoint advertises the requested format.
+fn locate<'a>(
+    id: &str,
+    channel: usize,
+    input: bool,
+    devices: impl Iterator<Item = (Option<&'a str>, usize, bool)>,
+) -> Option<Selection> {
+    let mut matches = devices
+        .enumerate()
+        .filter(|(_, (key, _, _))| *key == Some(id));
+    let (index, (_, channels, compatible)) = matches.next()?;
+    let count = if input {
+        channels
+    } else {
+        channels.div_ceil(2)
+    };
+    (matches.next().is_none() && compatible && channel < count)
+        .then(|| Selection::new(index, channel))
+}
+
 impl Session {
-    /// A refresh must never replace a working stream. Auto recovery only
-    /// accepts the original pair, even if the system default has changed.
+    /// Manual refresh may expose incompatible devices for format editing.
+    /// Automatic recovery commits only a complete, compatible route.
     pub fn refresh_devices(&mut self, require_same: bool) -> Result<bool> {
+        self.rescan(require_same, true)
+    }
+
+    /// An interrupted file preview needs only its original output. A missing
+    /// input is left unselected, never replaced with the system microphone.
+    pub fn recover_preview_output(&mut self) -> Result<bool> {
+        self.rescan(true, false)
+    }
+
+    fn rescan(&mut self, require_same: bool, monitor: bool) -> Result<bool> {
         if self.has_audio_output() {
             return Err("Stop audio before rescanning".into());
         }
         let (inputs, outputs) = crate::audio::devices()?;
-        let locate = |old: &[Endpoint], sel: &Selection, new: &[Endpoint], input: bool| {
+        let resolve = |old: &[Endpoint], sel: &Selection, new: &[Endpoint], input: bool| {
             let (index, ch) = sel.committed();
             let id = old.get(index)?.hardware_id()?;
-            let mut matches = new
-                .iter()
-                .enumerate()
-                .filter(|(_, d)| d.hardware_id() == Some(id));
-            let (i, d) = matches.next()?;
-            let n = if input {
-                d.channels
-            } else {
-                d.channels.div_ceil(2)
-            };
-            (matches.next().is_none() && ch < n).then(|| Selection::new(i, ch))
+            locate(
+                id,
+                ch,
+                input,
+                new.iter().map(|d| {
+                    let compatible = !require_same
+                        || (input && !monitor)
+                        || (d.discovered_rate == self.format.rate
+                            && d.supports(self.format) != Some(false));
+                    (d.hardware_id(), d.channels, compatible)
+                }),
+            )
         };
-        let i = locate(&self.inputs, &self.input, &inputs, true);
-        let o = locate(&self.outputs, &self.output, &outputs, false);
-        let same = i.is_some() && o.is_some();
+        let i = resolve(&self.inputs, &self.input, &inputs, true);
+        let o = resolve(&self.outputs, &self.output, &outputs, false);
+        let same = (!monitor || i.is_some()) && o.is_some();
         if require_same && !same {
             return Ok(false);
         }
@@ -181,6 +213,19 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recovery_requires_unique_id_valid_channels_and_compatible_format() {
+        let a = (Some("a"), 8, true);
+        let b = (Some("b"), 3, true);
+        let found = locate("a", 6, true, [b, a].into_iter()).unwrap();
+        assert_eq!(found.committed(), (1, 6));
+        assert!(locate("a", 6, true, [b].into_iter()).is_none());
+        assert!(locate("a", 6, true, [a, a].into_iter()).is_none());
+        assert!(locate("a", 6, true, [(a.0, 2, true)].into_iter()).is_none());
+        assert!(locate("a", 6, true, [(a.0, 8, false)].into_iter()).is_none());
+        assert!(locate("b", 1, false, [b].into_iter()).is_some());
+        assert!(locate("b", 2, false, [b].into_iter()).is_none());
+    }
     #[test]
     fn rapid_device_changes_skip_intermediate_devices_and_keep_live_channel() {
         let mut input = Selection::new(0, 7);

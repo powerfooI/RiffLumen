@@ -13,6 +13,7 @@ use std::{
 };
 
 type Sample = [f32; 6];
+const PAGE: usize = 512;
 
 #[derive(Clone)]
 pub struct Faders {
@@ -53,7 +54,7 @@ impl LiveMix {
         let rate = input.rate;
         let len = input.len as usize;
         let ahead = (rate as usize).div_ceil(2);
-        let mut window = vec![[0.; 6]; len.min(2 * ahead + 2)];
+        let mut window = vec![[0.; 6]; len.min(2 * ahead + 2 + PAGE)];
         let loaded = (ahead + 2).min(len);
         for frame in &mut window[..loaded] {
             *frame = input.next(true)?;
@@ -74,7 +75,7 @@ impl LiveMix {
                         if tx.is_abandoned() {
                             return;
                         }
-                        let n = left.min(512);
+                        let n = left.min(PAGE);
                         let Ok(mut page) = tx.write_chunk(n) else {
                             thread::sleep(Duration::from_millis(10));
                             continue;
@@ -144,15 +145,22 @@ impl LiveMix {
             }
             let end = (index + self.ahead + 2).min(self.len);
             while self.loaded < end {
-                let Ok(frame) = self.frames.pop() else {
+                // One cursor publication per page. The extra page in the
+                // window keeps the oldest negative offset alive across wrap.
+                let slot = self.loaded % self.window.len();
+                let count = PAGE
+                    .min(self.len - self.loaded)
+                    .min(self.window.len() - slot);
+                let (read, _) = self
+                    .frames
+                    .pop_partial_slice(&mut self.window[slot..slot + count]);
+                if read.is_empty() {
                     if self.frames.is_abandoned() && self.frames.is_empty() {
                         return Err(());
                     }
                     return Ok(true);
-                };
-                let slot = self.loaded % self.window.len();
-                self.window[slot] = frame;
-                self.loaded += 1;
+                }
+                self.loaded += read.len();
             }
             let fade = (i + 1) as f32 * inv;
             let at = |pos| {

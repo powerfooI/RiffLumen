@@ -2,6 +2,7 @@
 //! The writer owns both WAV handles. Stopping drains the final block and
 //! explicitly finalizes both headers, including on device shutdown.
 pub mod recovery;
+mod space;
 use crate::{wav::float_spec, Frame, Result};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
@@ -16,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Sample {
     dry: f32,
     wet: Frame,
@@ -67,15 +68,17 @@ impl Capture {
         }
         self.state.writing.store(true, SeqCst);
         if self.state.active.load(SeqCst) {
-            if self.tx.slots() >= dry.len() {
-                for (i, (a, b)) in dry.iter().zip(wet).enumerate() {
-                    let _ = self.tx.push(Sample {
-                        dry: a[0],
-                        wet: *b,
+            if let Ok(mut block) = self.tx.write_chunk(dry.len()) {
+                let (first, second) = block.as_mut_slices();
+                for (i, sample) in first.iter_mut().chain(second).enumerate() {
+                    *sample = Sample {
+                        dry: dry[i][0],
+                        wet: wet[i],
                         backing: backing[i],
                         rhythm: rhythm[i][0],
-                    });
+                    };
                 }
+                block.commit_all();
             } else {
                 self.state.lost.fetch_add(dry.len(), SeqCst);
             }
@@ -97,13 +100,14 @@ fn drain(
     mut dry: Writer,
     mut wet: Writer,
     mut layers: Option<Writer>,
-) -> Result<usize> {
+    mut check: impl FnMut(usize) -> Result<()>,
+) -> Result<(usize, Result<()>)> {
     let mut count = 0;
     // Checkpoint on the disk writer only. Bounded header staleness also
     // keeps long takes playable if the process is killed before finalization.
     let period = (dry.spec().sample_rate / 2).max(1) as usize;
     let mut checkpoint = period;
-    loop {
+    let status = 'write: loop {
         while let Ok(s) = queue.pop() {
             dry.write_sample(s.dry)?;
             wet.write_sample(s.wet[0])?;
@@ -120,20 +124,23 @@ fn drain(
                 if let Some(w) = &mut layers {
                     w.flush()?;
                 }
+                if let Err(limit) = check(count) {
+                    break 'write Err(limit);
+                }
                 checkpoint += period;
             }
         }
         if !state.active.load(SeqCst) && !state.writing.load(SeqCst) && queue.is_empty() {
-            break;
+            break Ok(());
         }
         thread::sleep(Duration::from_millis(5));
-    }
+    };
     dry.finalize()?;
     wet.finalize()?;
     if let Some(w) = layers {
         w.finalize()?;
     }
-    Ok(count)
+    Ok((count, status))
 }
 impl Recorder {
     pub fn running(&self) -> bool {
@@ -147,10 +154,22 @@ impl Recorder {
     }
     /// Optional guide tracks share the recording clock, including seeks and speed changes.
     pub fn start_with_layers(&mut self, folder: &Path, include: bool) -> Result<Take> {
+        let (dir, rate) = (folder.to_owned(), self.rate);
+        self.start_checked(folder, include, move |frames| {
+            space::check(&dir, rate, include, frames)
+        })
+    }
+    fn start_checked(
+        &mut self,
+        folder: &Path,
+        include: bool,
+        mut check: impl FnMut(usize) -> Result<()> + Send + 'static,
+    ) -> Result<Take> {
         if self.running() {
             return Err("Already recording".into());
         }
         fs::create_dir_all(folder)?;
+        check(0)?;
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_millis();
@@ -199,10 +218,13 @@ impl Recorder {
         state.lost.store(0, SeqCst);
         state.active.store(true, SeqCst);
         self.thread = Some(thread::spawn(move || {
-            let result = drain(&mut rx, &state, dry, wet, layers).and_then(|count| {
-                journal.finish()?;
-                Ok(count)
-            });
+            let result =
+                drain(&mut rx, &state, dry, wet, layers, check).and_then(|(count, status)| {
+                    // A controlled stop produced complete WAVs. A write or finalize
+                    // error skips this path so recovery can still find the journal.
+                    journal.finish()?;
+                    status.map(|_| count)
+                });
             state.active.store(false, SeqCst);
             (rx, result)
         }));
@@ -232,6 +254,31 @@ impl Drop for Recorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn low_space_preflight_creates_nothing_and_late_stop_leaves_a_playable_pair() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (mut recorder, mut capture) = pair(8000);
+        assert!(recorder
+            .start_checked(dir.path(), true, |_| Err("full".into()))
+            .is_err());
+        assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+        let take = recorder.start_checked(dir.path(), true, |n| {
+            if n == 0 {
+                Ok(())
+            } else {
+                Err("full".into())
+            }
+        })?;
+        let signal = vec![[0.25; 2]; 4096];
+        capture.send(&signal, &signal, &signal, &signal);
+        assert_eq!(recorder.stop().unwrap_err().to_string(), "full");
+        assert!(!recovery::pending(&take.dry));
+        for path in [take.dry.with_extension("rlback"), take.dry, take.wet] {
+            assert_eq!(hound::WavReader::open(path)?.duration(), 4000);
+        }
+        Ok(())
+    }
 
     #[test]
     fn overflow_reports_dropped_frames_and_finalizes_both_files() -> Result<()> {

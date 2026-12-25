@@ -1,0 +1,52 @@
+// Compiled as the profile entry point only in the disposable capture workspace.
+use super::*;
+use rifflumen::{practice::Track, preset::factory, session::Session};
+use std::sync::atomic::AtomicUsize;
+
+pub(crate) static METER_DRAWS: AtomicUsize = AtomicUsize::new(0);
+
+pub fn run() -> Result<()> {
+    let home = PathBuf::from(std::env::var_os("RL_HOME").ok_or("Missing capture directory")?);
+    library::initialize(&home)?;
+    let language = match std::env::var("RL_LANG")?.as_str() {
+        "zh" => Language::Chinese,
+        "en" => Language::English,
+        _ => return Err("Unknown language".into()),
+    };
+    let mut session = Session::new(factory(4), rig::FORMAT, 0, vec![], vec![]);
+    if let Some(path) = std::env::var_os("RL_TRACK").map(PathBuf::from) {
+        let audio = Track::load(&path, false)?;
+        session.cue_project(path, audio)?;
+    }
+    if let Ok(cue) = std::env::var("RL_CUE") {
+        session.cue(cue.parse()?)?;
+    }
+    let mut rig = Rig::attach(session, home, Some(language), true);
+    use rig::{Command::Show, Panel};
+    match std::env::var("RL_PAGE")?.as_str() {
+        "setup" => rig.act(Action::Hub(Show(Panel::Setup)))?,
+        "settings" => rig.act(Action::Hub(Show(Panel::Settings)))?,
+        "recovery" => rig.act(Action::Hub(Show(Panel::Recovery)))?,
+        "practice" => rig.act(Action::Practice)?,
+        "board" => {}
+        _ => return Err("Unknown page".into()),
+    }
+    Application::new()
+        .with_assets(rifflumen_ui::BrandAssets)
+        .run(move |cx| {
+            let window = open_studio(cx, rig, false);
+            cx.spawn(async move |cx| {
+                Timer::after(Duration::from_millis(350)).await;
+                if let Err(error) = gpui::AnyWindowHandle::from(window).update(cx, |_, w, cx| {
+                    w.draw(cx).clear();
+                    w.present();
+                }) {
+                    eprintln!("Capture failed: {error}");
+                    std::process::exit(1);
+                }
+                let _ = cx.update(|cx| cx.quit());
+            })
+            .detach();
+        });
+    Ok(())
+}

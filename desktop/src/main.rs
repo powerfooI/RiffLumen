@@ -299,6 +299,9 @@ impl Studio {
         self.refresh_stats(cx);
         if output_active || self.meters.read(cx).last.is_some() {
             let levels = self.rig.session.take_levels();
+            if self.rig.observe_setup(levels) {
+                cx.notify();
+            }
             self.meters.update(cx, |m, cx| {
                 if m.update(levels) {
                     cx.notify();

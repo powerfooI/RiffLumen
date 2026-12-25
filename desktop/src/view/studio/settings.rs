@@ -1,5 +1,5 @@
 use super::*;
-use crate::rig::Calibration;
+use crate::rig::{Calibration, Sound};
 use rifflumen::editor::Global;
 impl Studio {
     pub(super) fn settings_list(&self, cx: &mut Context<Self>) -> Div {
@@ -169,35 +169,146 @@ impl Studio {
             )
     }
 
-    pub(super) fn sound_check(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn sound_check(&self, short: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let s = &r.session;
         let live = s.is_monitoring();
+        let sound = r.sound_status();
+        let (label, advice, tint) = match sound {
+            Sound::Disconnected => (
+                r.text("Route unavailable", "原设备不可用"),
+                r.text(
+                    "Check your devices and sample rate, then click Rescan.",
+                    "请核对声卡连接与采样率，再点击「刷新设备」。",
+                ),
+                GOLD,
+            ),
+            Sound::Recovering => (
+                r.text("Reconnecting", "正在重连"),
+                r.text(
+                    "Check the interface cable and sample rate. Audio stays stopped.",
+                    "请检查声卡连接和采样率，找回后需手动恢复播放或监听。",
+                ),
+                GOLD,
+            ),
+            Sound::Input if s.inputs().is_empty() => (
+                r.text("No input found", "未发现输入设备"),
+                r.text(
+                    "Connect an audio interface, then click Rescan.",
+                    "请接入声卡，点击「刷新设备」，再选择吉他接入的通道。",
+                ),
+                GOLD,
+            ),
+            Sound::Input => (
+                r.text("Choose input", "选择输入"),
+                r.text(
+                    "Choose your interface and the channel your guitar is plugged into.",
+                    "在下方选择声卡和吉他接入的通道。",
+                ),
+                BLUE,
+            ),
+            Sound::Output => (
+                r.text("Choose output", "选择输出"),
+                r.text(
+                    "Select the output for your headphones or speakers. Rescan if missing.",
+                    "请选择耳机或音箱连接的输出通道，找不到时请刷新设备。",
+                ),
+                BLUE,
+            ),
+            Sound::Format => (
+                r.text("Check format", "格式不兼容"),
+                r.text(
+                    "Choose a sample rate and buffer supported by both devices.",
+                    "点击下方音频格式，选择两台设备都支持的采样率与缓冲区。",
+                ),
+                GOLD,
+            ),
+            Sound::Ready => (
+                r.text("Ready", "可以开始监听"),
+                r.text(
+                    "Turn your speakers down, press Space and play a note.",
+                    "先调低音箱音量，按空格开启监听，再拨弦。",
+                ),
+                BLUE,
+            ),
+            Sound::Muted => (
+                r.text("Muted", "已静音"),
+                r.text(
+                    "Lower your listening volume before unmuting.",
+                    "请先调低监听音量，再取消静音。",
+                ),
+                GOLD,
+            ),
+            Sound::Quiet => (
+                r.text("Waiting for input", "等待输入信号"),
+                r.text(
+                    "Play a note. If IN stays dark, check the input channel, cable and gain.",
+                    "请拨弦。若 IN 电平没有变化，请检查输入通道、琴线与声卡增益。",
+                ),
+                BLUE,
+            ),
+            Sound::Blocked => (
+                r.text("No output", "有输入，无输出"),
+                r.text(
+                    "Try bypass (B), then check the gate and master volume.",
+                    "按 B 旁通效果链，检查噪声门和总音量。",
+                ),
+                GOLD,
+            ),
+            Sound::Limiting => (
+                r.text("Limiting", "正在限幅"),
+                r.text(
+                    "Turn down Master until gain reduction (GR) returns to zero.",
+                    "调低总音量，直到 GR 回到 0 dB。",
+                ),
+                GOLD,
+            ),
+            Sound::Bypass => (
+                r.text("Bypassed", "效果已旁通"),
+                r.text(
+                    "Press B to hear the selected tone.",
+                    "按 B 恢复效果链，试听当前音色。",
+                ),
+                BLUE,
+            ),
+            Sound::Signal => (
+                r.text("Signal present", "输入输出有信号"),
+                r.text(
+                    "Still silent? Check the output pair and headphone or speaker level.",
+                    "仍然听不到声音？请检查输出通道与耳机或音箱音量。",
+                ),
+                MINT,
+            ),
+        };
         let mut routes = row().gap_2().flex_shrink_0();
         for input in [true, false] {
-            let (dev, sel) = if input {
-                (s.inputs(), s.input())
-            } else {
-                (s.outputs(), s.output())
-            };
+            let (dev, sel) = devices::endpoints(s, input);
             let d = dev.get(sel.index);
-            let title = d.map_or_else(
-                || r.text("Select a device", "选择设备").into(),
-                |d| d.name.clone(),
-            );
-            let channel = if input {
-                sel.channel + 1
+            let direction = if input {
+                r.text("Input", "输入")
             } else {
-                2 * sel.channel + 1
+                r.text("Output", "输出")
             };
+            let title = d.map_or_else(
+                || direction.to_owned(),
+                |d| format!("{direction}    {}", d.name),
+            );
             let detail = d.map_or_else(
-                || r.text("No selection", "尚未选择").to_owned(),
+                || {
+                    if input {
+                        r.text("Select your instrument channel", "选择吉他接入的通道")
+                    } else {
+                        r.text("Select headphones or speakers", "选择耳机或音箱的输出通道")
+                    }
+                    .to_owned()
+                },
                 |d| {
                     format!(
-                        "CH {channel:02}    /    {} {}    /    {} Hz",
+                        "{}   /   {} {}   /   {} Hz",
+                        monitor::channel_label(input, sel.channel, d.channels),
                         d.channels,
                         r.text("channels", "通道"),
-                        if s.has_audio_output() {
+                        if live || (!input && s.has_audio_output()) {
                             s.format().rate
                         } else {
                             d.discovered_rate
@@ -206,44 +317,29 @@ impl Studio {
                 },
             );
             routes = routes.child(
-                col()
-                    .min_w_0()
-                    .flex_1()
-                    .child(
-                        group(
-                            if input { Icon::Input } else { Icon::Speaker },
-                            if input {
-                                r.text("Input", "输入")
-                            } else {
-                                r.text("Output", "输出")
-                            },
-                            detail,
-                            if input { MINT } else { BLUE },
-                        )
-                        .child(ui::button(
-                            if input { "setup-in" } else { "setup-out" },
-                            Icon::Down,
-                            FG,
-                            true,
-                            cx.listener(move |s, _, _, cx| {
-                                s.device_picker =
-                                    Some(devices::DevicePicker::new(&s.rig.session, input));
-                                cx.notify();
-                            }),
-                        )),
+                col().min_w_0().flex_1().child(
+                    group(
+                        if input { Icon::Input } else { Icon::Speaker },
+                        &title,
+                        detail,
+                        if input { MINT } else { BLUE },
                     )
-                    .child(
-                        div()
-                            .px_3()
-                            .py_2()
-                            .bg(rgb(WELL))
-                            .rounded_md()
-                            .child(ui::name(title, 13., FG)),
-                    ),
+                    .when(short, |v| v.py_2())
+                    .child(ui::button(
+                        if input { "setup-in" } else { "setup-out" },
+                        Icon::Down,
+                        FG,
+                        true,
+                        cx.listener(move |s, _, _, cx| {
+                            s.device_picker =
+                                Some(devices::DevicePicker::new(&s.rig.session, input));
+                            cx.notify();
+                        }),
+                    )),
+                ),
             );
         }
-        let ready = s.inputs().get(s.input().index).is_some()
-            && s.outputs().get(s.output().index).is_some();
+        let ready = sound == Sound::Ready;
         let hint = match r.calibration {
             Calibration::Idle => r
                 .text(
@@ -279,16 +375,42 @@ impl Studio {
         };
         col()
             .gap_2()
+            .when(short, |v| v.gap_1())
             .flex_shrink_0()
+            .child(
+                row()
+                    .flex_shrink_0()
+                    .gap_3()
+                    .px_3()
+                    .py_2()
+                    .rounded_lg()
+                    .bg(rgb(match tint {
+                        GOLD => 0x332b21,
+                        MINT => 0x19332e,
+                        _ => 0x1b2938,
+                    }))
+                    .child(strong(label, 13., tint))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(ui::name_block(advice, 13., FG)),
+                    )
+                    .when(sound == Sound::Muted, |v| {
+                        v.child(button(
+                            "setup-unmute",
+                            ui::shortcut(r.text("Unmute", "取消静音"), "M"),
+                            GOLD,
+                            Action::Mute,
+                            cx,
+                        ))
+                    }),
+            )
             .child(
                 row()
                     .gap_2()
                     .child(strong(
-                        if r.hub.recovering() {
-                            r.text("Reconnecting…", "正在重新查找设备…")
-                        } else {
-                            r.text("01   Interface and channels", "01   声卡与通道")
-                        },
+                        r.text("01   Interface and channels", "01   声卡与通道"),
                         14.,
                         FG,
                     ))
@@ -315,11 +437,12 @@ impl Studio {
                     Icon::Speaker,
                     r.text("02   Monitor", "02   监听"),
                     r.text(
-                        "Start with your speakers turned down. Check the IN meter below.",
-                        "先调低音箱音量，拨弦并观察底部 IN 电平。",
+                        "IN shows your instrument. POST shows the protected output.",
+                        "拨弦时观察底部电平，IN 是输入，POST 是限幅后的输出。",
                     ),
                     MINT,
                 )
+                .when(short, |v| v.py_2())
                 .child(action_button(
                     "setup-listen",
                     ui::shortcut(
@@ -328,7 +451,7 @@ impl Studio {
                         } else {
                             r.text("Monitor", "监听")
                         },
-                        "Space",
+                        r.text("Space", "空格"),
                     ),
                     MINT,
                     Action::Listen,
@@ -343,6 +466,7 @@ impl Studio {
                     hint,
                     GOLD,
                 )
+                .when(short, |v| v.py_2())
                 .child(action_button(
                     "test-input",
                     r.text("Measure", "测量"),
@@ -370,6 +494,7 @@ impl Studio {
                     ),
                     LILAC,
                 )
+                .when(short, |v| v.py_2())
                 .child(action_button(
                     "check-bypass",
                     ui::shortcut(

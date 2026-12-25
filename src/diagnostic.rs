@@ -8,6 +8,9 @@ pub enum Diagnostic {
     EmptySlot(usize),
     StreamFailed,
     TrackRead,
+    LowDiskSpace,
+    RecordingLimit,
+    DamagedRecording,
     DecoderBusy,
     DecoderStopped,
     MonitorRequired,
@@ -91,6 +94,11 @@ impl fmt::Display for Diagnostic {
             Self::PresetNameTaken => f.write_str("Name already in use. Choose a different name."),
             Self::InvalidSession => f.write_str("Invalid session file"),
             Self::SetlistFull => f.write_str("Setlist full."),
+            Self::LowDiskSpace => f.write_str("Low disk space. Free up space before recording."),
+            Self::RecordingLimit => f.write_str("WAV size limit reached. Start a new take."),
+            Self::DamagedRecording => {
+                f.write_str("Recording is incomplete or contains invalid samples.")
+            }
             Self::TrackRead => {
                 f.write_str("Track read failed. Playback stopped. Reload the track.")
             }
