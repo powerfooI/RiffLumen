@@ -39,6 +39,9 @@ impl Menu {
 pub(crate) enum Form {
     TakeName,
     ProjectName,
+    RenameProject(usize),
+    CopyProject(usize),
+    DeleteProject(usize),
     ModelTags,
     Instrument(InstrumentEdit),
     SaveAs,
@@ -326,6 +329,36 @@ impl Studio {
                 .into(),
                 Some(r.hub.title(r.hub.selected.as_ref().unwrap())),
             ),
+            Form::RenameProject(i) => (
+                r.text("Rename project", "重命名项目").into(),
+                r.text(
+                    "Linked recordings follow the new name.",
+                    "关联录音会随项目一起更名。",
+                )
+                .into(),
+                Some(r.hub.prefs.projects[i].name.clone()),
+            ),
+            Form::CopyProject(_) => (
+                r.text("Duplicate project", "复制项目").into(),
+                r.text(
+                    "Copy settings and reuse the backing file. Takes stay with the original.",
+                    "复制项目设置并共用伴奏文件，已有录音仍关联原项目。",
+                )
+                .into(),
+                Some(String::new()),
+            ),
+            Form::DeleteProject(i) => (
+                r.text("Delete project?", "删除项目？").into(),
+                format!(
+                    "{}  /  {}",
+                    r.hub.prefs.projects[i].name,
+                    r.text(
+                        "All audio files will be kept.",
+                        "将保留所有录音和伴奏文件。"
+                    )
+                ),
+                None,
+            ),
             Form::ProjectName => (
                 r.text("New practice project", "新建练习项目").into(),
                 r.text(
@@ -526,6 +559,9 @@ impl Studio {
         let result = match p.form {
             Form::TakeName => self.rig.rename_take(text),
             Form::ProjectName => self.rig.new_project(text),
+            Form::RenameProject(i) => self.rig.rename_project(i, text),
+            Form::CopyProject(i) => self.rig.copy_project(i, text),
+            Form::DeleteProject(i) => self.rig.delete_project(i),
             Form::ModelTags => self.rig.tag_model(text),
             Form::Instrument(edit) => self.rig.edit_instrument(edit, text),
             Form::SaveAs => self.rig.save_named(text, false),
@@ -565,13 +601,17 @@ impl Studio {
             Form::Instrument(InstrumentEdit::Rename(_)) => r.text("Rename", "重命名"),
             Form::Instrument(InstrumentEdit::Update(_)) => r.text("Update", "更新"),
             Form::Instrument(InstrumentEdit::Remove(_)) => r.text("Delete", "删除"),
-            Form::TakeName | Form::ProjectName | Form::ModelTags | Form::SaveAs => {
-                r.text("Save", "保存")
-            }
+            Form::RenameProject(_)
+            | Form::CopyProject(_)
+            | Form::TakeName
+            | Form::ProjectName
+            | Form::ModelTags
+            | Form::SaveAs => r.text("Save", "保存"),
             Form::Rename => r.text("Rename", "重命名"),
             Form::KeepSide if r.session.side_b() => r.text("Keep B", "保留 B"),
             Form::KeepSide => r.text("Keep A", "保留 A"),
             Form::ClearScene(_) | Form::ClearLoop => r.text("Clear", "清空"),
+            Form::DeleteProject(_) => r.text("Delete", "删除"),
             Form::RemoveSong(_) => r.text("Remove", "移除"),
             Form::StoreScene(_) | Form::Overwrite | Form::Slot(_) => {
                 r.text("Overwrite", "覆盖保存")
@@ -599,6 +639,7 @@ impl Studio {
                     | Form::StoreScene(_)
                     | Form::ClearLoop
                     | Form::ClearScene(_)
+                    | Form::DeleteProject(_)
                     | Form::RemoveSong(_)
                     | Form::KeepSide
             ),

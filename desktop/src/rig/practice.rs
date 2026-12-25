@@ -54,6 +54,16 @@ impl Rig {
         if self.recording() && (reamp || path.starts_with(self.home.join("takes"))) {
             return Err(rifflumen::Diagnostic::RecordingActive.into());
         }
+        if path.starts_with(self.home.join("takes"))
+            && rifflumen::practice::record::recovery::pending(path)
+        {
+            return Err(self
+                .text(
+                    "Recover this recording before playback.",
+                    "请先恢复这条中断的录音。",
+                )
+                .into());
+        }
         self.stop_sample()?;
         self.session.load_track(path.to_owned(), reamp)?;
         if self.page != Page::Compare || !reamp {

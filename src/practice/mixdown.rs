@@ -1,4 +1,4 @@
-//! Offline take mixing. No file access or resampling in the device callback.
+//! Shared take reader for streaming preview and offline mixing. No file access in the device callback.
 use crate::{wav::float_spec, Frame, Result};
 use hound::WavReader;
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Mixdown {
     /// Percentages of the captured signal. Silence is a valid mix setting.
     pub levels: [u16; 4],
@@ -34,6 +34,9 @@ pub fn wet_path(dry: &Path) -> Result<PathBuf> {
         .ok_or("Select a dry/wet recording pair")?;
     Ok(dry.with_file_name(format!("{stem}-wet.wav")))
 }
+mod live;
+pub use live::{Faders, LiveMix};
+
 type Reader = WavReader<BufReader<File>>;
 fn open(path: &Path, rate: u32, len: u32, channels: u16) -> Result<Reader> {
     let r = WavReader::open(path)?;
@@ -41,6 +44,58 @@ fn open(path: &Path, rate: u32, len: u32, channels: u16) -> Result<Reader> {
         return Err("Take files have different lengths or formats".into());
     }
     Ok(r)
+}
+
+struct Sources {
+    di: Reader,
+    wet: Reader,
+    layers: Option<Reader>,
+    rate: u32,
+    len: u32,
+}
+impl Sources {
+    fn new(dry: &Path) -> Result<Self> {
+        let wet = WavReader::open(wet_path(dry)?)?;
+        let rate = wet.spec().sample_rate;
+        let len = wet.duration();
+        if len == 0 || wet.spec() != float_spec(rate, 2) || !(8000..=192000).contains(&rate) {
+            return Err("Invalid recording format or delay".into());
+        }
+        let aux = dry.with_extension("rlback");
+        let di = open(dry, rate, len, 1)?;
+        let layers = if aux.try_exists()? {
+            Some(open(&aux, rate, len, 3)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            di,
+            wet,
+            layers,
+            rate,
+            len,
+        })
+    }
+    fn next(&mut self, instrument: bool) -> Result<[f32; 6]> {
+        let mut sample = [0.; 6];
+        if instrument {
+            sample[0] = self.di.samples().next().ok_or("Short dry take")??;
+            let mut wet = self.wet.samples();
+            for v in &mut sample[1..3] {
+                *v = wet.next().ok_or("Short wet take")??;
+            }
+        }
+        if let Some(reader) = &mut self.layers {
+            let mut aux = reader.samples();
+            for v in &mut sample[3..] {
+                *v = aux.next().ok_or("Short guide track")??;
+            }
+        }
+        if !sample.iter().all(|v: &f32| v.is_finite()) {
+            return Err("Non-finite recording sample".into());
+        }
+        Ok(sample)
+    }
 }
 
 impl Mixdown {
@@ -54,32 +109,19 @@ impl Mixdown {
     /// Returns an owned, disposable directory. The caller publishes it only
     /// after every WAV header has been finalized successfully.
     pub fn render(&self, dry: &Path, folder: &Path, stems: bool) -> Result<tempfile::TempDir> {
-        let mut wet = WavReader::open(wet_path(dry)?)?;
-        let rate = wet.spec().sample_rate;
-        let len = wet.duration();
-        if len == 0
-            || wet.spec() != float_spec(rate, 2)
-            || !(8000..=192000).contains(&rate)
-            || !self.offset_ms.is_finite()
-            || self.offset_ms.abs() > 500.
-        {
-            return Err("Invalid recording format or delay".into());
+        let mut sources = Sources::new(dry)?;
+        let (rate, len) = (sources.rate, sources.len);
+        let count = if sources.layers.is_some() { 4 } else { 2 };
+        if !self.offset_ms.is_finite() || self.offset_ms.abs() > 500. {
+            return Err("Invalid recording delay".into());
         }
-        let aux = dry.with_extension("rlback");
-        let mut di = open(dry, rate, len, 1)?;
-        let mut layers = if aux.try_exists()? {
-            Some(open(&aux, rate, len, 3)?)
-        } else {
-            None
-        };
-        let count = if layers.is_some() { 4 } else { 2 };
         let offset = (self.offset_ms * rate as f32 / 1000.).round() as i32;
         if offset.unsigned_abs() >= len {
             return Err("Recording is shorter than the compensation".into());
         }
         if offset > 0 {
-            di.seek(offset as u32)?;
-            wet.seek(offset as u32)?;
+            sources.di.seek(offset as u32)?;
+            sources.wet.seek(offset as u32)?;
         }
         let gains: [f32; 4] = std::array::from_fn(|i| self.gain(i));
         if !stems && gains[..count].iter().all(|&v| v == 0.) {
@@ -104,27 +146,11 @@ impl Mixdown {
                 )?)
             })
             .collect::<Result<Vec<_>>>()?;
-        let mut d = di.samples::<f32>();
-        let mut w = wet.samples::<f32>();
-        let mut a = layers.as_mut().map(|r| r.samples::<f32>());
         let mut peak = 0_f32;
         for n in 0..len {
-            let mut tracks = [[0.; 2]; 4];
-            if (0..i64::from(len)).contains(&(i64::from(n) + i64::from(offset))) {
-                tracks[0] = [d.next().ok_or("Short dry take")??; 2];
-                for v in &mut tracks[1] {
-                    *v = w.next().ok_or("Short wet take")??;
-                }
-            }
-            if let Some(iter) = &mut a {
-                for v in &mut tracks[2] {
-                    *v = iter.next().ok_or("Short backing")??;
-                }
-                tracks[3] = [iter.next().ok_or("Short rhythm")??; 2];
-            }
-            if !tracks.as_flattened().iter().all(|x| x.is_finite()) {
-                return Err("Non-finite recording sample".into());
-            }
+            let valid = (0..i64::from(len)).contains(&(i64::from(n) + i64::from(offset)));
+            let [d, l, r, a, b, c] = sources.next(valid)?;
+            let tracks = [[d; 2], [l, r], [a, b], [c; 2]];
             if stems {
                 // Individual stems are pre-fader, ready to mix in a DAW.
                 for (i, out) in outputs.iter_mut().enumerate() {

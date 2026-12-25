@@ -1250,3 +1250,47 @@ fn takes_play_on_the_output_clock_without_an_input_or_a_second_pass_through_the_
     assert_eq!(s.playback_position(), 205. / 48000.);
     Ok(())
 }
+
+#[test]
+fn live_take_uses_the_output_clock_and_respects_mute_without_monitoring() -> Result<()> {
+    use crate::practice::mixdown::{LiveMix, Mixdown};
+    let dir = tempfile::tempdir()?;
+    let format = Format {
+        rate: 48000,
+        size: 128,
+    };
+    let (mut session, mut input) = start(Preset::empty("Capture"), format);
+    session.toggle_recording(dir.path())?;
+    for _ in 0..16 {
+        input.block(&[0.25; 128]);
+    }
+    session.stop()?;
+    drop(input);
+    let mut mix = Mixdown {
+        mute: [false, true, true, true],
+        ..Default::default()
+    };
+    let (source, faders) = LiveMix::prepare(session.transport().last_take().unwrap(), &mix)?;
+    let (mut preview, mut output) =
+        crate::audio::PreviewDriver::open(format, session.initial_controls());
+    preview.practice.load_mix(Some(source));
+    preview.practice.play(true);
+    session.preview = Some(preview);
+    let mut block = [[0.; 2]; 315];
+    output.render(&mut block);
+    assert_eq!(block[314], [0.25; 2]);
+    mix.levels[0] = 50;
+    faders.update(&mix);
+    output.render(&mut block);
+    assert_eq!(block[314], [0.125; 2]);
+    session.set_muted(true);
+    output.render(&mut block);
+    assert_eq!(block[314], [0.; 2]);
+    assert!(!session.is_monitoring() && session.is_playing());
+    for _ in 0..4 {
+        output.render(&mut block)
+    }
+    session.poll()?;
+    assert!(!session.has_audio_output());
+    Ok(())
+}

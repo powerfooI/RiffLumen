@@ -234,7 +234,8 @@ impl Stream {
             let Some((tag, slot)) = self
                 .slots
                 .iter_mut()
-                .find(|s| s.1.is_some() && !wanted.contains(&s.0))
+                // EMPTY also pads the non-looping request. It never pins a slot.
+                .find(|s| s.1.is_some() && (s.0 == EMPTY || !wanted.contains(&s.0)))
             else {
                 break;
             };
@@ -292,6 +293,38 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_playback_prefetches_before_the_first_boundary() {
+        let (mut ctl, mut player) = pair(48000, 128);
+        ctl.load(Track::from_samples(data(RESIDENT + PAGE), 48000, false))
+            .unwrap();
+        ctl.play(true);
+        player.before(&mut [[0.; 2]; 128]);
+        let Some(super::super::Playback::File {
+            stream: Some(stream),
+            ..
+        }) = player.track.as_deref_mut()
+        else {
+            panic!("expected a paged track")
+        };
+        assert!(
+            stream.slots.iter().any(|(id, _)| *id == 1),
+            "second page was never requested"
+        );
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !stream
+            .slots
+            .iter()
+            .any(|(id, data)| *id == 1 && data.is_some())
+        {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(2));
+            stream.window(PAGE - 1, 0, RESIDENT + PAGE, false);
+        }
+        assert!(stream.window(PAGE, 0, RESIDENT + PAGE, false).is_some());
+        assert!(stream.slots.iter().any(|(id, _)| *id == 2));
+    }
+
+    #[test]
     fn cold_seek_reamp_holds_position_and_never_passes_live_input() {
         let (mut ctl, mut player) = pair(48000, 128);
         let samples = data(RESIDENT + PAGE);
@@ -339,14 +372,13 @@ mod tests {
                 ctl.play(true);
                 (ctl, play)
             });
-            let stream = players[0]
-                .1
-                .track
-                .as_mut()
-                .unwrap()
-                .stream
-                .as_mut()
-                .unwrap();
+            let Some(crate::practice::Playback::File {
+                stream: Some(stream),
+                ..
+            }) = players[0].1.track.as_deref_mut()
+            else {
+                panic!("stream expected")
+            };
             // Preload the four pages for deterministic offline playback.
             let deadline = Instant::now() + Duration::from_secs(3);
             loop {

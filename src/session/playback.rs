@@ -108,6 +108,26 @@ impl Session {
     /// Temporarily use the existing player for an independent recording
     /// audition. Preserve the backing, playhead and loop in the transport.
     pub fn listen_take(&mut self, track: crate::practice::Track, start: f32) -> Result<()> {
+        self.start_take(|player| {
+            let start = if start < track.duration() {
+                start.max(0.)
+            } else {
+                0.
+            };
+            player.load(track)?;
+            player.seek(start);
+            Ok(())
+        })
+    }
+
+    pub fn listen_mix(&mut self, source: crate::practice::mixdown::LiveMix) -> Result<()> {
+        self.start_take(|player| {
+            player.load_mix(Some(source));
+            Ok(())
+        })
+    }
+
+    fn start_take(&mut self, load: impl FnOnce(&mut Practice) -> Result<()>) -> Result<()> {
         if self.transport.decoding()
             || self
                 .monitor
@@ -137,19 +157,13 @@ impl Session {
         } else {
             &mut preview.as_mut().unwrap().practice
         };
-        let start = if start < track.duration() {
-            start.max(0.)
-        } else {
-            0.
-        };
-        player.load(track)?;
+        load(player)?;
         player.update(crate::practice::Mix {
             track: 100,
             ..Default::default()
         });
         player.drums(0);
         player.transpose(0);
-        player.seek(start);
         player.play(true);
         self.preview = preview;
         Ok(())
@@ -161,6 +175,9 @@ impl Session {
         self.transport.cue = cue;
         if let Some(m) = &mut self.monitor {
             m.practice.play(false);
+            if self.transport.audio().is_none() {
+                m.practice.load_mix(None);
+            }
             self.transport.mount(&mut m.practice)?;
         }
         Ok(())

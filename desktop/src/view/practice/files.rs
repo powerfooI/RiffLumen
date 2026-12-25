@@ -113,6 +113,9 @@ impl Studio {
     }
 
     pub(crate) fn choose_track(&mut self, cx: &mut Context<Self>) {
+        self.choose_backing(None, cx)
+    }
+    pub(crate) fn choose_backing(&mut self, project: Option<usize>, cx: &mut Context<Self>) {
         if self.rig.session.transport().decoding()
             || self.rig.needs_recovery()
             || self.rig.loading()
@@ -131,7 +134,14 @@ impl Studio {
             let _ = this.update(cx, |studio, cx| match result {
                 Ok(Some(paths)) => {
                     if let Some(path) = paths.first() {
-                        studio.open_audio(path, false, cx)
+                        if let Some(i) = project {
+                            if let Err(e) = studio.rig.relink_project(i, path.clone()) {
+                                studio.report(e.as_ref(), cx)
+                            }
+                            studio.sync(cx);
+                        } else {
+                            studio.open_audio(path, false, cx)
+                        }
                     }
                 }
                 Err(err) => studio.report(err.as_ref(), cx),
@@ -157,8 +167,13 @@ impl Studio {
             Category::Backing
         };
         let scan = cx.background_spawn(async move {
-            let paths = library::scan(&home, category)?;
-            rifflumen::Result::Ok(entries(paths, takes))
+            let mut paths = library::scan(&home, category)?;
+            use rifflumen::practice::record::recovery;
+            let interrupted = recovery::interrupted(&home.join("takes"))?;
+            if takes {
+                paths.retain(|p| !recovery::pending(p));
+            }
+            rifflumen::Result::Ok((entries(paths, takes), interrupted))
         });
         let files = &mut self.practice.files;
         files.items.clear();
@@ -169,7 +184,10 @@ impl Studio {
                 let files = &mut studio.practice.files;
                 files.scan = None;
                 match result {
-                    Ok(mut paths) => {
+                    Ok((mut paths, interrupted)) => {
+                        if studio.rig.page == Page::Practice {
+                            studio.rig.hub.interrupted = interrupted;
+                        }
                         if takes {
                             paths.sort_by_key(|item| {
                                 !studio.rig.hub.take(&item.path).is_some_and(|t| t.star)
@@ -490,6 +508,28 @@ impl Studio {
                     ),
             )
             .child(tabs)
+            .when(takes || !r.hub.interrupted.is_empty(), |v| {
+                let n = r.hub.interrupted.len();
+                let title = if n == 0 {
+                    r.text("Recovery & trash", "录音恢复与回收站").to_owned()
+                } else {
+                    format!(
+                        "{}  ({n})",
+                        r.text("Interrupted takes", "录音中断，点击恢复")
+                    )
+                };
+                v.child(
+                    button(
+                        "show-recovery",
+                        title,
+                        if n == 0 { DIM } else { GOLD },
+                        Action::Hub(Command::Show(HubPanel::Recovery)),
+                        cx,
+                    )
+                    .h(px(26.))
+                    .w_full(),
+                )
+            })
             .when(!takes && !files.items.is_empty(), |v| {
                 v.child(label(
                     r.text("Drop audio here to add a copy", "拖入音频，复制到伴奏库"),
