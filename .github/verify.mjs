@@ -10,7 +10,7 @@ const errors = [];
 
 async function waitForDeployment() {
   // Pages and this check start at the same time. Compare the actual static files.
-  for (const path of ['index.html', 'style.css', 'site.js', 'player.js']) {
+  for (const path of ['index.html', 'style.css', 'site.js', 'player.js', 'audio/waveforms.json']) {
     const expected = readFileSync(path, 'utf8');
     for (let attempt = 1; ; attempt++) {
       const response = await fetch(site + path + '?check=' + revision + '-' + attempt);
@@ -78,6 +78,42 @@ async function checkPicker(page, width, height, capture) {
   assert(await panel.isHidden());
 }
 
+async function checkTakes(page, width, lang) {
+  const tracks = { lead: 13, riff: 14, bass: 18, rhythm: 11 };
+  const seek = page.locator('#seek');
+  const sources = new Set();
+  const waves = new Set();
+  await page.click('#dry');
+  for (const [name, seconds] of Object.entries(tracks)) {
+    await seek.press('ArrowRight');
+    const button = page.locator('[data-take="' + name + '"]');
+    if (width <= 600) await button.tap();
+    else await button.click();
+    assert.equal(await page.locator('.takes [aria-pressed=true]').getAttribute('data-take'), name);
+    assert.equal(await page.textContent('#duration'), '0:' + seconds);
+    assert.equal(await seek.getAttribute('max'), String(seconds));
+    assert.equal(await seek.inputValue(), '0');
+    assert.equal(await page.getAttribute('#audio', 'src'), 'audio/' + name + '/dry.mp3');
+    assert.equal(await page.getAttribute('#preset', 'value'), 'crunch');
+    assert(await page.locator('#audio').evaluate(audio => audio.paused));
+    sources.add(await page.getAttribute('#source', 'href'));
+    waves.add(await page.locator('canvas').evaluate(c => c.toDataURL()));
+  }
+  assert.equal(sources.size, 4);
+  assert.equal(waves.size, 4);
+  await page.click('#wet');
+  if (width === 390 || width === 1440) {
+    await page.click('[data-take="lead"]');
+    await page.click('#preset');
+    await page.click('[data-clip="strike"]');
+    await page.click('#dry');
+    await page.locator('.player').screenshot({ path: 'captures/' + width + '-' + lang + '-dry.png' });
+    await page.click('[data-take="rhythm"]');
+    await page.click('#preset');
+    await page.click('[data-clip="crunch"]');
+  }
+}
+
 async function check(width, height, locale) {
   const lang = locale.startsWith('zh') ? 'zh' : 'en';
   const page = await browser.newPage({
@@ -96,6 +132,7 @@ async function check(width, height, locale) {
     await page.screenshot({ path: 'captures/' + width + '-full.png', fullPage: true });
   }
   await checkPicker(page, width, height, capture);
+  await checkTakes(page, width, lang);
   if (width <= 600) {
     await page.click('#menu');
     await page.click('#links a[href="#features"]');
@@ -117,6 +154,30 @@ async function check(width, height, locale) {
   await page.click('#mute');
   await page.click('#play');
   await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3);
+  // Test timeline continuity across Dry/Wet and a reset on a different performance.
+  await page.locator('#audio').evaluate(audio => { audio.currentTime = 4; });
+  await page.click('#dry');
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio');
+    return audio.currentSrc.endsWith('rhythm/dry.mp3') && !audio.paused && audio.currentTime >= 4;
+  });
+  await page.click('[data-take="bass"]');
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio');
+    return audio.currentSrc.endsWith('bass/dry.mp3') && !audio.paused && audio.currentTime > .1 && audio.currentTime < 3;
+  });
+  await page.locator('#audio').evaluate(audio => { audio.currentTime = 10.2; });
+  await page.waitForFunction(() => document.querySelector('#elapsed').textContent === '0:10');
+  await page.click('#wet');
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio');
+    return audio.currentSrc.endsWith('bass/crunch.mp3') && !audio.paused && audio.currentTime >= 10;
+  });
+  await page.click('[data-take="rhythm"]');
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio');
+    return audio.currentSrc.endsWith('rhythm/crunch.mp3') && !audio.paused && audio.currentTime > .1;
+  });
   const initialPreset = await page.getAttribute('#preset', 'value');
   for (const name of ['dry', 'wet', 'clean', 'crunch', 'lead', 'space', 'strike', 'bass-di', 'glass', 'heavy', 'swell', 'dual']) {
     if (name === 'dry' || name === 'wet') await page.click('#' + name);

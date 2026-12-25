@@ -8,21 +8,23 @@ const gain = $('#gain');
 const seek = $('#seek');
 const wave = $('canvas');
 const ctx = wave.getContext('2d');
-const duration = Number(seek.max);
+const takes = document.querySelectorAll('[data-take]');
+let take = $('.takes [aria-pressed=true]');
+let duration = Number(take.dataset.seconds);
 let clip = preset.value;
 let position = 0;
 let pendingSeek = false;
 let animation;
 let peaks;
 
-// Each clip has 360 RMS readings at 25 ms intervals, calculated after encoding.
-fetch('audio/peaks.json').then(result => result.json()).then(data => {
+// Each reading represents 25 ms of audio, measured after encoding.
+fetch('audio/waveforms.json').then(result => result.json()).then(data => {
   peaks = data;
   draw();
 }).catch(() => { wave.hidden = true; seek.style.opacity = 1; });
 
 function draw() {
-  const levels = peaks?.[clip];
+  const levels = peaks?.[take.dataset.take]?.[clip];
   if (!levels) return;
   const w = wave.clientWidth;
   const h = wave.clientHeight;
@@ -54,10 +56,14 @@ new ResizeObserver(() => {
   draw();
 }).observe(wave);
 
+function formatTime(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+}
+
 function updateTransport() {
   if (!pendingSeek) position = Math.min(audio.currentTime, duration);
   seek.value = position;
-  $('#elapsed').textContent = '0:0' + Math.floor(position);
+  $('#elapsed').textContent = formatTime(position);
   draw();
 }
 
@@ -87,16 +93,35 @@ function startAudio() {
   });
 }
 
-function chooseClip(name) {
-  if (clip === name) return;
+function chooseClip(name, nextTake = take) {
+  if (clip === name && nextTake === take) return;
   const resume = !audio.paused;
+  if (nextTake !== take) {
+    take.setAttribute('aria-pressed', 'false');
+    take = nextTake;
+    take.setAttribute('aria-pressed', 'true');
+    $('#source').href = take.dataset.source;
+    $('#instrument').textContent = take.dataset.instrument;
+    duration = Number(take.dataset.seconds);
+    seek.max = duration;
+    $('#duration').textContent = formatTime(duration);
+    position = 0;
+  } else if (!pendingSeek && audio.readyState > 0) {
+    // Dry and all presets share a timeline, even across rapid successive changes.
+    position = Math.min(audio.currentTime, duration);
+  }
   clip = name;
   dry.setAttribute('aria-pressed', name === 'dry');
   wet.setAttribute('aria-pressed', name !== 'dry');
+  $('#play-error').hidden = true;
   pendingSeek = true;
-  audio.src = 'audio/' + name + '.mp3';
+  audio.src = 'audio/' + take.dataset.take + '/' + name + '.mp3';
+  updateTransport();
   if (resume) startAudio();
-  draw();
+}
+
+for (const button of takes) {
+  button.addEventListener('click', () => chooseClip(clip, button));
 }
 
 audio.addEventListener('loadedmetadata', () => {

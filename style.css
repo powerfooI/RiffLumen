@@ -45,7 +45,7 @@ nav a:hover, #language:hover, footer a:hover { color: var(--gold) }
 /* Cover */
 .hero { position: relative; isolation: isolate; background: linear-gradient(black 65%, #0b0b0c 95%) }
 .art {
-  position: absolute; z-index: -1; inset: 0 0 48px min(2vw, 30px);
+  position: absolute; z-index: -1; inset: 0 0 91px min(2vw, 30px);
   background: linear-gradient(90deg, black 5%, transparent 55%), url(assets/guitar.webp) no-repeat;
   background-position: center;
   background-size: cover;
@@ -69,10 +69,30 @@ h1 span { margin-left: .025em; color: var(--gold); background: linear-gradient(1
 
 /* Tone preview */
 .player {
-  min-height: 108px; padding: 24px 2.65%; border-radius: 18px;
-  display: flex; align-items: center; gap: clamp(18px, 2.15vw, 34px);
+  --inset: 2.65%;
+  border-radius: 18px;
   position: relative; background: linear-gradient(112deg, #202021 0%, #161617 48%, #1c1b1a);
   border: 1px solid #ffffff24; box-shadow: inset 0 1px #ffffff06, 0 18px 40px #0004;
+}
+.take-bar {
+  margin-inline: var(--inset); display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--line); padding-top: 3px;
+}
+.takes { display: flex; gap: clamp(22px, 2.45vw, 38px) }
+.takes button {
+  position: relative; min-height: 50px; color: #bebdbd; font-size: 15px; font-weight: 550;
+  white-space: nowrap; outline-offset: -1px;
+}
+.takes button[aria-pressed=true], .takes button:hover, #source:hover { color: var(--gold) }
+.takes button[aria-pressed=true]::after {
+  content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--gold);
+}
+#source { color: var(--gray); font-size: 13px; gap: 7px; min-height: 42px }
+#instrument { padding-left: 10px; margin-left: 3px; border-left: 1px solid #ffffff38 }
+#source svg { width: 13px }
+.controls {
+  min-height: 102px; padding: 21px var(--inset); position: relative;
+  display: flex; align-items: center; gap: clamp(18px, 2.15vw, 34px);
 }
 #play { width: 56px; height: 56px; border-radius: 50%; background: var(--gold); color: #16100a; flex-shrink: 0 }
 #play:hover { background: #ffc780; transform: scale(1.05) }
@@ -166,6 +186,7 @@ h2 { font-size: clamp(32px, 3vw, 44px); line-height: 1.2; font-weight: 680; lett
 #preview span, dialog button { position: absolute; width: 42px; height: 42px; border-radius: 10px; background: #080809e6; border: 1px solid #ffffff33; display: grid; place-items: center }
 #preview span { right: 16px; bottom: 16px; opacity: 0; transition: opacity .15s }
 #preview:is(:hover,:focus-visible) span { opacity: 1 }
+.note a { color: #dbb886; text-decoration: underline; text-underline-offset: 3px }
 .note { font-size: 13px; color: #929294; margin-top: 22px; text-align: center; line-height: 1.65 }
 dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; background: #080808f7; border: none; padding: 0 }
 dialog[open] { display: grid; place-items: center; cursor: zoom-out }
@@ -196,7 +217,8 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
 @media (max-width: 1150px) {
   .wrap { width: 88% }
   .art { background-position: 36% center }
-  .player { gap: 20px; min-height: 98px; padding: 20px 24px }
+  .player { --inset: 24px }
+  .controls { gap: 20px; min-height: 98px; padding-block: 19px }
   #gain { width: 64px }
   .mix button { min-width: 49px }
   #play { width: 50px; height: 50px }
@@ -219,7 +241,9 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .github { padding: 0; background: none; border: none }
   .github span, .github .arrow, #gain { display: none }
   .github svg { width: 23px; height: 23px }
-  .player { gap: 16px }
+  .takes button { font-size: 14px }
+  #source { font-size: 12px }
+  .controls { gap: 16px }
   .preset { margin-inline: -3px }
   #preset { width: 128px; padding-inline: 9px }
   #preset-name { font-size: 16px }
@@ -247,7 +271,12 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .button { min-height: 48px; font-size: 15px; gap: 8px; padding-inline: 16px }
   .secondary .arrow { margin-left: 0 }
   .actions { gap: 12px; margin-top: 24px }
-  .player { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; padding: 18px 20px 12px }
+  .player { --inset: 20px }
+  #source { display: none }
+  .take-bar { padding-top: 0 }
+  .takes { width: 100%; gap: 0; justify-content: space-between }
+  .takes button { min-height: 46px; min-width: 44px }
+  .controls { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; padding-block: 18px 12px }
   .transport { grid-column: 1/-1; grid-row: 2; border: 0; padding: 0 }
   .wave { height: 42px }
   .time { font-size: 11px }
@@ -289,7 +318,9 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .lede:lang(zh-CN) { font-size: clamp(14px, 4.35vw, 16px) }
   .actions { margin-top: 23px }
   .button { flex: 1; padding-inline: 9px }
-  .player { gap: 10px; padding: 16px 15px 10px; border-radius: 15px }
+  .player { --inset: 15px; border-radius: 15px }
+  .takes button { font-size: 13px }
+  .controls { gap: 10px; padding-block: 16px 10px }
   .choices button { font-size: 14px; min-height: 40px; padding-inline: 7px }
   .choices svg { display: none }
   #preview span { opacity: 1; width: 32px; height: 32px; bottom: 8px; right: 8px; border-radius: 7px }
@@ -304,7 +335,8 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
 @media (max-width: 375px) {
   .brand { font-size: 19px }
   .utilities { gap: 15px }
-  .player { gap: 8px; padding-inline: 10px }
+  .player { --inset: 10px }
+  .controls { gap: 8px }
   .mix button { min-width: 37px }
   #mute { width: 22px }
   #play { width: 40px; height: 40px }

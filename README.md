@@ -6,12 +6,33 @@ GitHub Pages serves the root of the `gh-pages` branch. No build step or dependen
 
 Use `?lang=en` or `?lang=zh` to share a specific language. Otherwise the page uses the visitor’s saved choice, then the browser’s primary language. Chinese locales use Simplified Chinese and all other locales use English. The switch also updates the desktop guide, screenshots and preset descriptions.
 
-Open the preset picker to compare the ten factory sounds. Use the arrow keys or type a name to highlight a preset, Enter or Space to apply it and Escape to cancel. Playback keeps its position when the sound changes.
+Choose a performance, then open the preset picker to compare the ten factory sounds. Use the arrow keys or type a name to highlight a preset, Enter or Space to apply it and Escape to cancel. Switching between Dry and Wet or selecting a preset keeps the position. Selecting a different performance starts at zero, keeping the selected preset, Dry/Wet state and play/pause state.
 
-## Assets
+## Recordings
 
-- The logo and bilingual desktop screenshots come from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The cover photograph is an AI-generated illustration.
-- The nine-second clips use [RiffLumen Lab](https://github.com/powerfooI/RiffLumen/blob/main/docs/lab.md) at the same revision. They contain synthetic test inputs, with no personal recordings, third-party models or backing tracks.
-- Run `target/release/rifflumen-lab suite builtin /path/to/renders --audio` in the application checkout. To refresh the samples, run `python3 tools/previews.py /path/to/renders audio` here with FFmpeg installed. The script mixes the plucks, palm mute, bass and strum tests at two-second intervals, preserving overlapping tails, then sets a common listening level and computes waveform data from the MP3s.
+Each Dry clip is a direct recording. The four original performances are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They remain separate from the site code's [license](LICENSE).
 
-See [LICENSE](LICENSE).
+| Performance | Recording and author | Instrument and input | Source file for rendering |
+| --- | --- | --- | --- |
+| Rhythm | [Clean Strumming & Arpeggio](https://freesound.org/people/loudernoises/sounds/453384/) by loudernoises | Gibson Les Paul Junior, P90 into a Focusrite Saffire Pro 24 | [rhythm.mp3](https://cdn.freesound.org/previews/453/453384_5859881-hq.mp3) |
+| Lead | [GuitarJam](https://huggingface.co/datasets/Julian-br/GuitarJam) by Julian-br, test take 101 | Fender Stratocaster into a Focusrite Scarlett Solo | [101.wav](https://huggingface.co/datasets/Julian-br/GuitarJam/blob/2d467bfec90af19301b01123494f4b2ba64c5a3a/guitar_jam/test/101.wav) |
+| Low riff | [GuitarJam](https://huggingface.co/datasets/Julian-br/GuitarJam) by Julian-br, test take 415 | Fender Stratocaster into a Focusrite Scarlett Solo | [415.wav](https://huggingface.co/datasets/Julian-br/GuitarJam/blob/2d467bfec90af19301b01123494f4b2ba64c5a3a/guitar_jam/test/415.wav) |
+| Bass | [115BPM Bass Loop 1](https://freesound.org/people/Sadiquecat/sounds/734950/) by Sadiquecat | Electric bass into a Zoom H5 | [bass.mp3](https://cdn.freesound.org/previews/734/734950_5287430-hq.mp3) |
+
+The two Freesound inputs are their public high-quality MP3 previews. The two GuitarJam inputs are the original 44.1 kHz PCM files. The low riff is an improvised guitar phrase in a lower register.
+
+### Rebuild the previews
+
+Build the CLI from [RiffLumen 0.3.1](https://github.com/powerfooI/RiffLumen/tree/312b0d80be02d8a8f149e0efa0b2153c0e3d100a) using `cargo build --release --locked --bin rifflumen`. Save the four inputs in a separate directory using the names above. With Python 3 and FFmpeg including libmp3lame installed, run this command from the homepage checkout.
+
+```sh
+python3 tools/previews.py /path/to/target/release/rifflumen /path/to/inputs audio
+```
+
+The script sets one input trim per performance, applies short edge fades, converts to 48 kHz mono and sends the same input to every preset. Dry bypasses the rack. Wet uses the CLI's stereo output with 6 dB of master headroom. Each set has one playback length that includes time for effect tails. Keep the corresponding `data-seconds` values in `index.html` in sync with the renderer.
+
+Each file receives a constant gain targeting −21 LUFS with a −2 dBTP ceiling before MP3 encoding at 192 kbps. The script checks decoded lengths and calculates waveform levels every 25 milliseconds from the encoded files. The page fetches waveform data once and streams only the selected clip.
+
+## Visual assets
+
+The logo and bilingual desktop screenshots come from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The screenshots use test signals. The cover photograph is an AI-generated illustration.
