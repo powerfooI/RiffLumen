@@ -16,17 +16,22 @@ TARGET = DESKTOP / "target"
 def options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("png", type=Path)
-    parser.add_argument("--page", choices=["board", "setup", "settings", "practice", "recovery"],
+    parser.add_argument("--page", choices=["board", "setup", "settings", "practice", "recovery", "match", "usb"],
                         default="setup")
     parser.add_argument("--lang", choices=["zh", "en"], default="en")
     parser.add_argument("--compact", action="store_true")
     parser.add_argument("--track", type=Path)
+    parser.add_argument("--reference", type=Path, help="target WAV for --page match")
     parser.add_argument("--cue", type=float, help="position in seconds in --track")
     args = parser.parse_args(argv)
     if args.png.suffix.lower() != ".png" or args.png.exists():
         parser.error("choose a new .png file")
-    if args.track and (args.page != "practice" or not args.track.is_file()):
-        parser.error("--track needs an audio file and --page practice")
+    if args.page == "match":
+        if (not args.track or not args.track.is_file() or not args.reference
+                or not args.reference.is_file() or args.cue is not None):
+            parser.error("--page match needs --track DI.wav and --reference target.wav without --cue")
+    elif args.reference or (args.track and (args.page != "practice" or not args.track.is_file())):
+        parser.error("choose a practice track or a matching pair")
     if args.cue is not None and (not args.track or not math.isfinite(args.cue) or args.cue < 0):
         parser.error("--cue needs --track and a non-negative finite time")
     return args
@@ -122,6 +127,8 @@ def main():
                    RL_PNG=str(png))
         if args.track:
             env["RL_TRACK"] = str(args.track.resolve())
+        if args.reference:
+            env["RL_REFERENCE"] = str(args.reference.resolve())
         if args.cue is not None:
             env["RL_CUE"] = str(args.cue)
         subprocess.run([binary, "--profile"], env=env, check=True, timeout=20)

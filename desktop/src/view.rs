@@ -153,7 +153,7 @@ impl Studio {
             })
             .child(div().flex_1())
             .child(self.stage_nav(narrow, cx))
-            .when(r.loading(), |v| {
+            .when(r.loading() && r.page != Page::ToneMatch, |v| {
                 v.child(mono(r.text("Loading…", "加载中…"), 12., GOLD))
             })
             .child(history(

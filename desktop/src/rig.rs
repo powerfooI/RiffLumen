@@ -10,6 +10,7 @@ pub use instruments::InstrumentEdit;
 mod loading;
 mod looper;
 mod matching;
+pub use matching::MatchMode;
 mod midi;
 pub use looper::LoopCommand;
 pub use midi::MidiCommand;
@@ -633,6 +634,12 @@ impl Rig {
             if matches!(action, EndAudition(false)) {
                 return Ok(());
             }
+        }
+        if self.loading()
+            && self.matching.progress.is_some()
+            && matches!(action, PracticeCommand(_))
+        {
+            return Ok(());
         }
         if self.loading()
             && !(matches!(action, Listen) && self.session.is_monitoring())

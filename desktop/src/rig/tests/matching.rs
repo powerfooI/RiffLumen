@@ -74,3 +74,39 @@ fn matching_is_cancelable_and_edits_only_the_selected_side() -> Result<()> {
     assert_eq!(r.session.board(), &original);
     Ok(())
 }
+
+#[test]
+fn dynamic_calibration_is_opt_in_reversible_and_never_falls_back_to_the_mic() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut r = open(dir.path());
+    let board = Preset::empty("Dry");
+    r.session.recall(board.clone())?;
+    let (di, reference) = pair(dir.path(), &board)?;
+    r.act(Stage(Compare))?;
+    r.act(Stage(ToneMatch))?;
+    r.match_file(false, di);
+    r.match_file(true, reference);
+    r.act(Stage(MatchSource(MatchMode::Usb)))?;
+    assert!(r.reference_channels().is_none());
+    assert!(r.reference_blocker().is_some());
+    assert!(r.act(Stage(AnalyzeMatch)).is_err());
+    assert!(!r.loading() && !r.session.has_audio_output());
+    r.act(Stage(MatchSource(MatchMode::Reference)))?;
+    r.act(Stage(AnalyzeMatch))?;
+    settle(&mut r)?;
+    let m = r.match_report().unwrap();
+    let v = m.validation.as_ref().unwrap();
+    assert!(!v.rejected);
+    assert!(m.error_after < m.error_before);
+    assert_eq!(r.session.history(), (0, 0));
+    let accepted = m.candidate.clone();
+    r.act(Stage(ApplyMatch))?;
+    settle(&mut r)?;
+    assert_eq!(r.session.board(), &accepted);
+    assert_eq!(r.session.alternate(), Some(&board));
+    assert_eq!(r.session.history(), (1, 0));
+    r.act(Undo)?;
+    assert_eq!(r.session.board(), &board);
+    assert!(!r.session.has_audio_output());
+    Ok(())
+}
