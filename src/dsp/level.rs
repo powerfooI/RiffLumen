@@ -1,4 +1,4 @@
-use super::{db, DrivePair, Frame, Kind};
+use super::{db, oversampling::FACTOR as OS, DrivePair, Frame, Kind};
 use crate::{crunch::Biquad, strike::Peak};
 use std::f32::consts::TAU;
 
@@ -189,21 +189,63 @@ impl Equalizer {
     }
 }
 
+// First-order antiderivative antialiasing (ADAA). Integrate the piecewise
+// linear clip curve between oversamples. Evaluating the area geometrically
+// avoids subtracting nearly equal antiderivatives for small input steps.
+fn hard_clip(a: f32, b: f32) -> f32 {
+    const L: f32 = 0.8;
+    if a.abs() <= L && b.abs() <= L {
+        return (a + b) * 0.5;
+    }
+    let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+    if lo >= L {
+        return L;
+    }
+    if hi <= -L {
+        return -L;
+    }
+    let span = hi - lo;
+    // Crossing both knees cancels the area in the linear section.
+    if lo < -L && hi > L {
+        return L * ((hi + lo) / span);
+    }
+    // One knee: subtract the area of the unclipped triangle from the rail.
+    if hi > L {
+        let d = L - lo;
+        L - 0.5 * d * (d / span)
+    } else {
+        let d = hi + L;
+        -L + 0.5 * d * (d / span)
+    }
+}
+
 #[derive(Clone)]
 struct DriveChannel {
     hp: f32,
     prev: f32,
     lp: f32,
     anti_alias: Biquad,
+    stopband: [Biquad; 2],
+    up: Biquad,
+    last_filtered: f32,
 }
 pub(super) struct Drive(DrivePair<DriveChannel>);
 impl Drive {
     pub fn new(rate: u32) -> Self {
+        let rate = rate as f32;
+        let fs = rate * OS as f32;
         Self(DrivePair::new(DriveChannel {
             hp: 0.,
             prev: 0.,
             lp: 0.,
-            anti_alias: Biquad::lowpass(rate as f32 * 4., 12000., 0.707),
+            last_filtered: 0.,
+            // Attenuate interpolation images before hard clipping. The
+            // fourth-order Butterworth after the existing 12 kHz section
+            // rejects harmonics above the host Nyquist before decimation.
+            up: Biquad::lowpass(fs, rate * 0.32, std::f32::consts::FRAC_1_SQRT_2),
+            stopband: [0.541196, 1.306563]
+                .map(|q| Biquad::lowpass(fs, (rate * 0.43).min(26000.), q)),
+            anti_alias: Biquad::lowpass(fs, 12000., 0.707),
         }))
     }
     pub fn run(&mut self, kind: Kind, block: &mut [Frame], rate: f32, p: [f32; 3]) {
@@ -214,16 +256,22 @@ impl Drive {
         self.0.process(block, |state, v| {
             state.hp += high * (v - state.hp);
             let target = gain * (v - 0.65 * state.hp);
-            let delta = (target - state.prev) * 0.25;
+            let delta = (target - state.prev) / OS as f32;
+            let samples: [f32; OS] = std::array::from_fn(|i| state.prev + delta * (i + 1) as f32);
             let mut out = 0.;
-            for k in 1..=4 {
-                let s = state.prev + delta * k as f32;
-                let clipped = if kind == Kind::Distortion {
-                    s.clamp(-0.8, 0.8)
-                } else {
-                    s.tanh()
-                };
-                out = state.anti_alias.tick(clipped);
+            if kind == Kind::Distortion {
+                for v in samples {
+                    let up = state.up.tick(v);
+                    let clipped = hard_clip(state.last_filtered, up);
+                    state.last_filtered = up;
+                    let filtered = state.anti_alias.tick(clipped);
+                    let mid = state.stopband[0].tick(filtered);
+                    out = state.stopband[1].tick(mid);
+                }
+            } else {
+                for x in samples.map(f32::tanh) {
+                    out = state.anti_alias.tick(x);
+                }
             }
             state.prev = target;
             state.lp += low * (out - state.lp);
@@ -235,6 +283,39 @@ impl Drive {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn integrated_hard_clip_handles_both_knees_and_constant_inputs() {
+        let knee = 0.8_f32;
+        let points = [
+            0.,
+            0.34,
+            knee.next_down(),
+            knee,
+            knee.next_up(),
+            1.,
+            12.,
+            1000.,
+        ];
+        let primitive = |x: f32| {
+            let y = f64::from(x.abs());
+            let c = y.min(f64::from(knee));
+            c * (y - 0.5 * c)
+        };
+        for &a in &points {
+            assert_eq!(hard_clip(a, a), a.min(knee));
+            for b in points.into_iter().flat_map(|x| [x, -x]) {
+                let y = hard_clip(a, b);
+                assert_eq!(y, hard_clip(b, a));
+                assert_eq!(y, -hard_clip(-a, -b));
+                assert!(y.abs() <= knee);
+                if a != b {
+                    let expected = (primitive(a) - primitive(b)) / (f64::from(a) - f64::from(b));
+                    assert!((f64::from(y) - expected).abs() < 2e-7, "{a} to {b}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn output_hold_is_linked_and_only_follows_sustained_master_overload() {

@@ -5,9 +5,26 @@ use std::sync::Arc;
 use crate::{wav, Frame, Result};
 use std::path::Path;
 
-/// Resample *coefficients*, preserving the summed gain of each tap.
+// Design synthetic cabinets once at the voicing rate. Re-rounding each
+// reflection and redesigning the EQ at the host rate moves comb notches.
+pub(crate) const MODEL_RATE: u32 = 48_000;
+
+pub(crate) fn model_impulse(ir: Vec<f32>, rate: u32) -> Vec<f32> {
+    resample(ir, MODEL_RATE, rate, Boundary::ZeroPad)
+}
+
+enum Boundary {
+    PreserveTaps,
+    ZeroPad,
+}
+
+/// Resample imported coefficients, preserving the summed gain of each tap.
 /// Windowed sinc interpolation is confined to the control thread.
 fn convert(ir: Vec<f32>, source: u32, target: u32) -> Vec<f32> {
+    resample(ir, source, target, Boundary::PreserveTaps)
+}
+
+fn resample(ir: Vec<f32>, source: u32, target: u32, boundary: Boundary) -> Vec<f32> {
     if source == target {
         return ir;
     }
@@ -32,6 +49,13 @@ fn convert(ir: Vec<f32>, source: u32, target: u32) -> Vec<f32> {
                 t.sin() / t * (0.5 + 0.5 * (t / 16.).cos())
             };
             sum += *w;
+        }
+        // Synthetic responses begin at a known acoustic origin and decay
+        // to silence. Use the full kernel area even at the boundary, as if
+        // padded with zeros. Renormalizing only the surviving taps creates
+        // a high-frequency shelf on the direct arrival.
+        if let Boundary::ZeroPad = boundary {
+            sum = width;
         }
         if sum.abs() > 1e-8 {
             for (dst, w) in result[start..end].iter_mut().zip(weights.iter()) {

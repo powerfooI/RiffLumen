@@ -1,5 +1,8 @@
 //! British-style 4x oversampled asymmetric preamp and closed cabinet.
-use crate::crunch::Biquad;
+use crate::{
+    crunch::Biquad,
+    dsp::oversampling::{self, FACTOR as OS},
+};
 use std::f32::consts::TAU;
 
 #[derive(Clone)]
@@ -67,6 +70,8 @@ impl Peak {
 
 #[derive(Clone)]
 pub(crate) struct Amp {
+    // Band-limit each stage before driving the next nonlinearity.
+    plate: [Pole; 2],
     env: f32,
     release: f32,
     previous: f32,
@@ -83,11 +88,11 @@ pub(crate) struct Amp {
 }
 
 impl Amp {
-    const OS: usize = 4;
     pub(crate) fn new(rate: u32) -> Self {
         let fs = rate as f32;
-        let high = fs * Self::OS as f32;
+        let high = fs * OS as f32;
         Self {
+            plate: std::array::from_fn(|_| Pole::new(high, 30000.)),
             env: 0.,
             release: (-1. / (fs * 0.055)).exp(),
             previous: 0.,
@@ -107,25 +112,39 @@ impl Amp {
     pub(crate) fn process(&mut self, block: &mut [f32]) {
         let pre_bias = 0.14_f32.tanh();
         let power_bias = 0.08_f32.tanh();
-        for x in block {
-            // Soft downward expansion below the note, before the gain stages.
-            let hp = self.input.high(*x);
-            self.env = hp.abs().max(self.env * self.release);
-            let gate = self.env / (self.env + 0.00045);
-            let input = (hp - 0.5 * self.focus.low(hp)) * gate * gate;
-            let step = (input - self.previous) / Self::OS as f32;
-            let power: [f32; Self::OS] = std::array::from_fn(|i| {
-                let boosted = ((self.previous + step * (i + 1) as f32) * 11.7).tanh();
-                let pre = (boosted * 3.8 + 0.14).tanh() - pre_bias;
-                let ac = self.coupling.high(pre);
-                (ac * 1.9 + self.bright.high(ac) * 0.77 - 0.08).tanh() + power_bias
-            });
-            let mut y = 0.;
-            for sample in power {
-                y = self.rolloff.tick(self.speaker.tick(self.bias.high(sample)));
+        oversampling::batches(block, |frames, phases| {
+            for (out, &x) in phases.iter_mut().zip(frames.iter()) {
+                // Soft downward expansion before the gain stages.
+                let hp = self.input.high(x);
+                self.env = hp.abs().max(self.env * self.release);
+                let gate = self.env / (self.env + 0.00045);
+                let input = (hp - 0.5 * self.focus.low(hp)) * gate * gate;
+                let step = (input - self.previous) / OS as f32;
+                for (i, v) in out.iter_mut().enumerate() {
+                    *v = (self.previous + step * (i + 1) as f32) * 11.7;
+                }
+                self.previous = input;
             }
-            self.previous = input;
-            *x = self.bite.tick(self.mids.tick(self.bass.tick(y))) * 0.185;
-        }
+            let buf = phases.as_flattened_mut();
+            oversampling::tanh(buf);
+            for v in buf.iter_mut() {
+                *v = self.plate[0].low(*v) * 3.8 + 0.14;
+            }
+            oversampling::tanh(buf);
+            for v in buf.iter_mut() {
+                let ac = self.coupling.high(self.plate[1].low(*v - pre_bias));
+                *v = ac * 1.9 + self.bright.high(ac) * 0.77 - 0.08;
+            }
+            oversampling::tanh(buf);
+            for (samples, x) in phases.iter().zip(frames) {
+                let mut y = 0.;
+                for &sample in samples {
+                    y = self
+                        .rolloff
+                        .tick(self.speaker.tick(self.bias.high(sample + power_bias)));
+                }
+                *x = self.bite.tick(self.mids.tick(self.bass.tick(y))) * 0.185;
+            }
+        });
     }
 }

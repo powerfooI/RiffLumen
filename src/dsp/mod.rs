@@ -3,6 +3,7 @@
 mod level;
 pub mod locks;
 mod neural;
+pub(crate) mod oversampling;
 pub mod peq;
 pub(crate) mod rig;
 mod router;
