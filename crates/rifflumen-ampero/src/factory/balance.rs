@@ -4,7 +4,7 @@ use crate::{Reason, Warning};
 use rifflumen::{
     dsp::db,
     practice::loudness,
-    preset::{Kind, Preset, STRIKE_INPUT_DB, STRIKE_TEMPO_BPM},
+    preset::{factory, Pedal, Preset},
     Format, Frame, Rack, Result,
 };
 use rifflumen_lab::signals;
@@ -98,16 +98,23 @@ impl References {
 
     pub(super) fn apply(&self, preset: &mut Preset, strike: bool) -> Result<Warning> {
         if strike {
-            // Only factory A00-1 was checked with the editor and a real DI.
-            if let Some(delay) = preset.lanes[2]
-                .first_mut()
-                .filter(|p| p.kind == Kind::DualDelay && p.values[0] == 120)
-            {
-                delay.set(0, STRIKE_TEMPO_BPM);
-                preset.input_db = STRIKE_INPUT_DB;
+            // Only tune the known stock A00-1 scene. Preserve the bank name
+            // and leave a revised bank's knobs, bypass states and taps alone.
+            let tuned = factory(4);
+            let mut stock = tuned.lanes.clone();
+            for pedal in stock.iter_mut().flatten() {
+                pedal.values = Pedal::new(pedal.kind).values;
+            }
+            if preset.lanes == stock && preset.level_db == 3 && preset.input_db == 0 {
+                preset.lanes = tuned.lanes;
+                preset.input_db = tuned.input_db;
+                preset.level_db = tuned.level_db;
+                let amp = &preset.lanes[0][3].values;
+                let delay = &preset.lanes[2][0].values;
+                let hall = &preset.lanes[2][1].values;
                 return Ok(Warning::new("LEVEL", Reason::Approximation, format!(
-                    "A00-1 editor reference: Dual Delay {STRIKE_TEMPO_BPM} BPM (bank 120), input {STRIKE_INPUT_DB:+} dB, level {:+} dB",
-                    preset.level_db
+                    "A00-1 STRIKE calibration with Brit 2204 bass/middle {}/{}, Dual Delay {} BPM, delay/hall mix {}/{}, input {:+} dB, level {:+} dB",
+                    amp[3], amp[4], delay[0], delay[2], hall[2], preset.input_db, preset.level_db
                 )));
             }
         }
@@ -136,21 +143,38 @@ impl References {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rifflumen::preset::factory;
+    use rifflumen::preset::{Kind, STRIKE_TEMPO_BPM};
 
     #[test]
     fn confirmed_strike_matches_builtin_without_retiming_other_delays() {
         let mut raw = factory(4);
         raw.input_db = 0;
-        raw.lanes[2][0].set(0, 120);
+        raw.level_db = 3;
+        raw.lanes[0][3] = Pedal::new(Kind::Brit2204);
+        raw.lanes[2] = vec![Pedal::new(Kind::DualDelay), Pedal::new(Kind::Concert)];
         let mut strike = raw.clone();
         let refs = References::new();
         refs.apply(&mut strike, true).unwrap();
         assert_eq!(strike, factory(4));
 
+        let mut previous = raw.clone();
+        previous.lanes[2][0].set(0, STRIKE_TEMPO_BPM);
+        previous.input_db = 12;
+        let old = refs.response(&previous).unwrap();
+        let new = refs.response(&strike).unwrap();
+        assert!(new.contrast >= old.contrast * (2. / 3.));
+        assert!((new.lufs - TARGET_LUFS).abs() < 1.);
+        assert!(new.peak <= MAX_PEAK_DBFS);
+
+        let mut other_slot = raw.clone();
+        refs.apply(&mut other_slot, false).unwrap();
+        assert_eq!(other_slot.lanes, raw.lanes);
+
+        // Even at A00-1 a revised scene must retain its own mix and tempo.
+        raw.lanes[2][0].set(2, 17);
         let mut other = raw.clone();
         let baseline = refs.response(&raw).unwrap();
-        refs.apply(&mut other, false).unwrap();
+        refs.apply(&mut other, true).unwrap();
         assert_eq!(other.lanes, raw.lanes);
         assert!(other.input_db < strike.input_db);
         let calibrated = refs.response(&other).unwrap();

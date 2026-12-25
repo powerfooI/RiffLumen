@@ -3,7 +3,7 @@
 //! their destructors never run inside `process`.
 use crate::dsp::locks::{GlobalFx, Locks};
 use crate::{
-    dsp::{crossfade, ramp, Dynamics, Parameters},
+    dsp::{crossfade, ramp, OutputLimiter, Parameters},
     preset::Preset,
     Format, Frame, Rack, Result,
 };
@@ -45,7 +45,7 @@ pub struct Live {
     gain: f32,
     pub(crate) listen_gain: f32,
     mix: f32,
-    limiter: Dynamics,
+    limiter: OutputLimiter,
 }
 
 pub fn prepare(preset: &Preset, format: Format, initial_gain: f32) -> Result<(Controller, Live)> {
@@ -89,7 +89,7 @@ pub(crate) fn prepare_with_trim(
             gain: initial_gain,
             listen_gain,
             mix: 1.,
-            limiter: Dynamics::new(format.rate),
+            limiter: OutputLimiter::new(format.rate),
         },
     ))
 }
@@ -311,12 +311,12 @@ impl Live {
         }
     }
     pub fn protect(&mut self, data: &mut [Frame]) {
-        self.protect_with_gain(data);
+        self.protect_with_gain(data, self.gain);
     }
 
     /// Minimum linked gain actually applied, including limiter release.
-    pub(crate) fn protect_with_gain(&mut self, data: &mut [Frame]) -> f32 {
-        self.limiter.protect(data)
+    pub(crate) fn protect_with_gain(&mut self, data: &mut [Frame], master: f32) -> f32 {
+        self.limiter.protect(data, master)
     }
 }
 

@@ -108,6 +108,6 @@ Press **X** to adjust the [NAM engine, IR length and deduplication](manual.md#na
 
 ## Factory presets
 
-All factory sounds are independent implementations. [STRIKE](ampero.md#strike-preset) recreates the eight-block layout of factory preset A00-1, including separate overdrive, amp head, cabinet, stereo dual delay and concert hall reverb. Its sound has yet to be calibrated against Ampero hardware recordings.
+All factory sounds are independent implementations. [STRIKE](ampero.md#strike-preset) recreates the eight-block layout of factory preset A00-1, including separate overdrive, amp head, cabinet, stereo dual delay and concert hall reverb. The factory trims, amp EQ and ambience reflect USB comparisons with the hardware.
 
 [Import the Ampero II Stomp factory bank](ampero-conversion.md#factory-bank) from a local 2.4.0 or 2.4.1 update, or convert individual `.prst` exports. The offline converter builds editable approximations of all 99 factory patches. Press **L** and search for a bank number with **/**.

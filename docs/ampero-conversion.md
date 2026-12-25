@@ -16,11 +16,11 @@ Press **L**, **/**, enter a number such as `A07-2` or a name such as `Dual Plexi
 
 - The bank covers **A00-1 through A32-3**. A33-1 through A99-3 are empty user locations. A02-1 also has S2 and S3 files. Their sparse records inherit unset parameters and switches from the first scene. The two extra scenes produce identical audio with the available controls.
 - `--install` selects the default RiffLumen library. Use `--out ./my-library` instead to prepare a separate collection. Pass `--home ./my-library` to the player to open it. Presets and reports are stored under `presets/Ampero II Stomp/` and `reports/Ampero II Stomp/`. A previous collection is never overwritten.
-- The importer requires a mapping for every occupied slot before writing. It uses the native engine to measure a synthetic plucked reference at 48 kHz and sets a static output trim, targeting −21 dBFS RMS and at most −7 dBFS peak on that reference with up to 18 dB of boost. A00-1 retains STRIKE's existing gain. Actual instrument levels will vary.
+- The importer requires a mapping for every occupied slot before writing. The general calibration uses a synthetic plucked reference at 48 kHz to target −20 LUFS. It checks stronger plucks and lab signals to limit peak levels to −3 dBFS and caps output boost at 18 dB. The recognized stock A00-1 scene uses [STRIKE’s calibrated settings](ampero.md#strike-preset), including amp EQ, tempo, delay and reverb mixes, and both trims. Actual instrument levels will vary.
 
 ### Sound and coverage
 
-The two banks use 206 distinct algorithm IDs across 848 occupied slots in the first scenes. The converter maps each ID to one or more editable native effects. Its reports preserve the source controls and switch states. The 72 serial and 27 split/mix layouts were checked against both update files. A fixed 48 kHz dry take rendered through all 101 resulting files on macOS. Hardware recordings have yet to be compared.
+The two banks use 206 distinct algorithm IDs across 848 occupied slots in the first scenes. The converter maps each ID to one or more editable native effects. Its reports preserve the source controls and switch states. The 72 serial and 27 split/mix layouts were checked against both update files. A fixed 48 kHz dry take rendered through all 101 resulting files on macOS. Only A00-1 has been compared with the hardware over USB.
 
 | Source family | Native interpretation and limits |
 | --- | --- |
@@ -43,7 +43,7 @@ cargo run --locked -p rifflumen -- --preset ./converted/A00-1.json \
   --render dry.wav wet.wav --stereo
 ```
 
-To open the result in the terminal editor, omit `--render dry.wav wet.wav --stereo` and press **X**. The synthetic fixture is called “Fixture 01”. Its enabled states, knob values, routing and preset gain match the native [STRIKE layout](ampero.md#strike-preset). The **5** shortcut still recalls the original built-in preset.
+To open the result in the terminal editor, omit `--render dry.wav wet.wav --stereo` and press **X**. The synthetic fixture is called “Fixture 01”. It has the [STRIKE layout](ampero.md#strike-preset) and retains the exported controls and original level mapping. The **5** shortcut recalls the calibrated built-in preset.
 
 To reproduce the conversion and render check without your own recording, run `cargo test --locked -p rifflumen-ampero strike_converts_reloads_and_renders`. The test generates an input WAV, reloads the JSON through the library and checks that the stereo renderer produces a finite, nonzero signal.
 
@@ -102,7 +102,7 @@ Files over 128 KiB, expanded streams over 16 KiB and unfamiliar layouts are reje
 | `0x0b000022` | Dual Delay | Scene tempo, four feedback paths, mix, cuts and level. Fixed quarter and dotted eighth divisions. |
 | `0x0c00000d` | Concert | Pre-delay, decay, mix, low and high damping and modulation |
 
-The table details the original STRIKE controls. The wider factory mappings above also apply to individual exports. Unrecognized algorithms are reported and skipped unless replaced. Values are rounded to native integer units and clamped to the shared parameter catalog. Patch level is estimated as linear amplitude relative to 50, converted to whole dB. Zero uses the native −48 dB floor. The eight-block STRIKE chain retains its +3 dB compensation at nonzero levels.
+The table details the original STRIKE controls. The wider factory mappings above also apply to individual exports. Unrecognized algorithms are reported and skipped unless replaced. Values are rounded to native integer units and clamped to the shared parameter catalog. Patch level is estimated as linear amplitude relative to 50, converted to whole dB. Zero uses the native −48 dB floor. Individual eight-block STRIKE exports retain their +3 dB compensation at nonzero levels.
 
 ## Routing and scenes
 

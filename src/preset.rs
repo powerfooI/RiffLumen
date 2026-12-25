@@ -461,8 +461,10 @@ impl Preset {
     }
 }
 
-// Shared with the factory bank importer. Keep the generic delay at 120 BPM.
-pub const STRIKE_INPUT_DB: i16 = 12;
+// The USB comparisons called for more drive. Stop at +18 dB to keep
+// at least two thirds of the original soft-to-normal pluck contrast.
+pub const STRIKE_INPUT_DB: i16 = 18;
+const STRIKE_LEVEL_DB: i16 = -4;
 pub const STRIKE_TEMPO_BPM: i16 = 170;
 
 pub const FACTORY: [&str; 10] = [
@@ -501,13 +503,18 @@ pub fn factory(index: usize) -> Preset {
                     ..pedal(MagicWah)
                 },
                 pedal(GreenDrive),
-                pedal(Brit2204),
+                pedal(Brit2204).with(&[50, 60, 50, 40, 45]),
                 pedal(V30),
                 pedal(Volume),
             ]);
-            p.lanes[2] = vec![pedal(DualDelay).with(&[STRIKE_TEMPO_BPM]), pedal(Concert)];
+            // Leave the individual pedals at their original defaults. The
+            // linked AMBI control rounds 10% delay to 14% hall.
+            p.lanes[2] = vec![
+                pedal(DualDelay).with(&[STRIKE_TEMPO_BPM, 30, 10]),
+                pedal(Concert).with(&[60, 45, 14]),
+            ];
             p.input_db = STRIKE_INPUT_DB;
-            p.level_db = 3;
+            p.level_db = STRIKE_LEVEL_DB;
         }
         5 => {
             a.extend([pedal(Compressor), pedal(Eq).with(&[3, -2, 2])]);
