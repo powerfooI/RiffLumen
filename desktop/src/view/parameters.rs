@@ -78,8 +78,8 @@ impl Studio {
             .accent(tint);
         let control = if self.show_hints() {
             control.hint(self.rig.text(
-                "Drag | Shift for fine adjustment | Double-click to reset | Click value to type",
-                "上下拖动，按住 Shift 微调，双击重置，点击数值输入",
+                "Turn the rim or drag the center vertically | Shift for fine control | Double-click to reset | Click value to type",
+                "沿外圈旋转，或按住中心上下拖动。按住 Shift 微调，双击重置，点击数值输入",
             ))
         } else {
             control
