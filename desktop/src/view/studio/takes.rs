@@ -1,7 +1,7 @@
 use super::*;
 use overlays::Form;
 impl Studio {
-    pub(super) fn take_mixer(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn take_mixer(&self, short: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let h = &r.hub;
         let m = &h.mix;
@@ -137,9 +137,9 @@ impl Studio {
                 );
         }
         let remove = if h.confirm {
-            r.text("Confirm move to Removed", "确认移到 Removed")
+            r.text("Move to trash?", "确认移到回收站")
         } else {
-            r.text("Remove", "移除")
+            r.text("Trash", "移到回收站")
         };
         let name = row()
             .gap_2()
@@ -193,11 +193,50 @@ impl Studio {
                 Action::Hub(Reset),
                 cx,
             ));
-        let play = if h.listening.is_some() {
-            r.text("Stop", "停止")
-        } else {
-            r.text("Preview", "试听")
-        };
+        let playing = h.listening.is_some();
+        let live = h.listening.is_some_and(|(slot, _)| slot == 2);
+        let preview = row()
+            .gap_2()
+            .flex_shrink_0()
+            .child(Icon::Wave.draw(if live { MINT } else { DIM }))
+            .child(strong(
+                r.text("Live mix", "实时混音"),
+                14.,
+                if live { MINT } else { FG },
+            ))
+            .child(
+                ui::name(
+                    if r.studio_writable() {
+                        r.text(
+                            "Adjust while listening. Changes save per take.",
+                            "边听边调，每条录音的设置自动保存。",
+                        )
+                    } else {
+                        r.text(
+                            "Read-only library. Changes will not be saved.",
+                            "资料库只读，本次调整不会保存。",
+                        )
+                    },
+                    12.,
+                    DIM,
+                )
+                .flex_1(),
+            )
+            .child(
+                action_button(
+                    "preview",
+                    if playing {
+                        r.text("Stop", "停止试听")
+                    } else {
+                        r.text("Listen", "试听混音")
+                    },
+                    MINT,
+                    Action::Hub(Preview),
+                    idle,
+                    cx,
+                )
+                .bg(rgb(if live { 0x193b35 } else { TILE })),
+            );
         let export = group(
             Icon::Folder,
             r.text("Export WAV", "导出 WAV"),
@@ -207,14 +246,6 @@ impl Studio {
             ),
             BLUE,
         )
-        .child(action_button(
-            "preview",
-            play,
-            FG,
-            Action::Hub(Preview),
-            idle,
-            cx,
-        ))
         .child(action_button(
             "export-stems",
             r.text("Stems", "导出分轨"),
@@ -236,9 +267,10 @@ impl Studio {
             "这条录音只有吉他。录音前选择四轨，即可同时录入伴奏和节拍。",
         );
         col()
-            .gap_3()
+            .gap(px(if short { 8. } else { 12. }))
             .flex_shrink_0()
             .child(name)
+            .child(preview)
             .child(strips)
             .when(!h.layered, |v| v.child(label(note, 12., DIM)))
             .child(offset)
@@ -305,24 +337,78 @@ impl Studio {
         let mut list = col().gap_2().flex_shrink_0().child(header);
         for (i, p) in h.prefs.projects.iter().enumerate().rev() {
             let file = p.track.file_name().unwrap_or_default().to_string_lossy();
-            list = list.child(
-                group(
-                    Icon::Wave,
-                    &p.name,
-                    format!(
-                        "{file}   /   {}   /   {}%   /   {} BPM   /   {:+} st",
-                        p.board.name, p.speed, p.tempo, p.pitch
-                    ),
-                    if h.project == Some(i) { GOLD } else { BLUE },
+            let active = h.project == Some(i);
+            let mut actions = row()
+                .gap_2()
+                .px_3()
+                .pb_3()
+                .child(
+                    ui::button(
+                        ("relink-project", i),
+                        r.text("Relink & load", "重新关联并载入"),
+                        BLUE,
+                        idle,
+                        cx.listener(move |s, _, _, cx| s.choose_backing(Some(i), cx)),
+                    )
+                    .tooltip(ui::tooltip(p.track.display().to_string())),
                 )
-                .child(action_button(
-                    ("open-project", i),
-                    r.text("Recall", "载入"),
-                    BLUE,
-                    Action::Hub(Recall(i)),
+                .child(div().flex_1());
+            for (id, title, form, color) in [
+                (
+                    "rename-project",
+                    r.text("Rename", "重命名"),
+                    Form::RenameProject(i),
+                    FG,
+                ),
+                (
+                    "copy-project",
+                    r.text("Duplicate", "复制"),
+                    Form::CopyProject(i),
+                    FG,
+                ),
+                (
+                    "delete-project",
+                    r.text("Delete", "删除"),
+                    Form::DeleteProject(i),
+                    RED,
+                ),
+            ] {
+                actions = actions.child(ui::button(
+                    (id, i),
+                    title,
+                    color,
                     idle,
-                    cx,
-                )),
+                    cx.listener(move |s, _, w, cx| s.open_prompt(form, w, cx)),
+                ));
+            }
+            list = list.child(
+                col()
+                    .flex_shrink_0()
+                    .rounded_lg()
+                    .bg(rgb(SURFACE))
+                    .child(
+                        group(
+                            Icon::Wave,
+                            &p.name,
+                            format!(
+                                "{file}   /   {}   /   {}%   /   {} BPM   /   {:+} st",
+                                p.board.name, p.speed, p.tempo, p.pitch
+                            ),
+                            if active { GOLD } else { BLUE },
+                        )
+                        .when(active, |v| {
+                            v.child(label(r.text("Active", "当前项目"), 12., GOLD))
+                        })
+                        .child(action_button(
+                            ("open-project", i),
+                            r.text("Recall", "载入"),
+                            BLUE,
+                            Action::Hub(Recall(i)),
+                            idle,
+                            cx,
+                        )),
+                    )
+                    .child(actions),
             );
         }
         if h.project.is_some() {

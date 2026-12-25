@@ -330,7 +330,8 @@ impl Rig {
         self.store.as_ref().is_some_and(Store::needs_recovery)
     }
     pub fn pending(&self) -> bool {
-        self.hub.recovering()
+        self.hub.save_at.is_some()
+            || self.hub.recovering()
             || self.browser.scanning()
             || self.analyzing_cab()
             || self.stage.measure_at.is_some()
@@ -341,6 +342,7 @@ impl Rig {
     }
 
     pub fn checkpoint(&mut self, edited: bool) -> Result<()> {
+        self.flush_mix(self.page != Page::Hub(Panel::Mixer))?;
         if let Some(store) = &mut self.store {
             store.poll(
                 Snapshot {
@@ -358,6 +360,7 @@ impl Rig {
 
     pub fn finish(&mut self) -> Result<()> {
         let stopped = self.session.stop();
+        let saved = self.flush_mix(true);
         if let Some(store) = self.store.take() {
             store.finish(Snapshot {
                 session: &self.session,
@@ -366,7 +369,7 @@ impl Rig {
                 compact: self.compact,
             })?;
         }
-        stopped
+        stopped.and(saved)
     }
 
     pub fn entry(&self) -> Option<Entry> {
@@ -586,7 +589,17 @@ impl Rig {
         if self.hub.listening.is_some()
             && !matches!(
                 action,
-                Hub(Command::Preview | Command::Compare(_)) | Master(_) | Mute | Language
+                Hub(Command::Preview
+                    | Command::Compare(_)
+                    | Command::Level(..)
+                    | Command::Mute(_)
+                    | Command::Solo(_)
+                    | Command::Offset(_)
+                    | Command::Reset
+                    | Command::Star)
+                    | Master(_)
+                    | Mute
+                    | Language
             )
         {
             self.stop_sample()?;

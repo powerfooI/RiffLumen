@@ -1,12 +1,13 @@
 //! Control-thread state for the desktop studio. Large audio work is delegated
 //! to the existing preparation worker and never runs inside the callback.
+mod archive;
 mod devices;
 mod projects;
 mod updates;
 use super::*;
 use devices::{Delay, Watch};
 use projects::Project;
-use rifflumen::practice::mixdown::{wet_path, Mixdown};
+use rifflumen::practice::mixdown::{wet_path, Faders, LiveMix, Mixdown};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path, process::Command as Process};
 
@@ -17,6 +18,7 @@ pub enum Panel {
     Latency,
     Mixer,
     Projects,
+    Recovery,
 }
 
 #[derive(Clone, Copy)]
@@ -41,6 +43,8 @@ pub enum Command {
     Reset,
     Star,
     Trash,
+    Restore(usize),
+    Repair(usize),
     Assign(usize),
     Compare(usize),
     Recall(usize),
@@ -55,6 +59,7 @@ pub struct Take {
     pub name: String,
     pub star: bool,
     pub offset: f32,
+    pub mix: Option<Mixdown>,
     pub project: Option<String>,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -64,6 +69,8 @@ pub struct Preferences {
     pub layers: bool,
     delay: Option<Delay>,
     takes: BTreeMap<String, Take>,
+    #[serde(default)]
+    removed: BTreeMap<String, Take>,
     pub projects: Vec<Project>,
 }
 
@@ -76,6 +83,8 @@ pub struct Hub {
     pub layered: bool,
     pub compare: [Option<PathBuf>; 2],
     pub project: Option<usize>,
+    pub interrupted: Vec<PathBuf>,
+    pub removed: Vec<PathBuf>,
     pub confirm: bool,
     pub probing: bool,
     pub armed: bool,
@@ -83,7 +92,8 @@ pub struct Hub {
     pub update: String,
     pub download: Option<String>,
     pub exported: Option<PathBuf>,
-    pub preview: Option<tempfile::TempDir>,
+    faders: Option<Faders>,
+    pub(super) save_at: Option<Instant>,
     pub listening: Option<(usize, f32)>,
     watch: Watch,
 }
@@ -153,13 +163,15 @@ impl Hub {
 }
 
 impl Rig {
-    fn writable_studio(&self) -> Result<()> {
-        if self.hub.protected
-            || !matches!(
+    pub fn studio_writable(&self) -> bool {
+        !self.hub.protected
+            && matches!(
                 self.store.as_ref().map(Store::access),
                 Some(Access::Writable)
             )
-        {
+    }
+    fn writable_studio(&self) -> Result<()> {
+        if !self.studio_writable() {
             return Err(self
                 .text(
                     "Studio data is read-only. Check the library.",
@@ -179,6 +191,7 @@ impl Rig {
         }
         library::atomic_write(&self.home.join("studio-v1.json"), &data, true)?;
         self.hub.prefs = prefs;
+        self.hub.save_at = None;
         Ok(())
     }
     pub(super) fn register_take(&mut self) -> Result<()> {
@@ -211,15 +224,19 @@ impl Rig {
         if self.recording()
             || self.loading()
             || path.parent() != Some(self.home.join("takes").as_path())
+            || path.with_extension("recording").try_exists()?
             || !path.is_file()
             || !wet_path(&path)?.is_file()
         {
             return Err("Select a completed recording pair".into());
         }
-        self.hub.mix = Mixdown {
-            offset_ms: self.hub.take(&path).map_or(0., |t| t.offset),
+        self.stop_sample()?;
+        self.flush_mix(true)?;
+        let meta = self.hub.take(&path);
+        self.hub.mix = meta.and_then(|t| t.mix.clone()).unwrap_or_else(|| Mixdown {
+            offset_ms: meta.map_or(0., |t| t.offset),
             ..Default::default()
-        };
+        });
         self.hub.layered = path.with_extension("rlback").is_file();
         self.hub.selected = Some(path);
         self.hub.confirm = false;
@@ -255,8 +272,7 @@ impl Rig {
                 )
                 .into());
         }
-        let id = key(&path)?;
-        retire(&self.home, &path)?;
+        self.archive(&path)?;
         for slot in &mut self.hub.compare {
             if slot.as_ref() == Some(&path) {
                 *slot = None;
@@ -265,49 +281,50 @@ impl Rig {
         self.session.forget_take(&path);
         self.hub.selected = None;
         self.set_page(Page::Practice);
-        self.save_studio(|prefs| {
-            prefs.takes.remove(&id);
-        })?;
         self.message = self
-            .text(
-                "Moved to Removed in the library",
-                "已移到资料库 Removed 目录",
-            )
+            .text("Recording moved to Trash", "录音已移到回收站")
             .into();
         Ok(())
     }
     fn mix_take(&mut self, stems: bool, preview: bool) -> Result<()> {
         let path = self.hub.selected.clone().ok_or("No take selected")?;
         let mix = self.hub.mix.clone();
-        let folder = if preview {
-            std::env::temp_dir()
-        } else {
-            self.home.join("Exports")
-        };
+        if preview {
+            return self.prepare(
+                move |_| LiveMix::prepare(&path, &mix),
+                |r, (stream, faders)| {
+                    if r.page == Page::Hub(Panel::Mixer) {
+                        let cue = r.session.playback_position();
+                        // Faders can move while the first audio page is prepared.
+                        faders.update(&r.hub.mix);
+                        r.session.listen_mix(stream)?;
+                        r.hub.faders = Some(faders);
+                        r.hub.listening = Some((2, cue));
+                    }
+                    Ok(())
+                },
+            );
+        }
+        let exports = self.home.join("Exports");
         self.prepare(
-            move |_| {
-                let folder = mix.render(&path, &folder, stems)?;
-                let audio = if preview {
-                    Some(rifflumen::practice::Track::load(
-                        &folder.path().join("Mix.wav"),
-                        false,
-                    )?)
-                } else {
-                    None
-                };
-                Ok((folder, audio))
-            },
-            move |rig, (folder, audio)| {
-                if let Some(track) = audio {
-                    rig.play_sample(track, 2, 0.)?;
-                    rig.hub.preview = Some(folder);
-                } else {
-                    rig.hub.exported = Some(folder.keep());
-                    rig.message = rig.text("Export complete", "导出完成").into();
-                }
+            move |_| mix.render(&path, &exports, stems),
+            |rig, folder| {
+                rig.hub.exported = Some(folder.keep());
+                rig.message = rig.text("Export complete", "导出完成").into();
                 Ok(())
             },
         )
+    }
+    pub(super) fn flush_mix(&mut self, force: bool) -> Result<()> {
+        if self
+            .hub
+            .save_at
+            .is_some_and(|t| force || Instant::now() >= t)
+        {
+            self.hub.save_at = None;
+            self.save_studio(|_| {})?;
+        }
+        Ok(())
     }
     fn play_sample(
         &mut self,
@@ -326,7 +343,7 @@ impl Rig {
     pub(super) fn stop_sample(&mut self) -> Result<()> {
         if let Some((_, cue)) = self.hub.listening.take() {
             self.session.finish_take(cue)?;
-            self.hub.preview = None;
+            self.hub.faders = None;
         }
         Ok(())
     }
@@ -338,7 +355,14 @@ impl Rig {
         if !matches!(cmd, Probe) {
             self.hub.armed = false;
         }
+        let mixing = matches!(cmd, Level(..) | Mute(_) | Solo(_) | Offset(_) | Reset);
+        if mixing && self.page != Page::Hub(Panel::Mixer) {
+            return Ok(());
+        }
         match cmd {
+            Show(Panel::Recovery) => self.open_recovery()?,
+            Repair(i) => self.repair(i)?,
+            Restore(i) => self.restore_take(i)?,
             Show(panel) => self.set_page(Page::Hub(panel)),
             Scan => self.scan_devices()?,
             Arm => {
@@ -394,9 +418,16 @@ impl Rig {
                 self.hub.mix.offset_ms = (self.hub.mix.offset_ms + step as f32).clamp(-500., 500.)
             }
             Reset => {
-                if let Some(path) = self.hub.selected.clone() {
-                    self.select_take(path)?;
-                }
+                let offset_ms = self
+                    .hub
+                    .selected
+                    .as_deref()
+                    .and_then(|p| self.hub.take(p))
+                    .map_or(0., |t| t.offset);
+                self.hub.mix = Mixdown {
+                    offset_ms,
+                    ..Default::default()
+                };
             }
             Export(stems) => self.mix_take(stems, false)?,
             Preview => {
@@ -447,43 +478,16 @@ impl Rig {
                 }
             }
         }
+        if mixing {
+            if let Some(faders) = &self.hub.faders {
+                faders.update(&self.hub.mix);
+            }
+            let id = self.hub.selected_key()?;
+            self.hub.prefs.takes.entry(id).or_default().mix = Some(self.hub.mix.clone());
+            if self.studio_writable() {
+                self.hub.save_at = Some(Instant::now() + std::time::Duration::from_millis(350));
+            }
+        }
         Ok(())
     }
-}
-
-// Move the complete set outside the browser. A failed move rolls back the
-// earlier files. Never let TempDir remove recordings during error unwinding.
-fn retire(home: &Path, path: &Path) -> Result<()> {
-    let root = home.join("takes");
-    if path.parent() != Some(&root) || root.symlink_metadata()?.is_symlink() {
-        return Err("Invalid take directory".into());
-    }
-    let mut files = vec![path.to_owned(), wet_path(path)?];
-    let aux = path.with_extension("rlback");
-    if aux.try_exists()? {
-        files.push(aux);
-    }
-    for file in &files {
-        if !file.symlink_metadata()?.is_file() {
-            return Err("Not a regular take".into());
-        }
-    }
-    let removed = home.join("Removed");
-    fs::create_dir_all(&removed)?;
-    if removed.symlink_metadata()?.is_symlink() {
-        return Err("Invalid destination".into());
-    }
-    let folder = tempfile::Builder::new()
-        .prefix("Take-")
-        .tempdir_in(removed)?
-        .keep();
-    for (i, from) in files.iter().enumerate() {
-        if let Err(e) = fs::rename(from, folder.join(from.file_name().unwrap())) {
-            for old in files[..i].iter().rev() {
-                fs::rename(folder.join(old.file_name().unwrap()), old)?;
-            }
-            return Err(e.into());
-        }
-    }
-    Ok(())
 }

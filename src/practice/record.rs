@@ -1,6 +1,7 @@
 //! The callback sends synchronized dry and wet frames to a bounded queue.
 //! The writer owns both WAV handles. Stopping drains the final block and
 //! explicitly finalizes both headers, including on device shutdown.
+pub mod recovery;
 use crate::{wav::float_spec, Frame, Result};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
@@ -98,6 +99,10 @@ fn drain(
     mut layers: Option<Writer>,
 ) -> Result<usize> {
     let mut count = 0;
+    // Checkpoint on the disk writer only. Bounded header staleness also
+    // keeps long takes playable if the process is killed before finalization.
+    let period = (dry.spec().sample_rate / 2).max(1) as usize;
+    let mut checkpoint = period;
     loop {
         while let Ok(s) = queue.pop() {
             dry.write_sample(s.dry)?;
@@ -109,6 +114,14 @@ fn drain(
                 }
             }
             count += 1;
+            if count == checkpoint {
+                dry.flush()?;
+                wet.flush()?;
+                if let Some(w) = &mut layers {
+                    w.flush()?;
+                }
+                checkpoint += period;
+            }
         }
         if !state.active.load(SeqCst) && !state.writing.load(SeqCst) && queue.is_empty() {
             break;
@@ -168,13 +181,28 @@ impl Recorder {
         } else {
             None
         };
+        let journal = match recovery::Journal::begin(&take, self.rate, include) {
+            Ok(journal) => journal,
+            Err(e) => {
+                drop((dry, wet, layers));
+                let _ = fs::remove_file(&take.dry);
+                let _ = fs::remove_file(&take.wet);
+                if include {
+                    let _ = fs::remove_file(take.dry.with_extension("rlback"));
+                }
+                return Err(e);
+            }
+        };
         let mut rx = self.rx.take().ok_or("Recorder unavailable")?;
         while rx.pop().is_ok() {}
         let state = self.state.clone();
         state.lost.store(0, SeqCst);
         state.active.store(true, SeqCst);
         self.thread = Some(thread::spawn(move || {
-            let result = drain(&mut rx, &state, dry, wet, layers);
+            let result = drain(&mut rx, &state, dry, wet, layers).and_then(|count| {
+                journal.finish()?;
+                Ok(count)
+            });
             state.active.store(false, SeqCst);
             (rx, result)
         }));

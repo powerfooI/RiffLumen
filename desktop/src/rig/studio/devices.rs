@@ -119,8 +119,7 @@ impl Rig {
     // a loud patch after wake. Rediscover only the same physical route.
     pub fn poll_devices(&mut self) -> Result<bool> {
         let now = Instant::now();
-        if self.hub.listening.is_some() && (!self.playing() || self.page != Page::Hub(Panel::Mixer))
-        {
+        if self.hub.listening.is_some() && self.page != Page::Hub(Panel::Mixer) {
             self.stop_sample()?;
             return Ok(true);
         }
@@ -154,6 +153,22 @@ impl Rig {
         } else {
             self.session.poll()
         };
+        // Output-only previews drain the last device buffer in Session::poll.
+        // Preserve file errors instead of treating them as disconnected devices.
+        if self.hub.listening.is_some()
+            && !lost
+            && (status.as_ref().is_err_and(|e| {
+                matches!(
+                    e.downcast_ref::<rifflumen::Diagnostic>(),
+                    Some(rifflumen::Diagnostic::TrackRead)
+                )
+            }) || (status.is_ok()
+                && !self.session.is_playing()
+                && (self.session.is_monitoring() || !self.session.has_audio_output())))
+        {
+            self.stop_sample()?;
+            return status.map(|_| true);
+        }
         if lost || (progress.is_some() && status.is_err() && !self.session.has_audio_output()) {
             self.hub.watch = Watch {
                 retry: Some((now + Duration::from_secs(1), 15)),

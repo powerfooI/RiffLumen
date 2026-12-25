@@ -135,9 +135,13 @@ struct Shared {
 }
 const _: () = assert!(AtomicCell::<Region>::is_lock_free());
 
-struct Playback {
-    track: Track,
-    stream: Option<stream::Stream>,
+enum Playback {
+    File {
+        track: Track,
+        stream: Option<stream::Stream>,
+    },
+    Take(mixdown::LiveMix),
+    Empty,
 }
 
 pub struct Practice {
@@ -259,8 +263,17 @@ impl Practice {
         self.seek(0.);
         self.state
             .new_track
-            .store(Some(Box::new(Playback { track, stream })));
+            .store(Some(Box::new(Playback::File { track, stream })));
         Ok(())
+    }
+    pub fn load_mix(&mut self, source: Option<mixdown::LiveMix>) {
+        self.collect();
+        self.play(false);
+        self.reader = None;
+        self.state.seek.store(0, Release);
+        self.state.new_track.store(Some(Box::new(
+            source.map_or(Playback::Empty, Playback::Take),
+        )));
     }
     pub fn take_read_error(&self) -> bool {
         self.state.read_failed.swap(false, Acquire)
@@ -308,8 +321,20 @@ impl Player {
                 self.stretch.reset();
             }
         }
-        if let Some(playback) = &mut self.track {
-            let track = &playback.track;
+        if let Some(Playback::Take(source)) = self.track.as_deref_mut() {
+            if self.state.playing.load(Acquire) {
+                let result = source.render(&mut self.backing[..block.len()], self.rate);
+                self.state.cursor.store(source.seconds().to_bits(), Relaxed);
+                if result.is_err() {
+                    self.state.read_failed.store(true, Release);
+                }
+                if result != Ok(true) {
+                    self.state.playing.store(false, Release);
+                }
+            }
+            return;
+        }
+        if let Some(Playback::File { track, stream }) = self.track.as_deref_mut() {
             let fs = track.rate as f64;
             let len = track.len;
             // The public f32 duration can round down to just before the last
@@ -355,7 +380,7 @@ impl Player {
                         self.pos = start + (self.pos - start) % (end - start);
                         self.stretch.reset();
                     }
-                    let (region, limit) = if let Some(stream) = &mut playback.stream {
+                    let (region, limit) = if let Some(stream) = stream {
                         let pos = self.pos as usize;
                         let Some(window) = stream.window(pos, lo, hi, mix.repeat) else {
                             // A cold seek may need a disk read. Hold source time

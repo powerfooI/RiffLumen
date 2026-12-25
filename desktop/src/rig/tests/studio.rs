@@ -52,6 +52,23 @@ fn remove_requires_confirmation_preserves_the_pair_and_rejects_outside_paths() -
         .path();
     assert_eq!(fs::read_dir(destination)?.count(), 3);
     assert!(r.hub.compare[0].is_none() && r.hub.take(&dry).is_none());
+    drop(r);
+    let mut r = open(temp.path());
+    r.act(Action::Hub(Cmd::Show(Panel::Recovery)))?;
+    settle(&mut r)?;
+    assert_eq!(r.hub.removed.len(), 1);
+    fs::write(&wet, b"existing")?;
+    assert!(r.act(Action::Hub(Cmd::Restore(0))).is_err());
+    assert!(!dry.exists() && !layers.exists());
+    assert_eq!(fs::read(&wet)?, b"existing");
+    fs::remove_file(&wet)?;
+    r.act(Action::Hub(Cmd::Restore(0)))?;
+    assert_eq!(r.hub.title(&dry), "Bridge");
+    assert!(r.hub.take(&dry).unwrap().star);
+    for p in [&dry, &wet, &layers] {
+        assert_eq!(fs::read(p)?, b"take")
+    }
+    assert!(r.hub.removed.is_empty());
     Ok(())
 }
 
@@ -102,6 +119,19 @@ fn four_tracks_preview_compare_export_and_reopen_project() -> Result<()> {
     }
     assert!(r.playing());
     assert!((r.session.playback_position() - 0.04).abs() < 0.001);
+    for cmd in [
+        Cmd::Level(0, 83),
+        Cmd::Mute(1),
+        Cmd::Offset(12),
+        Cmd::Solo(3),
+    ] {
+        r.act(Action::Hub(cmd))?;
+        driver.block(&[0.; 128]);
+        assert!(r.playing() && r.hub.listening.is_some_and(|s| s.0 == 2));
+    }
+    assert!(r.session.playback_position() > 0.05);
+    let saved = r.hub.mix.clone();
+    r.flush_mix(true)?;
     r.act(Action::Hub(Cmd::Preview))?;
     driver.block(&[0.; 128]);
     assert!(!r.playing());
@@ -134,9 +164,72 @@ fn four_tracks_preview_compare_export_and_reopen_project() -> Result<()> {
     assert_eq!(r.session.transport().semitones(), 3);
     assert_eq!(r.session.transport().region(), (0.05, 0.25));
     assert_eq!(r.session.transport().path(), Some(path.as_path()));
+    r.select_take(dry.clone())?;
+    assert_eq!(r.hub.mix, saved);
+    r.copy_project(0, "Solo")?;
+    assert!(r.rename_project(0, "Solo").is_err());
+    r.act(Action::Hub(Cmd::Trash))?;
+    r.act(Action::Hub(Cmd::Trash))?;
+    r.rename_project(0, "Verse")?;
+    r.act(Action::Hub(Cmd::Show(Panel::Recovery)))?;
+    settle(&mut r)?;
+    r.act(Action::Hub(Cmd::Restore(0)))?;
+    assert_eq!(r.hub.related().count(), 1);
+    assert_eq!(r.hub.take(&dry).unwrap().mix.as_ref(), Some(&saved));
+    let new_path = path.with_file_name("moved.wav");
+    fs::rename(&path, &new_path)?;
+    r.act(Action::Hub(Cmd::Recall(1)))?;
+    assert!(settle(&mut r).is_err());
+    fs::write(&path, b"invalid")?;
+    r.relink_project(1, path.clone())?;
+    assert!(settle(&mut r).is_err());
+    assert_eq!(r.hub.prefs.projects[1].track, path);
+    r.relink_project(1, new_path.clone())?;
+    settle(&mut r)?;
+    assert_eq!(r.session.transport().path(), Some(new_path.as_path()));
+    assert_eq!(r.session.transport().region(), (0.05, 0.25));
+    assert_eq!(r.hub.related().count(), 0);
+    r.delete_project(0)?;
+    assert_eq!(r.hub.project_name(), Some("Solo"));
+    assert!(r.hub.take(&dry).unwrap().project.is_none());
+    r.delete_project(0)?;
+    assert!(r.hub.project.is_none() && new_path.exists() && dry.exists());
     r.select_take(original)?;
+    assert_eq!(r.hub.mix, Default::default());
     r.act(Action::Hub(Cmd::Export(false)))?;
     settle(&mut r)?;
     assert!(r.hub.exported.as_ref().unwrap().join("Mix.wav").is_file());
+    Ok(())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn disconnect_finalizes_and_recovery_page_restores_stale_recordings() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let mut driver = r.session.start_offline()?;
+    r.act(PracticeCommand(Jam::Record))?;
+    for _ in 0..10 {
+        driver.block(&[0.02; 128]);
+    }
+    let dry = r.session.transport().last_take().unwrap().to_owned();
+    let marker = dry.with_extension("recording");
+    assert!(marker.exists());
+    r.session.stop()?;
+    drop(driver);
+    assert!(!marker.exists());
+    fs::write(&marker, format!("RL1 {} 2", FORMAT.rate))?;
+    assert!(r.select_take(dry.clone()).is_err());
+    assert!(r.load_audio(&dry, false).is_err());
+    assert!(r
+        .load_audio(&rifflumen::practice::mixdown::wet_path(&dry)?, false)
+        .is_err());
+    r.act(Action::Hub(Cmd::Show(Panel::Recovery)))?;
+    settle(&mut r)?;
+    assert_eq!(r.hub.interrupted.len(), 1);
+    r.act(Action::Hub(Cmd::Repair(0)))?;
+    settle(&mut r)?;
+    assert!(!marker.exists() && r.hub.interrupted.is_empty());
+    r.select_take(dry)?;
     Ok(())
 }

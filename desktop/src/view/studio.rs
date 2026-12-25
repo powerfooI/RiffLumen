@@ -1,5 +1,6 @@
 //! Secondary studio pages share the main transport and device selectors.
 use super::*;
+mod recovery;
 mod settings;
 mod takes;
 use Command::*;
@@ -18,13 +19,13 @@ fn group(icon: Icon, title: &str, detail: impl Into<gpui::SharedString>, tint: u
                 .flex_1()
                 .min_w_0()
                 .gap_1()
-                .child(strong(title.to_owned(), 14., FG))
+                .child(ui::name(title.to_owned(), 14., FG))
                 .child(ui::name_block(detail, 12., DIM)),
         )
 }
 
 impl Studio {
-    pub(super) fn hub_view(&self, panel: HubPanel, cx: &mut Context<Self>) -> Div {
+    pub(super) fn hub_view(&self, panel: HubPanel, short: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let (icon, title, back) = match panel {
             HubPanel::Settings => (Icon::Sliders, r.text("Studio settings", "设置中心"), None),
@@ -39,9 +40,17 @@ impl Studio {
                 Some(HubPanel::Settings),
             ),
             HubPanel::Mixer => (Icon::Wave, r.text("Take mixer", "录音混音台"), None),
+            HubPanel::Recovery => (
+                Icon::Folder,
+                r.text("Recording recovery & trash", "录音恢复与回收站"),
+                None,
+            ),
             HubPanel::Projects => (Icon::Library, r.text("Practice projects", "练习项目"), None),
         };
-        let practice = matches!(panel, HubPanel::Projects | HubPanel::Mixer);
+        let practice = matches!(
+            panel,
+            HubPanel::Projects | HubPanel::Mixer | HubPanel::Recovery
+        );
         let head = row()
             .h(px(40.))
             .flex_shrink_0()
@@ -71,8 +80,9 @@ impl Studio {
             HubPanel::Settings => self.settings_list(cx),
             HubPanel::Setup => self.sound_check(cx),
             HubPanel::Latency => self.latency_page(cx),
-            HubPanel::Mixer => self.take_mixer(cx),
+            HubPanel::Mixer => self.take_mixer(short, cx),
             HubPanel::Projects => self.project_list(cx),
+            HubPanel::Recovery => self.recovery_page(cx),
         };
         col()
             .mx_5()

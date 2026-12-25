@@ -1455,7 +1455,7 @@ dependencies = [
 
 [[package]]
 name = "rifflumen"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytemuck",
  "cpal",
@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "rifflumen-ampero"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64",
  "crc32fast",
@@ -1493,9 +1493,10 @@ dependencies = [
 
 [[package]]
 name = "rifflumen-lab"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "hound",
+ "libc",
  "rifflumen",
  "rustfft",
  "serde",
@@ -1505,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "rifflumen-plugin"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap-wrapper",
  "nice-plug",

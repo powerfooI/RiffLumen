@@ -345,7 +345,7 @@ impl Studio {
         } else if self.rig.page == Page::Midi {
             self.midi_page(short, cx)
         } else if let Page::Hub(panel) = self.rig.page {
-            self.hub_view(panel, cx)
+            self.hub_view(panel, short, cx)
         } else if self.rig.page == Page::Practice {
             self.practice_page(short, narrow, cx)
         } else {
