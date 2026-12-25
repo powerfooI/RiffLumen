@@ -66,6 +66,9 @@ impl Studio {
     pub(super) fn header(&self, library_width: Pixels, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let live = r.session.is_monitoring();
+        let available = live
+            || r.page != Page::Hub(HubPanel::Setup)
+            || r.sound_status() == crate::rig::Sound::Ready;
         let tune = r.page == Page::Tuner;
         let practice = r.page == Page::Practice;
         let reamp = r.session.transport().reamp() && r.playing();
@@ -142,9 +145,9 @@ impl Studio {
                         .bg(rgb(if tune { WARM } else { TILE })),
                     )
                     .child(
-                        button("start", name, BG, Action::Listen, cx)
+                        action_button("start", name, BG, Action::Listen, available, cx)
                             .h(px(36.))
-                            .when(self.show_hints(), |v| {
+                            .when(available && self.show_hints(), |v| {
                                 v.tooltip(ui::shortcut_tooltip(
                                     if live {
                                         r.text("Stop monitoring", "停止监听")
@@ -155,7 +158,7 @@ impl Studio {
                                 ))
                             })
                             .w(px(140.))
-                            .bg(rgb(if live { MINT } else { GOLD })),
+                            .when(available, |v| v.bg(rgb(if live { MINT } else { GOLD }))),
                     ),
             )
     }

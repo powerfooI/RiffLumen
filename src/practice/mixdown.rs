@@ -38,12 +38,32 @@ mod live;
 pub use live::{Faders, LiveMix};
 
 type Reader = WavReader<BufReader<File>>;
+// Check the last declared frame before starting playback. Otherwise a
+// truncated tail can sound fine until the read-ahead thread reaches it.
+fn check_tail(mut r: Reader) -> Result<Reader> {
+    let err = || crate::Diagnostic::DamagedRecording;
+    r.seek(r.duration().checked_sub(1).ok_or_else(err)?)?;
+    for _ in 0..r.spec().channels {
+        if !r
+            .samples::<f32>()
+            .next()
+            .ok_or_else(err)?
+            .map_err(|_| err())?
+            .is_finite()
+        {
+            return Err(err().into());
+        }
+    }
+    r.seek(0)?;
+    Ok(r)
+}
+
 fn open(path: &Path, rate: u32, len: u32, channels: u16) -> Result<Reader> {
     let r = WavReader::open(path)?;
     if r.spec() != float_spec(rate, channels) || r.duration() != len {
         return Err("Take files have different lengths or formats".into());
     }
-    Ok(r)
+    check_tail(r)
 }
 
 struct Sources {
@@ -61,6 +81,7 @@ impl Sources {
         if len == 0 || wet.spec() != float_spec(rate, 2) || !(8000..=192000).contains(&rate) {
             return Err("Invalid recording format or delay".into());
         }
+        let wet = check_tail(wet)?;
         let aux = dry.with_extension("rlback");
         let di = open(dry, rate, len, 1)?;
         let layers = if aux.try_exists()? {
@@ -92,7 +113,7 @@ impl Sources {
             }
         }
         if !sample.iter().all(|v: &f32| v.is_finite()) {
-            return Err("Non-finite recording sample".into());
+            return Err(crate::Diagnostic::DamagedRecording.into());
         }
         Ok(sample)
     }
@@ -202,6 +223,27 @@ impl Mixdown {
 mod tests {
     use super::*;
     use crate::practice::record;
+    #[test]
+    fn live_mix_rejects_a_short_tail_outside_the_prebuffer() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let (mut recorder, mut input) = record::pair(8000);
+        let take = recorder.start_with_layers(home.path(), true)?;
+        let signal = vec![[0.1; 2]; 8000];
+        input.send(&signal, &signal, &signal, &signal);
+        recorder.stop()?;
+        for path in [
+            take.dry.with_extension("rlback"),
+            take.wet,
+            take.dry.clone(),
+        ] {
+            let bytes = std::fs::read(&path)?;
+            std::fs::write(&path, &bytes[..bytes.len() - 1])?;
+            assert!(LiveMix::prepare(&take.dry, &Mixdown::default()).is_err());
+            std::fs::write(&path, bytes)?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn stereo_overload_is_scaled_together_and_short_or_invalid_files_fail_cleanly() -> Result<()> {
         let tmp = tempfile::tempdir()?;

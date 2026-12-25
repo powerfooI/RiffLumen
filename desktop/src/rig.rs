@@ -32,7 +32,7 @@ use rifflumen::{
 pub use slots::ProgramSlot;
 pub use stage::Cue;
 use std::{path::PathBuf, time::Instant};
-pub use studio::{Command, Hub, Panel};
+pub use studio::{Command, Hub, Panel, Sound};
 
 pub const FORMAT: Format = Format {
     rate: 48_000,
@@ -577,6 +577,15 @@ impl Rig {
                     "请拔掉回路线并确认，再开启监听。",
                 )
                 .into());
+        }
+        // Keep Space and the two monitor buttons consistent. A failed
+        // attempt must not cancel automatic rediscovery or stop a preview.
+        if matches!(action, Action::Listen)
+            && !self.session.is_monitoring()
+            && (self.page == Page::Hub(Panel::Setup) || self.hub.recovering())
+            && self.sound_status() != Sound::Ready
+        {
+            return Ok(());
         }
         if matches!(
             action,

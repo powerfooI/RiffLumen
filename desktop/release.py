@@ -67,6 +67,34 @@ def verify(app, work, *, launch=True):
     smoke(exe, home)
 
 
+def verify_upgrade(previous, current, work):
+    """Simulate replacing the bundle without touching /Applications or a user library."""
+    staging = work / "upgrade"
+    home = staging / "library"
+    home.mkdir(parents=True)
+    apps = staging / "Applications"
+    apps.mkdir()
+    installed = apps / "RiffLumen.app"
+
+    def install(source):
+        subprocess.run(["ditto", source, installed], check=True)
+        verify(installed, staging, launch=False)
+        contents = installed / "Contents"
+        info = plistlib.loads((contents / "Info.plist").read_bytes())
+        if info["CFBundleIdentifier"] != "org.rifflumen.desktop":
+            raise RuntimeError("Expected a RiffLumen desktop bundle")
+        return contents / "MacOS" / info["CFBundleExecutable"]
+
+    smoke(install(previous), home, "--lang", "zh", "--factory", "1")
+    saved = json.loads((home / "session.json").read_bytes())
+    installed.rename(staging / "previous.app")
+    smoke(install(current), home)
+    restored = json.loads((home / "session.json").read_bytes())
+    if restored["board"] != saved["board"]:
+        raise RuntimeError("Upgrade changed the test board")
+    print("Verified upgrade in an isolated Applications directory and library", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New directory for the verified local build")

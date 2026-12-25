@@ -3,6 +3,8 @@
 mod archive;
 mod devices;
 mod projects;
+mod sound;
+pub use sound::Sound;
 mod updates;
 use super::*;
 use devices::{Delay, Watch};
@@ -96,6 +98,8 @@ pub struct Hub {
     pub(super) save_at: Option<Instant>,
     pub listening: Option<(usize, f32)>,
     watch: Watch,
+    signals: sound::Signals,
+    last_signal: Option<Sound>,
 }
 fn key(path: &Path) -> Result<String> {
     Ok(path

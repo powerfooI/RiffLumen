@@ -4079,7 +4079,7 @@ dependencies = [
 
 [[package]]
 name = "rifflumen"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "bytemuck",
  "cpal",
@@ -4088,6 +4088,7 @@ dependencies = [
  "nam-rs",
  "rtrb",
  "rustfft",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4097,7 +4098,7 @@ dependencies = [
 
 [[package]]
 name = "rifflumen-desktop"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "coremidi",
  "gpui",
@@ -4112,7 +4113,7 @@ dependencies = [
 
 [[package]]
 name = "rifflumen-ui"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "gpui",
 ]

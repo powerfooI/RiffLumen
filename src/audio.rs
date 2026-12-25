@@ -370,21 +370,30 @@ trait Sink: Send + 'static {
 impl Sink for Output {
     fn play(&mut self, data: &mut [f32], channels: usize, route: Route, ctl: &Controls) {
         data.fill(0.);
-        if self.rx.slots() < data.len() / channels {
+        let Ok(block) = self.rx.read_chunk(data.len() / channels) else {
             if self.running {
                 ctl.underflows.fetch_add(1, Relaxed);
                 ctl.xruns.fetch_add(1, Relaxed);
             }
             self.running = false;
             return;
-        }
+        };
         self.running = true;
-        let frames = data.chunks_exact_mut(channels);
-        let len = frames.len() as f32;
-        for (i, frame) in frames.enumerate() {
-            let sample = self.rx.pop().unwrap_or_default();
-            route.write(frame, sample, (i + 1) as f32 / len);
+        // Publish the consumer cursor once per device buffer, including
+        // when a channel handoff spans the end of the ring.
+        let (first, second) = block.as_slices();
+        if channels == 2 && route.from == 0 && route.to == 0 {
+            let (a, b) = data.as_chunks_mut::<2>().0.split_at_mut(first.len());
+            a.copy_from_slice(first);
+            b.copy_from_slice(second);
+        } else {
+            let frames = data.chunks_exact_mut(channels);
+            let len = frames.len() as f32;
+            for (i, (frame, &sample)) in frames.zip(first.iter().chain(second)).enumerate() {
+                route.write(frame, sample, (i + 1) as f32 / len);
+            }
         }
+        block.commit_all();
     }
 }
 
@@ -751,6 +760,29 @@ mod tests {
             output.play(&mut stereo, 2, route, &ctl);
         }
         assert!(!ctl.take_limiter(48000).2);
+    }
+
+    #[test]
+    fn wrapped_output_keeps_stereo_order_and_one_continuous_route_fade() {
+        let (mut tx, rx) = RingBuffer::new(5);
+        let mut output = Output { rx, running: false };
+        let ctl = Controls::default();
+        let stereo = Route { from: 0, to: 0 };
+        tx.push_entire_slice(&[[0.; 2]; 4]).unwrap();
+        output.play(&mut [0.; 8], 2, stereo, &ctl);
+        let signal = [[1., 2.], [3., 4.], [5., 6.], [7., 8.]];
+        tx.push_entire_slice(&signal).unwrap();
+        let mut direct = [0.; 8];
+        output.play(&mut direct, 2, stereo, &ctl);
+        assert_eq!(direct, signal.as_flattened());
+        tx.push_entire_slice(&signal).unwrap();
+        let mut fade = [1.; 12];
+        output.play(&mut fade, 3, Route { from: 0, to: 2 }, &ctl);
+        assert_eq!(
+            fade,
+            [0.75, 1.5, 0.375, 1.5, 2., 1.75, 1.25, 1.5, 4.125, 0., 0., 7.5]
+        );
+        assert_eq!(tx.slots(), 5);
     }
 
     #[test]

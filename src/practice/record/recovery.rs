@@ -11,9 +11,16 @@ impl Journal {
     pub(super) fn begin(take: &Take, rate: u32, layers: bool) -> Result<Self> {
         let path = take.dry.with_extension("recording");
         let mut file = File::create_new(&path)?;
-        file.try_lock()?;
-        writeln!(file, "RL1 {rate} {}", if layers { 4 } else { 2 })?;
-        file.sync_data()?;
+        let initialize = (|| -> Result<()> {
+            file.try_lock()?;
+            writeln!(file, "RL1 {rate} {}", if layers { 4 } else { 2 })?;
+            file.sync_data()?;
+            Ok(())
+        })();
+        if let Err(e) = initialize {
+            let _ = fs::remove_file(&path);
+            return Err(e);
+        }
         Ok(Self { path, _lock: file })
     }
     pub(super) fn finish(self) -> Result<()> {
@@ -110,6 +117,23 @@ impl Part {
             frames,
         })
     }
+    // inspect leaves the file at the first sample. Ignore any incomplete
+    // tail beyond the common length, and validate all parts before repair.
+    fn verify_samples(&mut self, frames: u64) -> Result<()> {
+        let mut buffer = [0u8; 16384];
+        let mut bytes = frames * self.stride;
+        while bytes > 0 {
+            let n = bytes.min(buffer.len() as u64) as usize;
+            self.file.read_exact(&mut buffer[..n])?;
+            for word in buffer[..n].as_chunks::<4>().0 {
+                if !f32::from_le_bytes(*word).is_finite() {
+                    return Err(crate::Diagnostic::DamagedRecording.into());
+                }
+            }
+            bytes -= n as u64;
+        }
+        Ok(())
+    }
     fn repair(mut self, frames: u64) -> Result<()> {
         let bytes = frames * self.stride;
         self.file.seek(SeekFrom::Start(4))?;
@@ -159,6 +183,9 @@ pub fn recover(folder: &Path, marker: &Path) -> Result<Take> {
         parts.push(Part::inspect(&take.dry.with_extension("rlback"), rate, 3)?);
     }
     let frames = parts.iter().map(|p| p.frames).min().unwrap();
+    for part in &mut parts {
+        part.verify_samples(frames)?;
+    }
     for part in parts {
         part.repair(frames)?;
     }
@@ -235,6 +262,13 @@ mod tests {
         fs::write(&aux, b"wrong")?;
         assert!(recover(folder, &marker).is_err());
         assert_eq!(fs::read(&t.dry)?, stale);
+        let mut damaged = data.clone();
+        damaged[data.len() - 4..].copy_from_slice(&f32::NAN.to_le_bytes());
+        fs::write(&aux, &damaged)?;
+        assert!(recover(folder, &marker).is_err());
+        assert!(marker.exists());
+        assert_eq!(fs::read(&t.dry)?, stale);
+        assert_eq!(fs::read(&aux)?, damaged);
         fs::write(&aux, &data[..data.len() - 1])?;
         let path = interrupted(folder)?.pop().unwrap();
         recover(folder, &path)?;

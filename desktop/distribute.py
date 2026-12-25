@@ -65,7 +65,7 @@ def create_image(source, image):
             "-fs", "HFS+", "-format", "UDZO", image)
 
 
-def verify_image(image, work, signed):
+def verify_image(image, work, notarized):
     run("hdiutil", "verify", image)
     mount = work / "mounted"
     mount.mkdir()
@@ -79,7 +79,7 @@ def verify_image(image, work, signed):
             raise RuntimeError("Invalid Applications link in disk image")
         app = mount / "RiffLumen.app"
         release.verify(app, work, launch=False)
-        if signed:
+        if notarized:
             signing.validate_ticket(app)
     finally:
         if modern:
@@ -88,14 +88,18 @@ def verify_image(image, work, signed):
             run("hdiutil", "detach", mount)
 
 
-def package(app, work, version, identity=None, auth=None):
+def package(app, work, version, identity=None, auth=None, *, local_only=False, upgrade_from=None):
     """Sign the app first. A ZIP carries the stapled app but cannot itself be stapled."""
-    stem = f"RiffLumen-{version}-macOS-arm64" + ("" if identity else "-local")
+    if local_only and (not identity or auth is not None):
+        raise ValueError("Local signing requires a local identity and no notary credentials")
+    notarize = bool(identity) and not local_only
+    suffix = "-signed-local" if local_only else ("" if identity else "-local")
+    stem = f"RiffLumen-{version}-macOS-arm64" + suffix
     result = work / "artifacts"
     result.mkdir()
     zip_path, dmg = result / (stem + ".zip"), result / (stem + ".dmg")
-    signing.sign(app, identity)
-    if identity:
+    signing.sign(app, identity, timestamp=notarize)
+    if notarize:
         submission = work / "submission.zip"
         archive(app, submission)
         signing.notarize(submission, app, auth)
@@ -106,17 +110,19 @@ def package(app, work, version, identity=None, auth=None):
     verified = extracted / app.name
     # Hosted runners may lack a Metal display. Run the two launches on local Macs.
     release.verify(verified, work, launch=os.environ.get("GITHUB_ACTIONS") != "true")
-    if identity:
+    if notarize:
         signing.validate_ticket(verified)
+    if upgrade_from:
+        release.verify_upgrade(upgrade_from, verified, work)
     if not (verified / "Contents/Resources/ThirdPartyNotices.txt").stat().st_size:
         raise RuntimeError("Missing third-party notices")
 
     (extracted / "Applications").symlink_to("/Applications")
     create_image(extracted, dmg)
-    signing.sign(dmg, identity)
-    if identity:
+    signing.sign(dmg, identity, timestamp=notarize)
+    if notarize:
         signing.notarize(dmg, dmg, auth)
-    verify_image(dmg, work, bool(identity))
+    verify_image(dmg, work, notarize)
 
     sums = result / "SHA256SUMS"
     sums.write_text("".join(
@@ -161,17 +167,27 @@ def draft(output, tag, revision, token):
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="For local signing import a Developer ID Application identity with its private "
+        epilog="For notarization import a Developer ID Application identity with its private "
                "key and run 'xcrun notarytool store-credentials RiffLumen'. Use a new output "
                "directory under desktop/target. Draft creation also needs gh with release access.",
     )
     parser.add_argument("output", type=Path, help="New directory for the DMG, ZIP and SHA256SUMS")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--rehearse", action="store_true", help="Local ad hoc packages, no Apple or GitHub upload")
+    mode.add_argument("--sign-local", action="store_true",
+                      help="Local Developer ID verification only. No timestamp, Apple submission or draft")
+    parser.add_argument("--upgrade-from", type=Path,
+                        help="Previous trusted .app to launch in a throwaway library with --sign-local")
     mode.add_argument("--sign", action="store_true", help="Sign and notarize without creating a draft")
     mode.add_argument("--draft", action="store_true", help="Sign, notarize and create a GitHub draft")
     parser.add_argument("--profile", default="RiffLumen", help="Local notarytool keychain profile")
     args = parser.parse_args()
+    if args.upgrade_from:
+        if not args.sign_local or not args.upgrade_from.is_dir():
+            parser.error("--upgrade-from needs --sign-local and a previous .app")
+        args.upgrade_from = args.upgrade_from.resolve()
+    if args.sign_local and os.environ.get("GITHUB_ACTIONS") == "true":
+        parser.error("--sign-local requires a local Mac")
     output = args.output.resolve()
     if output.exists():
         parser.error("Choose a new directory for this build")
@@ -203,11 +219,17 @@ def main():
         if app_version(app) != version:
             raise RuntimeError("Bundle version differs from the desktop manifest")
         notices.write(app, work)
-        credentials = nullcontext((None, None)) if args.rehearse else signing.credentials(secrets, args.profile)
+        if args.sign_local:
+            credentials = nullcontext((signing.developer_id(), None))
+        elif args.rehearse:
+            credentials = nullcontext((None, None))
+        else:
+            credentials = signing.credentials(secrets, args.profile)
         with credentials as (identity, auth):
             if not args.rehearse and not identity:
                 raise RuntimeError("Distribution requires a Developer ID Application identity")
-            result = package(app, work, version, identity, auth)
+            result = package(app, work, version, identity, auth,
+                             local_only=args.sign_local, upgrade_from=args.upgrade_from)
         output.mkdir()
         for file in result.iterdir():
             shutil.move(file, output)

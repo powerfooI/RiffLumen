@@ -84,11 +84,11 @@ def credentials(values, profile):
                 security("delete-keychain", keychain)
 
 
-def sign(path, identity):
+def sign(path, identity, *, timestamp=True):
     args = ["codesign", "--force", "--sign", identity or "-"]
     if path.suffix == ".app":
         args.extend(["--options", "runtime", "--entitlements", ENTITLEMENTS])
-    args.append("--timestamp" if identity else "--timestamp=none")
+    args.append("--timestamp" if identity and timestamp else "--timestamp=none")
     subprocess.run([*args, path], check=True)
     subprocess.run(["codesign", "--verify", "--strict", path], check=True)
 

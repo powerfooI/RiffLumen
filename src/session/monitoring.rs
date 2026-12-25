@@ -55,6 +55,11 @@ impl Session {
         if let Some(preview) = &mut self.preview {
             let finished = preview.finished();
             if !matches!(finished, Ok(false)) {
+                if finished.is_err() {
+                    // A pending handoff never owned the failed stream.
+                    let (index, channel) = self.output.committed();
+                    self.output = Selection::new(index, channel);
+                }
                 self.stop_preview();
                 finished?;
             }

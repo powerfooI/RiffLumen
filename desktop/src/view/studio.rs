@@ -78,7 +78,7 @@ impl Studio {
             .child(self.close_button("close-hub", cx));
         let body = match panel {
             HubPanel::Settings => self.settings_list(cx),
-            HubPanel::Setup => self.sound_check(cx),
+            HubPanel::Setup => self.sound_check(short, cx),
             HubPanel::Latency => self.latency_page(cx),
             HubPanel::Mixer => self.take_mixer(short, cx),
             HubPanel::Projects => self.project_list(cx),
