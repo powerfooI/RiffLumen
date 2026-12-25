@@ -206,6 +206,23 @@ impl Studio {
             .child(self.tuner.clone())
     }
 
+    fn master_scrubber(&self, id: &'static str, cx: &mut Context<Self>) -> ui::ValueControl {
+        let master = self.rig.session.master_db();
+        let limit = MASTER_LIMIT_DB as i16;
+        ui::scrubber(id)
+            .range(-limit..=limit)
+            .value(master as i16)
+            .accent(if master > 0 { GOLD } else { BLUE })
+            .on_gesture(cx.listener(|s, &active, _, cx| {
+                s.master_dragging = active;
+                cx.notify();
+            }))
+            .on_change(cx.listener(|s, &next, _, cx| {
+                let delta = i32::from(next) - s.rig.session.master_db();
+                s.apply(Action::Master(delta), cx);
+            }))
+    }
+
     pub(super) fn footer(&self, library_width: Pixels, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let session = &r.session;
@@ -388,6 +405,13 @@ impl Studio {
                 .child(div().h(px(32.)).w(px(1.)).bg(rgb(EDGE)))
                 .child(
                     row()
+                        .id("master-volume")
+                        .relative()
+                        .h_full()
+                        .on_hover(cx.listener(|s, &inside, _, cx| {
+                            s.master_hovered = inside;
+                            cx.notify();
+                        }))
                         .gap_2()
                         .child(Icon::Speaker.draw(DIM))
                         .child(label(r.text("Master", "总音量"), 12., DIM))
@@ -412,13 +436,11 @@ impl Studio {
                                     ),
                                 )
                                 .child(
-                                    mono(
-                                        format!("{master:+} dB"),
-                                        13.,
-                                        if master > 0 { GOLD } else { FG },
-                                    )
-                                    .w(px(62.))
-                                    .text_center(),
+                                    col().w(px(62.)).child(
+                                        self.master_scrubber("master-readout", cx)
+                                            .accent(if master > 0 { GOLD } else { FG })
+                                            .display(format!("{master:+} dB")),
+                                    ),
                                 )
                                 .child(
                                     action_button(
@@ -438,7 +460,17 @@ impl Studio {
                                         ),
                                     ),
                                 ),
-                        ),
+                        )
+                        .when(self.master_hovered || self.master_dragging, |v| {
+                            v.child(
+                                div()
+                                    .absolute()
+                                    .bottom(px(1.))
+                                    .left_0()
+                                    .right_0()
+                                    .child(self.master_scrubber("master-track", cx)),
+                            )
+                        }),
                 ),
         )
     }

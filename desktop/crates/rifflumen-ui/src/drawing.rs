@@ -56,6 +56,8 @@ impl Pen<'_> {
     }
 }
 
+pub(crate) const DIAL_SWEEP: f32 = PI * 1.5;
+
 /// Rotary control with a neutral marker and a lit arc. Large and compact
 /// variants share the same angular scale and pointer coordinates.
 pub(crate) fn dial(
@@ -64,17 +66,19 @@ pub(crate) fn dial(
     default: f32,
     tint: u32,
     compact: bool,
+    layout: impl Fn(Bounds<Pixels>) + 'static,
 ) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |b, _, window, _| {
+            layout(b);
             let mut p = Pen {
                 w: window,
                 origin: b.center(),
             };
             let k = f32::from(b.size.width) / 100.;
             let pt = |t: f32, r: f32| {
-                let a = (0.75 + t * 1.5) * PI;
+                let a = 0.75 * PI + t * DIAL_SWEEP;
                 (a.cos() * r * k, a.sin() * r * k)
             };
             // Tick lengths are different at each tenth of the range.

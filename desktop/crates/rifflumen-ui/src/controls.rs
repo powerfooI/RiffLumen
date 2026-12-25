@@ -1,8 +1,8 @@
-//! A controlled value with three presentations. Only the current gesture
+//! A controlled value with multiple presentations. Only the current gesture
 //! survives between frames. The owner provides the accepted value each render.
 use crate::{
     col,
-    drawing::{dial, Pen},
+    drawing::{dial, Pen, DIAL_SWEEP},
     label, mono, row,
     theme::*,
 };
@@ -10,7 +10,12 @@ use gpui::{
     canvas, prelude::*, px, rgb, App, Bounds, ElementId, MouseButton, MouseMoveEvent, Pixels,
     Point, SharedString, Window,
 };
-use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
+use std::{
+    cell::Cell,
+    f32::consts::{PI, TAU},
+    ops::RangeInclusive,
+    rc::Rc,
+};
 
 #[derive(Clone, Copy, Debug)]
 struct Scale {
@@ -49,6 +54,7 @@ enum Style {
     Dial,
     Slider,
     Fader,
+    Scrub,
 }
 
 #[derive(Clone, Copy)]
@@ -58,6 +64,20 @@ enum Gesture {
         initial: i16,
         fine: bool,
     },
+    Turn {
+        center: Point<Pixels>,
+        dead_zone: f32,
+        previous: Option<f32>,
+        initial: i16,
+        offset: f32,
+        fine: bool,
+    },
+    Scrub {
+        origin: Pixels,
+        initial: i16,
+        width: f32,
+        fine: bool,
+    },
     Track {
         bounds: Bounds<Pixels>,
         vertical: bool,
@@ -65,8 +85,85 @@ enum Gesture {
 }
 
 impl Gesture {
-    fn value(self, scale: Scale, p: Point<Pixels>) -> i16 {
-        match self {
+    fn dial(bounds: Bounds<Pixels>, start: Point<Pixels>, initial: i16, fine: bool) -> Self {
+        let center = bounds.center();
+        let radius = f32::from(bounds.size.width) * 0.5;
+        let (x, y) = (f32::from(start.x - center.x), f32::from(start.y - center.y));
+        let distance = x.hypot(y);
+        // Lock the gesture at pointer down. The cap center and caption keep
+        // the traditional linear drag. The pointer and the scale turn together.
+        if radius > 0. && (radius * 0.30..=radius).contains(&distance) {
+            Self::Turn {
+                center,
+                dead_zone: radius * 0.2,
+                previous: Some(y.atan2(x)),
+                initial,
+                offset: 0.,
+                fine,
+            }
+        } else {
+            Self::Dial {
+                origin: start.y,
+                initial,
+                fine,
+            }
+        }
+    }
+
+    fn value(&mut self, scale: Scale, p: Point<Pixels>) -> i16 {
+        match *self {
+            Self::Turn {
+                center,
+                dead_zone,
+                ref mut previous,
+                initial,
+                ref mut offset,
+                fine,
+            } => {
+                let (x, y) = (f32::from(p.x - center.x), f32::from(p.y - center.y));
+                if x.hypot(y) < dead_zone {
+                    *previous = None;
+                } else {
+                    let angle = y.atan2(x);
+                    if let Some(last) = previous.replace(angle) {
+                        // The short arc crosses atan2's seam continuously.
+                        // Re-anchor after a straight cut through the center.
+                        let turn = (angle - last + PI).rem_euclid(TAU) - PI;
+                        if turn.abs() < PI * 0.9 {
+                            let amount =
+                                scale.span() * turn / DIAL_SWEEP * if fine { 0.1 } else { 1. };
+                            *offset = (*offset + amount).clamp(
+                                f32::from(scale.min) - f32::from(initial),
+                                f32::from(scale.max) - f32::from(initial),
+                            );
+                        }
+                    }
+                }
+                let raw = f32::from(initial) + *offset;
+                if raw <= f32::from(scale.min) {
+                    scale.min
+                } else if raw >= f32::from(scale.max) {
+                    scale.max
+                } else {
+                    scale.shift(initial, *offset / f32::from(scale.step))
+                }
+            }
+            Self::Scrub {
+                origin,
+                initial,
+                width,
+                fine,
+            } => {
+                let dx = f32::from(p.x - origin);
+                scale.shift(
+                    initial,
+                    if fine {
+                        dx / 10.
+                    } else {
+                        dx * scale.span() / width / f32::from(scale.step)
+                    },
+                )
+            }
             Self::Dial {
                 origin,
                 initial,
@@ -95,6 +192,7 @@ type Listener<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
 
 /// An integer parameter in native units. Wheel changes use the supplied step.
 /// Double-clicking restores the exact default, including off-grid values.
+/// Scrubbers use horizontal dragging only and ignore wheel and reset gestures.
 #[derive(IntoElement)]
 pub struct ValueControl {
     id: ElementId,
@@ -118,6 +216,11 @@ pub fn knob(id: impl Into<ElementId>) -> ValueControl {
 }
 pub fn slider(id: impl Into<ElementId>) -> ValueControl {
     ValueControl::new(id, Style::Slider)
+}
+/// Relative horizontal drag. With a display string this renders a draggable
+/// readout, otherwise a track. A press by itself never changes the gain.
+pub fn scrubber(id: impl Into<ElementId>) -> ValueControl {
+    ValueControl::new(id, Style::Scrub)
 }
 pub fn fader(id: impl Into<ElementId>) -> ValueControl {
     ValueControl::new(id, Style::Fader)
@@ -217,9 +320,11 @@ impl RenderOnce for ValueControl {
         } else {
             0.
         };
+        let scrub = matches!(self.style, Style::Scrub);
+        let readout = self.display.is_some();
         let text = mono(
             self.display.unwrap_or_else(|| value.to_string().into()),
-            12.,
+            if scrub { BODY } else { 12. },
             tint,
         );
         let enabled = self.change.is_some() && !self.disabled && scale.min < scale.max;
@@ -260,8 +365,23 @@ impl RenderOnce for ValueControl {
                     scale.fraction(default),
                     tint,
                     self.compact,
+                    {
+                        let bounds = bounds.clone();
+                        move |area| bounds.set(area)
+                    },
                 ))
                 .child(text),
+            Style::Scrub if readout => col()
+                .w_full()
+                .h(px(28.))
+                .justify_center()
+                .items_center()
+                .child(text),
+            Style::Scrub => {
+                col()
+                    .w_full()
+                    .child(track(bounds.clone(), fraction, neutral, tint, false))
+            }
             Style::Slider => col()
                 .w_full()
                 .gap_1()
@@ -300,82 +420,96 @@ impl RenderOnce for ValueControl {
         let end = self.gesture;
         let scroll = send.clone();
         let start = send.clone();
-        root.cursor_pointer()
-            .on_mouse_down(MouseButton::Left, move |event, win, cx| {
-                cx.stop_propagation();
-                if event.click_count > 1 {
-                    down.read(cx).set(None);
-                    start(default, win, cx);
-                    return;
+        let root = if scrub {
+            root.cursor_col_resize()
+        } else {
+            root.cursor_pointer()
+        };
+        root.on_mouse_down(MouseButton::Left, move |event, win, cx| {
+            cx.stop_propagation();
+            if event.click_count > 1 && !scrub {
+                down.read(cx).set(None);
+                start(default, win, cx);
+                return;
+            }
+            let mut gesture = match self.style {
+                Style::Dial => {
+                    Gesture::dial(bounds.get(), event.position, value, event.modifiers.shift)
                 }
-                let gesture = match self.style {
-                    Style::Dial => Gesture::Dial {
-                        origin: event.position.y,
-                        initial: value,
-                        fine: event.modifiers.shift,
+                Style::Scrub => Gesture::Scrub {
+                    origin: event.position.x,
+                    initial: value,
+                    width: if readout {
+                        240.
+                    } else {
+                        f32::from(bounds.get().size.width).max(1.)
                     },
-                    style => {
-                        let bounds = bounds.get();
-                        if !bounds.contains(&event.position) {
+                    fine: event.modifiers.shift,
+                },
+                style => {
+                    let bounds = bounds.get();
+                    if !bounds.contains(&event.position) {
+                        return;
+                    }
+                    Gesture::Track {
+                        bounds,
+                        vertical: matches!(style, Style::Fader),
+                    }
+                }
+            };
+            down.read(cx).set(Some(gesture));
+            if let Some(f) = &begin {
+                f(&true, win, cx);
+            }
+            start(gesture.value(scale, event.position), win, cx);
+        })
+        .on_scroll_wheel(move |event, win, cx| {
+            let d = event.delta.pixel_delta(px(10.));
+            if !scrub && d.y.abs() > d.x.abs() {
+                cx.stop_propagation();
+                scroll(scale.shift(last.get(), f32::from(d.y).signum()), win, cx);
+            }
+        })
+        // A drag can continue beyond this control without capturing other controls.
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |_, _, win, _| {
+                    let moving = state.clone();
+                    let lost = end.clone();
+                    win.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                        if !phase.capture() {
                             return;
                         }
-                        Gesture::Track {
-                            bounds,
-                            vertical: matches!(style, Style::Fader),
+                        let Some(mut gesture) = moving.read(cx).get() else {
+                            return;
+                        };
+                        if e.pressed_button != Some(MouseButton::Left) {
+                            moving.read(cx).set(None);
+                            if let Some(f) = &lost {
+                                f(&false, w, cx);
+                            }
+                            return;
                         }
-                    }
-                };
-                down.read(cx).set(Some(gesture));
-                if let Some(f) = &begin {
-                    f(&true, win, cx);
-                }
-                start(gesture.value(scale, event.position), win, cx);
-            })
-            .on_scroll_wheel(move |event, win, cx| {
-                let d = event.delta.pixel_delta(px(10.));
-                if d.y.abs() > d.x.abs() {
-                    cx.stop_propagation();
-                    scroll(scale.shift(last.get(), f32::from(d.y).signum()), win, cx);
-                }
-            })
-            // A drag can continue beyond this control without capturing other controls.
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |_, _, win, _| {
-                        let moving = state.clone();
-                        let lost = end.clone();
-                        win.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
-                            if !phase.capture() {
-                                return;
+                        let next = gesture.value(scale, e.position);
+                        moving.read(cx).set(Some(gesture));
+                        send(next, w, cx);
+                    });
+                    win.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, w, cx| {
+                        if phase.capture()
+                            && e.button == MouseButton::Left
+                            && state.read(cx).take().is_some()
+                        {
+                            if let Some(f) = &end {
+                                f(&false, w, cx);
                             }
-                            let Some(gesture) = moving.read(cx).get() else {
-                                return;
-                            };
-                            if e.pressed_button != Some(MouseButton::Left) {
-                                moving.read(cx).set(None);
-                                if let Some(f) = &lost {
-                                    f(&false, w, cx);
-                                }
-                                return;
-                            }
-                            send(gesture.value(scale, e.position), w, cx);
-                        });
-                        win.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, w, cx| {
-                            if phase.capture()
-                                && e.button == MouseButton::Left
-                                && state.read(cx).take().is_some()
-                            {
-                                if let Some(f) = &end {
-                                    f(&false, w, cx);
-                                }
-                            }
-                        });
-                    },
-                )
-                .absolute()
-                .inset_0(),
+                        }
+                    });
+                },
             )
+            .absolute()
+            .inset_0(),
+        )
     }
 }
 
@@ -471,7 +605,7 @@ mod tests {
             max: 20000,
             step: 10,
         };
-        let gesture = Gesture::Dial {
+        let mut gesture = Gesture::Dial {
             origin: px(60.),
             initial: 125,
             fine: true,
@@ -479,6 +613,90 @@ mod tests {
         for (y, v) in [(60., 125), (50., 135), (80., 105), (300., 20), (60., 125)] {
             assert_eq!(gesture.value(scale, point(px(0.), px(y))), v);
         }
+    }
+
+    fn xy(x: f32, y: f32) -> Point<Pixels> {
+        gpui::point(px(x), px(y))
+    }
+    fn dial_area(size: f32) -> Bounds<Pixels> {
+        Bounds::new(
+            xy(120. - size / 2., 80. - size / 2.),
+            gpui::size(px(size), px(size)),
+        )
+    }
+
+    #[test]
+    fn rim_rotates_in_both_directions_and_keeps_motion_across_the_seam() {
+        let scale = Scale {
+            min: 0,
+            max: 100,
+            step: 1,
+        };
+        for size in [72., 99.] {
+            let top = xy(120., 50.);
+            let mut turn = Gesture::dial(dial_area(size), top, 50, false);
+            assert_eq!(turn.value(scale, top), 50);
+            assert_eq!(turn.value(scale, xy(150., 80.)), 83);
+            assert_eq!(turn.value(scale, top), 50);
+            assert_eq!(turn.value(scale, xy(90., 80.)), 17);
+            assert_eq!(turn.value(scale, xy(90., 85.)), 13);
+            assert_eq!(turn.value(scale, xy(90., 75.)), 20);
+            assert_eq!(turn.value(scale, top), 50);
+            let mut fine = Gesture::dial(dial_area(size), top, 50, true);
+            assert_eq!(fine.value(scale, xy(150., 80.)), 53);
+        }
+    }
+
+    #[test]
+    fn turn_ignores_center_crossings_and_reverses_at_the_stop() {
+        let scale = Scale {
+            min: 0,
+            max: 100,
+            step: 1,
+        };
+        let center = xy(120., 80.);
+        let top = xy(120., 50.);
+        let mut turn = Gesture::dial(dial_area(99.), top, 90, false);
+        assert_eq!(turn.value(scale, xy(150., 80.)), 100);
+        assert_eq!(turn.value(scale, top), 67);
+        assert_eq!(turn.value(scale, center), 67);
+        assert_eq!(turn.value(scale, xy(120., 110.)), 67);
+        assert_eq!(turn.value(scale, top), 67);
+        let mut slide = Gesture::dial(dial_area(99.), center, 50, false);
+        assert_eq!(slide.value(scale, xy(150., 45.)), 75);
+        assert_eq!(slide.value(scale, xy(120., 115.)), 25);
+    }
+
+    #[test]
+    fn relative_scrub_never_jumps_on_press_and_fine_mode_uses_whole_steps() {
+        let scale = Scale {
+            min: -60,
+            max: 60,
+            step: 1,
+        };
+        let mut drag = Gesture::Scrub {
+            origin: px(170.),
+            initial: 5,
+            width: 180.,
+            fine: false,
+        };
+        for (x, value) in [
+            (170., 5),
+            (185., 15),
+            (140., -15),
+            (400., 60),
+            (-40., -60),
+            (170., 5),
+        ] {
+            assert_eq!(drag.value(scale, xy(x, 100.)), value);
+        }
+        let mut fine = Gesture::Scrub {
+            origin: px(170.),
+            initial: 5,
+            width: 180.,
+            fine: true,
+        };
+        assert_eq!(fine.value(scale, xy(200., 15.)), 8);
     }
 
     #[test]
