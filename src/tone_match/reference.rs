@@ -22,6 +22,10 @@ pub struct Validation {
     pub held_out_offset: isize,
     pub held_out_correlation: f32,
     pub needs_pause: bool,
+    /// Original and proposed sound relative to the reference, before rejection.
+    pub body_delta_db: [f32; 2],
+    pub presence_delta_db: [f32; 2],
+    pub return_delta_db: Option<[f32; 2]>,
     pub envelope_before_db: f32,
     pub envelope_after_db: f32,
     pub loudness_before_lu: f32,
@@ -195,6 +199,37 @@ pub fn match_reference(
     dry: &[Frame],
     reference: &[Frame],
 ) -> Result<Report> {
+    measure(board, format, locks, dry, reference, |_, _, _| Ok(())).map(|(report, ())| report)
+}
+
+/// Only explicit desktop reviews retain audio. The CLI and the serialized
+/// measurements never own these buffers. The third clip is the measured
+/// trial even when the candidate has been reverted for safety.
+pub fn review_reference(
+    board: &Preset,
+    format: Format,
+    locks: Locks,
+    dry: &[Frame],
+    reference: &[Frame],
+) -> Result<(Report, ListeningSet)> {
+    measure(
+        board,
+        format,
+        locks,
+        dry,
+        reference,
+        |clips, changed, inverted| ListeningSet::new(clips, format.rate, changed, inverted),
+    )
+}
+
+fn measure<T>(
+    board: &Preset,
+    format: Format,
+    locks: Locks,
+    dry: &[Frame],
+    reference: &[Frame],
+    retain: impl FnOnce([&[Frame]; 3], bool, bool) -> Result<T>,
+) -> Result<(Report, T)> {
     format.validate()?;
     let rate = format.rate as usize;
     for data in [dry, reference] {
@@ -297,8 +332,25 @@ pub fn match_reference(
     } else {
         l1.abs() + 0.1 < l0.abs()
     };
-    let check = strike
-        .then(|| Notes::new(&dry[a + holdout..a + n], rate).check_strike(original, adjusted, rate));
+    let notes = Notes::new(&dry[a + holdout..a + n], rate);
+    let check = strike.then(|| notes.check_strike(original, adjusted, rate));
+    let return_delta_db = notes.return_level(goal).and_then(|target| {
+        Some([
+            notes.return_level(original)? - target,
+            notes.return_level(adjusted)? - target,
+        ])
+    });
+    let band_delta = |index: usize| {
+        let pair = |curve: &[f32; 10]| {
+            power_db(
+                curve[index..index + 2]
+                    .iter()
+                    .map(|db| 10f64.powf(f64::from(*db) / 10.))
+                    .sum(),
+            )
+        };
+        [pair(&before) - pair(&target), pair(&after) - pair(&target)]
+    };
     // A level-only trim scales the notes and their tails equally. For a
     // change to the drive or EQ, verify audible returns before offering it.
     let needs_pause = shape
@@ -327,39 +379,50 @@ pub fn match_reference(
         peak_dbfs: 20. * peak(&output).max(1e-9).log10(),
     };
     let accepted = if rejected { original } else { adjusted };
+    let audio = retain(
+        [&reference[b..b + n], &baseline[a..a + n], &output[a..a + n]],
+        &candidate != board,
+        correlation < 0.,
+    )?;
     if rejected {
         candidate = board.clone();
     }
     candidate.validate()?;
-    Ok(Report {
-        validation: Some(Validation {
-            trial,
-            input_change_db: candidate.input_db - board.input_db,
-            input_locked: locks.get(Lock::Input).is_some(),
-            held_out_frames: goal.len(),
-            held_out_offset,
-            held_out_correlation,
-            needs_pause,
-            envelope_before_db: e0,
-            envelope_after_db: if rejected { e0 } else { e1 },
-            loudness_before_lu: l0,
-            loudness_after_lu: if rejected { l0 } else { l1 },
-            crest_before_db: crest(original) - crest(goal),
-            crest_after_db: crest(accepted) - crest(goal),
-            width_before_db: width(original) - width(goal),
-            width_after_db: width(accepted) - width(goal),
-            rejected,
-        }),
-        trim: candidate.level_db - board.level_db,
-        candidate,
-        before,
-        target,
-        after: if rejected { before } else { after },
-        error_before,
-        error_after: if rejected { error_before } else { error_after },
-        offset,
-        correlation,
-        centers: result.centers,
-        gains: if rejected { [0; 4] } else { result.gains },
-    })
+    Ok((
+        Report {
+            validation: Some(Validation {
+                trial,
+                input_change_db: candidate.input_db - board.input_db,
+                input_locked: locks.get(Lock::Input).is_some(),
+                held_out_frames: goal.len(),
+                held_out_offset,
+                held_out_correlation,
+                needs_pause,
+                body_delta_db: band_delta(2),
+                presence_delta_db: band_delta(6),
+                return_delta_db,
+                envelope_before_db: e0,
+                envelope_after_db: if rejected { e0 } else { e1 },
+                loudness_before_lu: l0,
+                loudness_after_lu: if rejected { l0 } else { l1 },
+                crest_before_db: crest(original) - crest(goal),
+                crest_after_db: crest(accepted) - crest(goal),
+                width_before_db: width(original) - width(goal),
+                width_after_db: width(accepted) - width(goal),
+                rejected,
+            }),
+            trim: candidate.level_db - board.level_db,
+            candidate,
+            before,
+            target,
+            after: if rejected { before } else { after },
+            error_before,
+            error_after: if rejected { error_before } else { error_after },
+            offset,
+            correlation,
+            centers: result.centers,
+            gains: if rejected { [0; 4] } else { result.gains },
+        },
+        audio,
+    ))
 }

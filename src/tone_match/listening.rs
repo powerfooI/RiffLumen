@@ -1,0 +1,102 @@
+//! Short, synchronized, loudness-matched clips. They are neither serializable
+//! nor part of a session snapshot. All allocation and metering happen off-line.
+use super::*;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct ListeningSet {
+    clips: Arc<Vec<Vec<Frame>>>,
+    rate: u32,
+    level: f32,
+}
+
+impl ListeningSet {
+    pub(crate) fn new(
+        clips: [&[Frame]; 3],
+        rate: u32,
+        changed: bool,
+        inverted: bool,
+    ) -> Result<Self> {
+        let clips = &clips[..if changed { 3 } else { 2 }];
+        let mut level = -21f32;
+        let mut levels = Vec::with_capacity(clips.len());
+        for &audio in clips {
+            let lu = loudness::integrated(audio, rate).ok_or(Diagnostic::MatchQuiet)?;
+            let peak = 20. * reference::peak(audio).log10();
+            // Move all tracks down together so that no source needs boosting
+            // or per-track limiting, even during a linear crossfade.
+            level = level.min(lu).min(lu - peak - 3.);
+            levels.push(lu);
+        }
+        let clips = clips
+            .iter()
+            .zip(levels)
+            .enumerate()
+            .map(|(i, (audio, lu))| {
+                let gain = crate::dsp::db(level - lu) * if inverted && i == 0 { -1. } else { 1. };
+                audio.iter().map(|frame| frame.map(|v| v * gain)).collect()
+            })
+            .collect();
+        Ok(Self {
+            clips: Arc::new(clips),
+            rate,
+            level,
+        })
+    }
+
+    pub fn count(&self) -> usize {
+        self.clips.len()
+    }
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+    pub fn frames(&self) -> usize {
+        self.clips[0].len()
+    }
+    pub fn lufs(&self) -> f32 {
+        self.level
+    }
+    pub fn sample(&self, source: usize, frame: usize) -> Frame {
+        self.clips[source][frame]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn review_matches_levels_and_keeps_rejected_audio_out_of_the_preset() -> Result<()> {
+        let format = Format {
+            rate: 48000,
+            size: 128,
+        };
+        let board = crate::preset::factory(4);
+        let dry = super::super::tests::isolated_strike_notes();
+        let mut darker = board.clone();
+        darker.lanes[2].push(filter([125, 500, 2000, 4000], [2, 1, -4, -4]));
+        let mut target = vec![[0.; 2]; 173];
+        target.extend(
+            render(&darker, format, Locks::default(), &dry)?
+                .into_iter()
+                .map(|s| s.map(|x| -x)),
+        );
+        let (m, a) = review_reference(&board, format, Locks::default(), &dry, &target)?;
+        let v = m.validation.as_ref().unwrap();
+        assert!(v.rejected && v.return_delta_db.is_some());
+        assert_eq!(m.candidate, board);
+        assert!(v.presence_delta_db[0] > v.presence_delta_db[1]);
+        assert_eq!(a.count(), 3);
+        assert!(a.frames().abs_diff(dry.len()) < 12);
+        assert!(a.lufs() <= -21.);
+        for samples in a.clips.iter() {
+            assert_eq!(samples.len(), a.frames());
+            assert!(reference::peak(samples) <= crate::dsp::db(-2.99));
+            assert!((loudness::integrated(samples, 48000).unwrap() - a.lufs()).abs() < 0.1);
+        }
+        let (offset, corr) = align(&a.clips[0], &a.clips[1], 48000);
+        assert!(offset.abs() < 10 && corr > 0.8);
+        assert_ne!(a.clips[1], a.clips[2]);
+        assert!(m.measurements(format.rate).to_string().len() < 5000);
+        Ok(())
+    }
+}

@@ -10,7 +10,7 @@ pub use instruments::InstrumentEdit;
 mod loading;
 mod looper;
 mod matching;
-pub use matching::MatchMode;
+pub use matching::{ListenCommand, Listening, MatchMode};
 mod midi;
 pub use looper::LoopCommand;
 pub use midi::MidiCommand;
@@ -331,7 +331,11 @@ impl Rig {
         self.store.as_ref().is_some_and(Store::needs_recovery)
     }
     pub fn pending(&self) -> bool {
-        self.hub.save_at.is_some()
+        self.matching
+            .listening
+            .as_ref()
+            .is_some_and(Listening::playing)
+            || self.hub.save_at.is_some()
             || self.hub.recovering()
             || self.browser.scanning()
             || self.analyzing_cab()
@@ -596,6 +600,11 @@ impl Rig {
             self.hub.armed = false;
         }
         use Action::*;
+        if !matches!(action, Stage(Cue::Review(_)) | Mute | Master(_) | Language) {
+            if let Some(l) = &mut self.matching.listening {
+                l.stop();
+            }
+        }
         if self.hub.listening.is_some()
             && !matches!(
                 action,
@@ -688,6 +697,9 @@ impl Rig {
         ) {
             self.calibration = Calibration::Idle;
         }
+        if matches!(action, Back) && self.listening().is_some_and(|l| l.open) {
+            return self.review_action(ListenCommand::Panel);
+        }
         let session = &mut self.session;
         if !matches!(
             action,
@@ -709,6 +721,7 @@ impl Rig {
             }
             Hub(cmd) => return self.hub_command(cmd),
             Loop(cmd) => return self.loop_command(cmd),
+            Stage(cue @ Cue::Review(_)) => return self.cue(cue),
             Stage(cue) => self.cue(cue)?,
             Listen => {
                 self.calibration = Calibration::Idle;
@@ -1056,6 +1069,13 @@ impl Rig {
             }
             Undo => self.history_step(HistoryStep::Undo)?,
             Redo => self.history_step(HistoryStep::Redo)?,
+        }
+        if self.matching.listening.is_some() {
+            if self.match_report().is_none() {
+                self.matching.clear_review();
+            } else if matches!(action, Master(_) | Mute) {
+                self.poll_listening()?;
+            }
         }
         self.schedule_levels(matches!(
             action,

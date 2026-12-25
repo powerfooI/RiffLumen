@@ -47,7 +47,7 @@ impl Notes {
 
     // Measure returns only in sustained DI gaps, outside the fades. Require
     // at least 80 ms of evidence and ignore inaudible changes near silence.
-    fn return_level(&self, audio: &[Frame]) -> Option<f32> {
+    pub(super) fn return_level(&self, audio: &[Frame]) -> Option<f32> {
         let (mut notes, mut rests) = (0., 0.);
         let (mut played, mut quiet) = (0, 0);
         let mut start = 0;

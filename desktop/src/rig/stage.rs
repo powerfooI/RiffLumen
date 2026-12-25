@@ -24,6 +24,7 @@ pub enum Cue {
     AnalyzeMatch,
     ApplyMatch,
     ReplayMatch,
+    Review(super::ListenCommand),
     Swap,
     Keep,
     Match,
@@ -96,6 +97,7 @@ impl Rig {
             AnalyzeMatch => self.analyze_match()?,
             ApplyMatch => self.apply_match()?,
             ReplayMatch => self.replay_match()?,
+            Review(cmd) => self.review_action(cmd)?,
             Swap => self.swap()?,
             Match => {
                 let enabled = !self.session.comparison().enabled;

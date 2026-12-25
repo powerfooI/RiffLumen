@@ -31,11 +31,11 @@ pub fn run() -> Result<()> {
         "settings" => rig.act(Action::Hub(Show(Panel::Settings)))?,
         "recovery" => rig.act(Action::Hub(Show(Panel::Recovery)))?,
         "practice" => rig.act(Action::Practice)?,
-        page @ ("match" | "usb") => {
+        page @ ("match" | "usb" | "listen" | "blind") => {
             use rig::{Cue, MatchMode};
             rig.act(Action::Stage(Cue::Compare))?;
             rig.act(Action::Stage(Cue::ToneMatch))?;
-            if page == "match" {
+            if page != "usb" {
                 rig.act(Action::Stage(Cue::MatchSource(MatchMode::Reference)))?;
                 for (target, key) in [(false, "RL_TRACK"), (true, "RL_REFERENCE")] {
                     rig.match_file(target, std::env::var_os(key).ok_or("Missing WAV")?.into());
@@ -50,6 +50,12 @@ pub fn run() -> Result<()> {
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
                 rig.match_report().ok_or("No measurement")?;
+                if page != "match" {
+                    rig.act(Action::Stage(Cue::Review(rig::ListenCommand::Panel)))?;
+                    if page == "blind" {
+                        rig.act(Action::Stage(Cue::Review(rig::ListenCommand::Blind)))?;
+                    }
+                }
             } else {
                 // Layout only. The review library has no devices.
                 rig.act(Action::Stage(Cue::MatchSource(MatchMode::Usb)))?;

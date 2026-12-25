@@ -16,7 +16,7 @@ TARGET = DESKTOP / "target"
 def options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("png", type=Path)
-    parser.add_argument("--page", choices=["board", "setup", "settings", "practice", "recovery", "match", "usb"],
+    parser.add_argument("--page", choices=["board", "setup", "settings", "practice", "recovery", "match", "usb", "listen", "blind"],
                         default="setup")
     parser.add_argument("--lang", choices=["zh", "en"], default="en")
     parser.add_argument("--compact", action="store_true")
@@ -26,10 +26,10 @@ def options(argv=None):
     args = parser.parse_args(argv)
     if args.png.suffix.lower() != ".png" or args.png.exists():
         parser.error("choose a new .png file")
-    if args.page == "match":
+    if args.page in ("match", "listen", "blind"):
         if (not args.track or not args.track.is_file() or not args.reference
                 or not args.reference.is_file() or args.cue is not None):
-            parser.error("--page match needs --track DI.wav and --reference target.wav without --cue")
+            parser.error("tone review needs --track DI.wav and --reference target.wav without --cue")
     elif args.reference or (args.track and (args.page != "practice" or not args.track.is_file())):
         parser.error("choose a practice track or a matching pair")
     if args.cue is not None and (not args.track or not math.isfinite(args.cue) or args.cue < 0):

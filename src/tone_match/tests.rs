@@ -201,7 +201,7 @@ fn reference_separates_presence_and_air_and_matches_quieter_hardware() -> Result
     Ok(())
 }
 
-fn isolated_strike_notes() -> Vec<Frame> {
+pub(super) fn isolated_strike_notes() -> Vec<Frame> {
     let unit = FORMAT.rate as usize / 1000;
     let mut dry = vec![[0.; 2]; 3000 * unit];
     for (note, slot) in notes()
