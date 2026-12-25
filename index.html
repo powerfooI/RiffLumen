@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080808">
+  <title>RiffLumen · macOS 吉他与贝斯效果器</title>
+  <meta name="description" content="为 Mac 打造的吉他与贝斯效果器。试听 10 款预设，搭建双路效果链，循环慢练，录下干湿两轨，随时更换音色。">
+  <meta property="og:title" content="RiffLumen · Guitar &amp; Bass Effects for macOS">
+  <meta property="og:description" content="Hear ten factory presets, explore the pedalboard and build RiffLumen for your Mac.">
+  <meta property="og:image" content="https://powerfooi.github.io/RiffLumen/assets/guitar.webp">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" as="image" href="assets/guitar.webp">
+  <script src="site.js" defer></script>
+  <script src="player.js" defer></script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2.5-10-1.5v15c4-1 7-.5 10 1.5 3-2 6-2.5 10-1.5v-15C18 3.5 15 4 12 6Zm0 0v15"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.55 11.55 0 0 0-3.65 22.51c.58.11.79-.25.79-.56v-2.18c-3.22.7-3.9-1.36-3.9-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.71.08-.7.08-.7 1.16.08 1.78 1.19 1.78 1.19 1.04 1.77 2.71 1.26 3.37.97.11-.75.41-1.26.74-1.55-2.57-.29-5.27-1.28-5.27-5.71 0-1.27.45-2.3 1.19-3.11-.12-.29-.51-1.47.11-3.06 0 0 .97-.31 3.18 1.19a11 11 0 0 1 5.78 0c2.21-1.5 3.18-1.19 3.18-1.19.63 1.59.23 2.77.12 3.06.74.81 1.19 1.84 1.19 3.11 0 4.44-2.71 5.41-5.29 5.7.42.36.79 1.07.79 2.15v3.19c0 .31.21.68.8.56A11.55 11.55 0 0 0 12 .7Z"/></symbol>
+    <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.1 1c.1 1.4-.49 2.78-1.27 3.7-.85 1-2.22 1.79-3.6 1.67-.14-1.34.49-2.7 1.28-3.59C14.32 1.83 15.79 1.08 17.1 1Zm3.78 7.91c-.13.09-2.58 1.52-2.55 4.56.04 3.67 3.15 4.88 3.19 4.9-.03.1-.5 1.73-1.64 3.41-.99 1.44-2.02 2.87-3.65 2.9-1.6.04-2.12-.95-3.95-.95s-2.41.92-3.92.99c-1.57.05-2.77-1.56-3.77-3-2.05-2.94-3.61-8.28-1.5-11.94 1.04-1.81 2.92-2.95 4.96-2.98 1.54-.03 3.01 1.04 3.95 1.04.95 0 2.73-1.28 4.59-1.08.78.03 2.99.31 4.29 2.15Z" transform="translate(1 0) scale(.92)"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5"/></symbol>
+    <symbol id="knobs" viewBox="0 0 24 24"><path d="M5 3v4m0 6v8M12 3v10m0 6v2M19 3v6m0 6v6M2 10h6m1 6h6m1-4h6"/></symbol>
+    <symbol id="loop" viewBox="0 0 24 24"><path d="m15 2 4 4-4 4M5 12V9a3 3 0 0 1 3-3h11M9 22l-4-4 4-4m10-2v3a3 3 0 0 1-3 3H5"/></symbol>
+    <symbol id="swap" viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><path d="M3 6v12m4-9v6m5-12v18m5-12v6m4-9v12"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+  </svg>
+
+  <header>
+    <div class="wrap header-row">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="40" height="40">RiffLumen</a>
+      <nav id="links">
+        <a href="#listen" data-en="Listen">音色试听</a>
+        <a href="#features" data-en="Features">功能预览</a>
+        <a href="#start" data-en="Quick start">快速开始</a>
+      </nav>
+      <div class="utilities">
+        <button type="button" id="language"><svg aria-hidden="true"><use href="#globe"/></svg><span lang="en" data-en="中文">EN</span></button>
+        <a class="github" href="https://github.com/powerfooI/RiffLumen" aria-label="GitHub"><svg aria-hidden="true"><use href="#github"/></svg><span>GitHub</span><svg aria-hidden="true" class="arrow"><use href="#external"/></svg></a>
+        <button type="button" id="menu" aria-controls="links" aria-expanded="false" aria-label="导航" data-label="Menu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="name">
+      <div class="art"></div>
+      <div class="wrap">
+        <div class="intro">
+          <div class="eyebrow">
+            <svg viewBox="0 0 38 24" aria-hidden="true"><path d="M2 11v2m4-6v10m4-13v16m4-11v6m4-13v20m4-16v12m4-9v6m4-8v10m4-6v2"/></svg>
+            Guitar &amp; Bass Effects
+          </div>
+          <h1 id="name">Riff<span>Lumen</span></h1>
+          <p class="lede"><span data-en="A guitar and bass pedalboard for macOS.">为 macOS 打造的吉他与贝斯综合效果器。</span>
+            <span data-en="Blend two amps, slow down a track and try new tones on the same take.">并联两台音箱，放慢伴奏，用同一段录音反复试音。</span>
+          </p>
+          <div class="actions">
+            <a class="button primary" href="#start"><svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Get started">开始使用</span></a>
+            <a class="button secondary guide" href="https://github.com/powerfooI/RiffLumen/blob/main/docs/desktop-guide.zh-CN.md"><svg aria-hidden="true"><use href="#book"/></svg><span data-en="User guide">使用手册</span><svg class="arrow" aria-hidden="true"><use href="#external"/></svg></a>
+          </div>
+        </div>
+        <section id="listen" class="player" aria-labelledby="player-name">
+          <audio id="audio" preload="none" src="audio/strike.mp3"></audio>
+          <button type="button" id="play" aria-label="播放" data-label="Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M6 4.3Q6 2.6 7.5 3.4L21 11.1Q22.5 12 21 12.9L7.5 20.6Q6 21.4 6 19.7Z"/><path id="pause-icon" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+          </button>
+          <label class="preset">
+            <span id="player-name" data-en="Tone preview">音色试听</span>
+            <select id="preset">
+              <option value="clean">CLEAN</option><option value="crunch">CRUNCH</option>
+              <option value="lead">LEAD</option><option value="space">SPACE</option>
+              <option value="strike" selected>STRIKE</option><option value="bass-di">BASS DI</option>
+              <option value="glass">GLASS</option><option value="heavy">HEAVY</option>
+              <option value="swell">SWELL</option><option value="dual">DUAL</option>
+            </select>
+            <svg aria-hidden="true"><use href="#down"/></svg>
+          </label>
+          <div class="transport">
+            <div class="wave">
+              <canvas aria-hidden="true"></canvas>
+              <input id="seek" type="range" min="0" max="9" value="0" step="0.1" aria-label="播放进度" data-label="Seek">
+            </div>
+            <span class="time"><span id="elapsed">0:00</span> / 0:09</span>
+          </div>
+          <div class="mix">
+            <button type="button" aria-pressed="false" id="dry" aria-label="原声" data-label="Dry input">Dry</button>
+            <button type="button" aria-pressed="true" id="wet" aria-label="效果音" data-label="Wet signal">Wet</button>
+          </div>
+          <div class="volume">
+            <button type="button" id="mute" aria-label="静音" data-label="Mute"><svg aria-hidden="true"><use href="#speaker"/></svg></button>
+            <input id="gain" type="range" min="0" max="100" value="70" aria-label="音量" data-label="Volume">
+          </div>
+          <p id="play-error" role="alert" hidden data-en="Audio unavailable. Press play to retry.">音频加载失败，请点击播放重试。</p>
+        </section>
+      </div>
+    </section>
+    <section class="wrap showcase" id="features" aria-labelledby="feature-title">
+      <div class="section-head">
+        <h2 id="feature-title" data-en="Features">功能预览</h2>
+        <div class="choices" role="group" aria-labelledby="feature-title">
+          <button type="button" data-view="home" aria-pressed="true"><svg aria-hidden="true"><use href="#knobs"/></svg><span data-en="Pedalboard">效果链</span></button>
+          <button type="button" data-view="region" aria-pressed="false"><svg aria-hidden="true"><use href="#loop"/></svg><span data-en="Practice">练习室</span></button>
+          <button type="button" data-view="ab" aria-pressed="false"><svg aria-hidden="true"><use href="#swap"/></svg><span data-en="A/B">音色对比</span></button>
+          <button type="button" data-view="tuner" aria-pressed="false"><svg aria-hidden="true"><use href="#tune"/></svg><span data-en="Tuner">调音器</span></button>
+        </div>
+      </div>
+      <div id="detail" aria-live="polite">
+        <p id="home" data-en="Blend two parallel amps and send both through the same delay and reverb. Load your own NAM models and cabinet IRs.">并联两路音箱，调节混合比例，再共用延迟和混响。也可以载入自己的 NAM 模型和箱体 IR。</p>
+        <p id="region" hidden data-en="Loop a few bars and slow them down without changing pitch. Record the dry input and processed sound as separate WAV files.">选中难弹的几小节，保持音高，放慢速度循环练习。录音时，原声和效果音分别保存为 WAV 文件。</p>
+        <p id="ab" hidden data-en="Replay the same dry take through two different rigs. Match their levels and press F7 to switch between them.">把同一段干声送进两套效果链。打开响度匹配，按 F7 切换，听清两种音色的区别。</p>
+        <p id="tuner" hidden data-en="Press T to tune one string at a time with the output muted. Press it again to restore your previous mute setting.">按 T 打开半音调音器，静音后逐根调弦。再按一次 T，就会恢复之前的静音设置。</p>
+      </div>
+      <a id="preview" href="assets/zh-home.webp">
+        <img id="screen" src="assets/zh-home.webp" alt="RiffLumen 效果链" width="2480" height="1596" loading="lazy">
+        <span><svg aria-hidden="true"><use href="#expand"/></svg></span>
+      </a>
+      <p class="note" data-en="Screenshots and audio use synthetic test signals. Switch between Dry and Wet to hear what each preset changes.">截图和试听使用合成测试信号。切换 Dry（原声）和 Wet（效果音），可以听出每个预设带来的变化。</p>
+    </section>
+    <section id="start" aria-labelledby="start-title">
+      <div class="wrap setup">
+        <div>
+          <h2 id="start-title" data-en="Quick start">快速开始</h2>
+          <p><span data-en="Build the app on your Mac with ">在 Mac 上安装好 </span><a href="https://rustup.rs/">Rust</a><span data-en=", Python 3 and Xcode Command Line Tools. Run these commands in Terminal.">、Python 3 和 Xcode 命令行工具，然后在终端运行这些命令。</span></p>
+          <p data-en="Plug in your interface and turn down your listening volume. Select IN and OUT, choose CLEAN and press Space to start monitoring.">接好声卡，调低耳机或音箱音量。选好 IN 和 OUT，载入 CLEAN 预设，按空格键开始监听。</p>
+          <a class="guide" href="https://github.com/powerfooI/RiffLumen/blob/main/docs/desktop-guide.zh-CN.md"><span data-en="Read the setup guide">查看图文指南</span><svg class="arrow" aria-hidden="true"><use href="#external"/></svg></a>
+        </div>
+        <div class="terminal">
+          <div><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7"/></svg>Terminal</span>
+            <button type="button" id="copy"><svg aria-hidden="true"><use href="#copy-icon"/></svg><span aria-live="polite" data-en="Copy">复制</span></button>
+          </div>
+          <pre><code>git clone https://github.com/powerfooI/RiffLumen.git
+cd RiffLumen/desktop
+open "$(python3 bundle.py)"</code></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="32" height="32">RiffLumen</a>
+    <a href="https://github.com/powerfooI/RiffLumen">GitHub</a>
+    <a href="https://github.com/powerfooI/RiffLumen/blob/main/docs/plugins.md" data-en="Plug-ins">插件</a>
+    <a href="https://github.com/powerfooI/RiffLumen/blob/main/docs/tui.md" data-en="Terminal app">终端版</a>
+    <a href="https://github.com/powerfooI/RiffLumen/blob/main/LICENSE">MITNC-1.0</a>
+  </footer>
+  <dialog id="zoom" aria-label="界面预览" data-label="Screenshot">
+    <form method="dialog"><button type="submit" aria-label="关闭" data-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button></form>
+    <img loading="lazy" src="assets/zh-home.webp" alt="">
+  </dialog>
+</body>
+</html>
