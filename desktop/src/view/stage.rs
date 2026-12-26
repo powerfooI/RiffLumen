@@ -29,8 +29,7 @@ fn lane_summary(board: &Preset, lane: usize, compact: bool) -> (String, String) 
         .iter()
         .filter(|p| p.enabled)
         .map(|p| {
-            p.file
-                .as_ref()
+            p.display_file()
                 .and_then(|path| path.file_stem())
                 .and_then(|v| v.to_str())
                 .unwrap_or(p.kind.name())

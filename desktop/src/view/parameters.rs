@@ -218,8 +218,24 @@ impl Studio {
                         DIM,
                     ))
                     .child(strong(fx.kind.name(), 16., FG))
-                    .when(!peq, |v| v.child(mono(family, 11., tint)))
-                    .when_some(fx.file.as_ref(), |v, path| {
+                    .when(!peq && fx.capture.is_none(), |v| v.child(mono(family, 11., tint)))
+                    .when(fx.capture.is_some(), |v| {
+                        let adjusted = fx.pick_response || fx.values.iter().zip(fx.kind.parameters())
+                            .any(|(value, spec)| *value != spec.default);
+                        let (name, color) = if adjusted {
+                            (r.text("Adjusted", "实采微调"), GOLD)
+                        } else {
+                            (r.text("Captured", "原始实采"), MINT)
+                        };
+                        v.child(row().id("capture-status").flex_shrink_0().px_2().h(px(22.))
+                            .rounded_md().bg(rgb(WELL))
+                            .child(label(name, 12., color))
+                            .when(self.show_hints(), |v| v.tooltip(ui::tooltip(r.text(
+                                "Knobs shape a single captured setting. Reset restores the measured tone.",
+                                "只实采了一个旋钮组合。调节由软件模拟，点重置可恢复实采音色。",
+                            )))))
+                    })
+                    .when_some(fx.display_file(), |v, path| {
                         let title = path
                             .file_name()
                             .unwrap_or_default()

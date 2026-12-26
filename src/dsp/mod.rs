@@ -1,6 +1,7 @@
 //! Fixed-block stereo DSP. Only preparation and file export perform I/O.
 //! Distinct lanes own their history; no processor points back into an editor.
 mod automation;
+mod capture;
 mod level;
 pub mod locks;
 mod neural;
@@ -89,7 +90,7 @@ enum Processor {
     Concert(Box<time::Hall>),
     Classic(Crunch),
     British(Box<Amp>),
-    Neural(neural::Engine),
+    Neural(neural::Engine, Option<Box<capture::Controls>>),
     Cabinet(Box<Cabinet>, rig::CabFilter),
     Drive(level::Drive),
     Filter(Box<level::Equalizer>),
@@ -123,6 +124,13 @@ impl Unit {
         let mut ir_tail = 0;
         let processor = match p.kind {
             CustomGate => Processor::CustomGate(rig::Gate::default()),
+            GreenDrive | Brit2204 if p.capture.is_some() => {
+                let path = p.file.as_ref().ok_or("Missing measured stage")?;
+                Processor::Neural(
+                    neural::Engine::load(path, rate, 0)?,
+                    Some(Box::new(capture::Controls::new(rate, p))),
+                )
+            }
             GreenDrive => Processor::Green(rig::Green::new(rate, p.pick_response)),
             Stack if p.values[6] == crate::preset::BRIT_STUDIO => {
                 Processor::Studio(Box::new(studio::Head::new(rate, p.pick_response)))
@@ -137,10 +145,17 @@ impl Unit {
             Strike => Processor::British(Box::new(Amp::new(rate))),
             Nam => {
                 let path = p.file.as_ref().ok_or("Missing NAM")?;
-                Processor::Neural(neural::Engine::load(path, rate, p.values[2])?)
+                Processor::Neural(neural::Engine::load(path, rate, p.values[2])?, None)
             }
             Ir | V30 | Speaker => {
-                let ir = if p.kind == V30 {
+                let ir = if p.capture.is_some() {
+                    impulse(
+                        p.file.as_ref().ok_or("Missing measured cabinet")?,
+                        rate,
+                        0,
+                        false,
+                    )?
+                } else if p.kind == V30 {
                     vec![rig::v30(rate)]
                 } else if p.kind == Speaker {
                     vec![rig::speaker(rate, &p.values)]
@@ -226,7 +241,12 @@ impl Unit {
             Processor::Concert(f) => f.reset(),
             Processor::Classic(amp) => *amp = Crunch::new(rate),
             Processor::British(amp) => **amp = Amp::new(rate),
-            Processor::Neural(amp) => amp.reset(),
+            Processor::Neural(amp, controls) => {
+                amp.reset();
+                if let Some(c) = controls {
+                    c.reset(rate);
+                }
+            }
             Processor::Cabinet(cabs, filter) => {
                 *filter = rig::CabFilter::default();
                 cabs.reset();
@@ -259,13 +279,26 @@ impl Unit {
         // Convolvers and neural networks must always see a full block.
         // Only the gain and tone controls surrounding them are subdivided.
         match &mut self.processor {
-            Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => {
+            Processor::Classic(_) | Processor::British(_) | Processor::Neural(..) => {
                 let n = self.motion.left.min(data.len());
                 let from = self.motion.current;
                 self.motion.advance(&self.values, n);
                 let to = &self.motion.current;
-                let drive = db(to[0]);
-                let start = db(from[0]);
+                let gains = |v: &automation::Values| {
+                    if let Processor::Neural(_, Some(c)) = &self.processor {
+                        return c.gains(v);
+                    }
+                    let drive = db(v[0]);
+                    let trim = db(v[1]);
+                    let level = if self.kind == Kind::Nam {
+                        trim
+                    } else {
+                        trim * drive.sqrt().recip().clamp(1., 5.)
+                    };
+                    (drive, level)
+                };
+                let (start, first) = gains(&from);
+                let (drive, last) = gains(to);
                 for (i, (out, x)) in tmp.mono.iter_mut().zip(data.iter()).enumerate() {
                     let gain = if i < n {
                         start + (drive - start) * ((i + 1) as f32 / n as f32)
@@ -277,7 +310,10 @@ impl Unit {
                 match &mut self.processor {
                     Processor::Classic(amp) => amp.process(&mut tmp.mono),
                     Processor::British(amp) => amp.process(&mut tmp.mono),
-                    Processor::Neural(amp) => {
+                    Processor::Neural(amp, controls) => {
+                        if let Some(c) = controls {
+                            c.pick(&mut tmp.mono, data);
+                        }
                         // A delay, reverb or IR may precede this model. Include
                         // upstream tails but avoid exciting a DC-biased model
                         // once the whole upstream path has fallen silent.
@@ -292,19 +328,12 @@ impl Unit {
                         if end > 0 {
                             amp.process_buffer(&mut tmp.mono[..end]);
                         }
+                        if let Some(c) = controls {
+                            c.tone(&mut tmp.mono, rate, &from, to, n);
+                        }
                     }
                     _ => unreachable!(),
                 }
-                let level = |v: f32, gain: f32| {
-                    let trim = db(v);
-                    if self.kind == Kind::Nam {
-                        trim
-                    } else {
-                        trim * gain.sqrt().recip().clamp(1., 5.)
-                    }
-                };
-                let first = level(from[1], start);
-                let last = level(to[1], drive);
                 for (i, (x, s)) in data.iter_mut().zip(&tmp.mono).enumerate() {
                     let gain = if i < n {
                         first + (last - first) * ((i + 1) as f32 / n as f32)
@@ -388,7 +417,7 @@ impl Unit {
                 automation::gains(self.kind, from),
                 automation::gains(self.kind, values),
             ),
-            Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => unreachable!(),
+            Processor::Classic(_) | Processor::British(_) | Processor::Neural(..) => unreachable!(),
             Processor::Drive(f) => f.run(self.kind, data, rate, p),
             Processor::Filter(f) if self.kind == Kind::MagicWah => {
                 let position = 50. + (values[3] - 50.) * (0.5 + p[0] * 0.01);

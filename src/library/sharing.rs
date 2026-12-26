@@ -53,10 +53,10 @@ pub fn pack(preset: &Preset, dir: &Path) -> Result<PathBuf> {
     let mut copy = preset.clone();
     fs::create_dir(dir)?;
     for pedal in copy.lanes.iter_mut().flatten() {
-        let Some(path) = &mut pedal.file else {
+        let (Some(kind), Some(path)) = (pedal.asset_kind(), &mut pedal.file) else {
             continue;
         };
-        let ext = extension(pedal.kind);
+        let ext = extension(kind);
         if !path
             .extension()
             .is_some_and(|s| s.eq_ignore_ascii_case(ext))
@@ -95,16 +95,16 @@ pub fn import(dir: &Path, root: &Path) -> Result<PathBuf> {
     // one asset in memory on this pass, even in a large parallel board.
     let mut verified = std::collections::BTreeMap::new();
     for pedal in preset.lanes.iter_mut().flatten() {
-        let Some(path) = &mut pedal.file else {
+        let (Some(kind), Some(path)) = (pedal.asset_kind(), &mut pedal.file) else {
             continue;
         };
         let (folder, ext) = (
-            if pedal.kind == Kind::Nam {
+            if kind == Kind::Nam {
                 Category::Model
             } else {
                 Category::Cabinet
             },
-            extension(pedal.kind),
+            extension(kind),
         );
         let hash = path
             .file_stem()

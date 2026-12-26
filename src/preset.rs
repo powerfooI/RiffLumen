@@ -225,6 +225,14 @@ impl Kind {
     }
 }
 
+/// A measured stage at the pedal's default knob positions. The input trim
+/// belongs to the measurement, so it survives edits, scene changes and reset.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Capture {
+    pub input_db: i16,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Pedal {
@@ -239,6 +247,8 @@ pub struct Pedal {
     /// Optional gain staging, shared across scenes like the physical pedal.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pick_response: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<Capture>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
     /// Original v1 bindings: first three knobs, then the footswitch.
@@ -266,6 +276,7 @@ impl Pedal {
             values,
             voicing: Default::default(),
             pick_response: false,
+            capture: None,
             file: None,
             midi: [None; 4],
             extra_midi: [None; MAX_PARAMS - 3],
@@ -278,6 +289,27 @@ impl Pedal {
             ..Self::new(kind)
         }
     }
+    pub fn captured(kind: Kind, path: PathBuf, input_db: i16) -> Self {
+        Self {
+            capture: Some(Capture { input_db }),
+            ..Self::asset(kind, path)
+        }
+    }
+    /// The library stores files by format, while the editor uses the pedal's role.
+    pub fn asset_kind(&self) -> Option<Kind> {
+        match (self.kind, self.capture) {
+            (Kind::GreenDrive | Kind::Brit2204, Some(_)) => Some(Kind::Nam),
+            (Kind::V30, Some(_)) => Some(Kind::Ir),
+            (kind, None) if kind.needs_file() => Some(kind),
+            _ => None,
+        }
+    }
+    /// Raw imports are identified by filename. A measured stage already
+    /// has a pedal name, and its file may just be a content hash.
+    pub fn display_file(&self) -> Option<&Path> {
+        self.file.as_deref().filter(|_| self.capture.is_none())
+    }
+
     pub fn with(mut self, values: &[i16]) -> Self {
         for (i, v) in values.iter().enumerate() {
             self.set(i, *v);
@@ -434,7 +466,23 @@ impl Preset {
                     }
                 }
             }
-            if pedal.kind.needs_file() != pedal.file.is_some()
+            let asset = pedal.asset_kind();
+            if let Some(capture) = pedal.capture {
+                let ext = match asset {
+                    Some(Kind::Nam) if (DRIVE.min..=DRIVE.max).contains(&capture.input_db) => "nam",
+                    Some(Kind::Ir) if capture.input_db == 0 => "wav",
+                    _ => return Err("Invalid captured pedal or calibration".into()),
+                };
+                if !pedal
+                    .file
+                    .as_ref()
+                    .and_then(|path| path.extension())
+                    .is_some_and(|s| s.eq_ignore_ascii_case(ext))
+                {
+                    return Err(format!("{}: expected a .{ext} capture", pedal.kind.name()).into());
+                }
+            }
+            if asset.is_some() != pedal.file.is_some()
                 || pedal
                     .file
                     .as_ref()
@@ -457,6 +505,7 @@ impl Preset {
                     && a.iter().zip(b).all(|(x, y)| {
                         x.kind == y.kind
                             && x.file == y.file
+                            && x.capture == y.capture
                             && x.pick_response == y.pick_response
                             && x.values
                                 .iter()

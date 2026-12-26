@@ -162,6 +162,7 @@ struct Options<'a> {
     reuse: Option<&'a Path>,
     epochs: usize,
     listen: bool,
+    playable_strike: bool,
 }
 
 fn options(args: &[String]) -> Result<Options<'_>> {
@@ -171,6 +172,7 @@ fn options(args: &[String]) -> Result<Options<'_>> {
         reuse: None,
         epochs: 48,
         listen: false,
+        playable_strike: false,
     };
     while let Some(key) = args.next() {
         match key.as_str() {
@@ -178,6 +180,7 @@ fn options(args: &[String]) -> Result<Options<'_>> {
             "--reuse" => options.reuse = Some(Path::new(args.next().ok_or(crate::HELP)?)),
             "--epochs" => options.epochs = args.next().ok_or(crate::HELP)?.parse()?,
             "--listen" => options.listen = true,
+            "--playable-strike" => options.playable_strike = true,
             _ => return Err(crate::HELP.into()),
         }
     }
@@ -264,6 +267,24 @@ impl Assembly {
             stack: Preset::empty("Serial check"),
             drive_db,
         })
+    }
+
+    // Keep the training and coverage checks in the original, flat asset
+    // format. Run both independent checks through the player-facing pedals.
+    fn playable_strike(&mut self, original: &Preset, slots: [usize; 3]) -> Result<()> {
+        for (index, slot) in slots.into_iter().enumerate() {
+            let role = original.lanes[0][slot - 1].kind;
+            for pedal in [
+                &mut self.candidate.lanes[0][slot - 1],
+                &mut self.stack.lanes[0][index],
+            ] {
+                let path = pedal.file.take().ok_or("Missing isolated model")?;
+                *pedal = Pedal::captured(role, path, pedal.values[0]);
+            }
+        }
+        self.candidate.name = "STRIKE Studio".into();
+        self.stack.validate()?;
+        self.candidate.validate()
     }
 
     fn trim(&self, stage: Stage) -> i16 {
@@ -419,6 +440,25 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     {
         return Err("Drive and amp fitting require --python /absolute/venv/bin/python or --reuse PREVIOUS_DIR".into());
     }
+    let playable = if options.playable_strike {
+        let [(_, drive), (_, amp), (_, cab)] = items.as_slice() else {
+            return Err("Playable STRIKE requires all three isolated stages".into());
+        };
+        let slots = [drive.slot, amp.slot, cab.slot];
+        if plan.original != "strike"
+            || plan.reamp.is_none()
+            || plan.picking_check.is_none()
+            || slots.map(|i| original.lanes[0][i - 1].kind)
+                != [Kind::GreenDrive, Kind::Brit2204, Kind::V30]
+        {
+            return Err(
+                "Use a STRIKE plan with reamp levels and an independent picking check".into(),
+            );
+        }
+        Some(slots)
+    } else {
+        None
+    };
     let captures = preflight::scan(base, &plan, items)?;
     let mut assembly = Assembly::new(&original, plan.reamp)?;
     archive::create_dir(Path::new(out))?;
@@ -438,6 +478,9 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     } else {
         None
     };
+    if let Some(slots) = playable {
+        assembly.playable_strike(&original, slots)?;
+    }
     let Assembly {
         candidate, stack, ..
     } = assembly;
@@ -486,7 +529,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         fs::File::create_new(out.join("result.json"))?,
         &json!({
             "accepted":flags.is_empty(),"flags":flags,"review":"review/report.json","serial_esr": serial_esr,
-            "reamp":plan.reamp,"residual_eq":correction,
+            "reamp":plan.reamp,"residual_eq":correction, "playable_strike":options.playable_strike,
             "offset_frames":anchor, "picking":plan.picking_check.as_ref().map(|_| "picking/report.json"),
         }),
     )?;
