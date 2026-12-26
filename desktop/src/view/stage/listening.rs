@@ -6,7 +6,7 @@ fn command(cmd: Cmd) -> Action {
     Action::Stage(Cue::Review(cmd))
 }
 
-// All four rows share the same scale. Keep the actual values visible even
+// All rows share the same scale. Keep the actual values visible even
 // when the bars saturate at the limits.
 fn deltas(values: Option<[f32; 2]>, count: usize) -> Div {
     let mut plot = div().relative().flex_1().h(px(22.));
@@ -104,8 +104,12 @@ impl Studio {
             );
         }
         let playing = l.playing();
-        let duration = l.audio.frames() as f32 / l.audio.rate() as f32;
-        let position = l.position() as f32 / l.audio.rate() as f32;
+        let len = l
+            .audio
+            .region(l.region)
+            .map_or(l.audio.frames(), |s| s.len());
+        let duration = len as f32 / l.audio.rate() as f32;
+        let position = l.position().min(len) as f32 / l.audio.rate() as f32;
         let transport = row()
             .gap_3()
             .child(button(
@@ -119,6 +123,32 @@ impl Studio {
                 command(Cmd::Toggle),
                 cx,
             ))
+            .when(l.audio.region(1).is_some(), |bar| {
+                let mut tabs = row().gap_1().rounded_lg().p_1().bg(rgb(WELL));
+                for (i, title) in [
+                    r.text("Full", "整段"),
+                    r.text("Soft", "轻拨"),
+                    r.text("Hard", "重拨"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let active = i == l.region;
+                    tabs = tabs.child(
+                        button(
+                            ("listen-region", i),
+                            title,
+                            if active { MINT } else { DIM },
+                            command(Cmd::Region(i)),
+                            cx,
+                        )
+                        .h(px(26.))
+                        .px_2()
+                        .bg(rgb(if active { EDGE } else { WELL })),
+                    );
+                }
+                bar.child(tabs)
+            })
             .child(mono(format!("{position:04.1} s"), 12., FG))
             .child(
                 div().flex_1().rounded_full().h(px(5.)).bg(rgb(LINE)).child(
@@ -223,6 +253,16 @@ impl Studio {
                     r.text("Envelope error", "包络误差"),
                     Some([v.envelope_before_db, v.trial.envelope_error_db]),
                     false,
+                ))
+                .child(row_data(
+                    r.text("Pick contrast", "拨弦强弱差"),
+                    if v.picking.is_some() {
+                        r.text("Hard minus soft", "重拨减轻拨")
+                    } else {
+                        r.text("Need varied picks", "缺少不同力度的拨弦")
+                    },
+                    v.picking.as_ref().map(|p| p.attack_delta_db),
+                    true,
                 ))
                 .child(row_data(
                     r.text("Echoes", "回声"),

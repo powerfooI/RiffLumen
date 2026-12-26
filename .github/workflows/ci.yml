@@ -37,6 +37,8 @@ jobs:
       - run: cargo test --locked --workspace
       - name: Check factory tones against the audio baseline
         run: cargo run --locked --release -p rifflumen-lab -- suite builtin "$RUNNER_TEMP/factory-tones"
+      - name: Check drive and dynamics at three sample rates
+        run: cargo run --locked --release -p rifflumen-lab -- quality "$RUNNER_TEMP/drive-quality"
       - name: Build the release binary
         if: github.event_name == 'push'
         run: cargo build --locked --release

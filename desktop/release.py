@@ -106,7 +106,7 @@ def main():
         work = Path(tmp)
         app = bundle.build(destination=work / "stage")
         info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
-        version = info["CFBundleShortVersionString"]
+        version = info.get("RiffLumenVersion", info["CFBundleShortVersionString"])
         exe = app / "Contents" / "MacOS" / info["CFBundleExecutable"]
         arch = subprocess.check_output(["lipo", "-archs", exe], text=True).strip().replace(" ", "-")
         result = work / "verified"

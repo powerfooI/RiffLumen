@@ -3,6 +3,7 @@ pub mod latency;
 pub mod listening;
 mod metrics;
 mod preview;
+pub mod reamp;
 pub mod reference;
 pub(crate) use preview::Preview;
 #[cfg(any(test, feature = "offline-monitor"))]
@@ -154,7 +155,7 @@ pub struct Controls {
     capacity: AtomicUsize,
     bypass: AtomicBool,
     pub calibration: calibration::Calibration,
-    probe: Option<latency::Probe>,
+    probe: Option<TestOutput>,
     pub input: AtomicU32,
     pub output: AtomicU32,
     pub xruns: AtomicU32,
@@ -279,6 +280,19 @@ impl Route {
         } else {
             send(self.from, 1. - mix);
             send(self.to, mix);
+        }
+    }
+}
+
+enum TestOutput {
+    Latency(Box<latency::Probe>),
+    Reamp(reamp::Capture),
+}
+impl TestOutput {
+    fn process(&self, block: &mut [Frame]) {
+        match self {
+            Self::Latency(p) => p.process(block),
+            Self::Reamp(p) => p.process(block),
         }
     }
 }

@@ -214,6 +214,9 @@ impl Kind {
     pub fn needs_file(self) -> bool {
         matches!(self, Self::Nam | Self::Ir)
     }
+    pub fn supports_pick_response(self) -> bool {
+        matches!(self, Self::GreenDrive | Self::Brit2204 | Self::Stack)
+    }
     pub fn is_head(self) -> bool {
         matches!(
             self,
@@ -233,6 +236,9 @@ pub struct Pedal {
     pub values: Vec<i16>,
     #[serde(default, skip_serializing_if = "crate::dsp::peq::Voicing::is_default")]
     pub voicing: crate::dsp::peq::Voicing,
+    /// Optional gain staging, shared across scenes like the physical pedal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pick_response: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
     /// Original v1 bindings: first three knobs, then the footswitch.
@@ -259,6 +265,7 @@ impl Pedal {
             enabled: true,
             values,
             voicing: Default::default(),
+            pick_response: false,
             file: None,
             midi: [None; 4],
             extra_midi: [None; MAX_PARAMS - 3],
@@ -395,6 +402,9 @@ impl Preset {
         }
         self.validate_scenes()?;
         for pedal in self.pedals() {
+            if pedal.pick_response && !pedal.kind.supports_pick_response() {
+                return Err("Unexpected pick response setting".into());
+            }
             if pedal.kind != Kind::Peq && !pedal.voicing.is_default() {
                 return Err("Unexpected EQ settings".into());
             }
@@ -447,6 +457,7 @@ impl Preset {
                     && a.iter().zip(b).all(|(x, y)| {
                         x.kind == y.kind
                             && x.file == y.file
+                            && x.pick_response == y.pick_response
                             && x.values
                                 .iter()
                                 .zip(&y.values)

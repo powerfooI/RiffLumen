@@ -1,13 +1,14 @@
 //! Short, synchronized, loudness-matched clips. They are neither serializable
 //! nor part of a session snapshot. All allocation and metering happen off-line.
 use super::*;
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 #[derive(Clone)]
 pub struct ListeningSet {
     clips: Arc<Vec<Vec<Frame>>>,
     rate: u32,
     level: f32,
+    pub(super) loops: Option<[Range<usize>; 2]>,
 }
 
 impl ListeningSet {
@@ -41,6 +42,7 @@ impl ListeningSet {
             clips: Arc::new(clips),
             rate,
             level,
+            loops: None,
         })
     }
 
@@ -52,6 +54,14 @@ impl ListeningSet {
     }
     pub fn frames(&self) -> usize {
         self.clips[0].len()
+    }
+    /// 0 is the complete performance, 1 and 2 isolate soft and hard picks.
+    pub fn region(&self, index: usize) -> Option<Range<usize>> {
+        if index == 0 {
+            Some(0..self.frames())
+        } else {
+            self.loops.as_ref()?.get(index - 1).cloned()
+        }
     }
     pub fn lufs(&self) -> f32 {
         self.level

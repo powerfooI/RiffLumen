@@ -6,7 +6,10 @@ pub use listening::ListeningSet;
 mod reference;
 use analysis::Spectrum;
 pub use analysis::{align, bands, power, power_db, score, BANDS};
-pub use reference::{match_reference, review_reference, StrikeCheck, Trial, Validation};
+pub use reference::{
+    compare_fixed, match_reference, review_reference, Comparison, Distance, PickComparison,
+    StrikeCheck, Trial, Validation,
+};
 
 use crate::{
     dsp::{locks::Locks, peq::Response},

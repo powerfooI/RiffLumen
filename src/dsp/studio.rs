@@ -3,7 +3,7 @@
 use super::{
     db,
     oversampling::{self, FACTOR as OS},
-    rig::{pole, Low},
+    rig::{pole, Low, Pick},
     Frame,
 };
 use crate::{cabinet, crunch::Biquad, strike::Peak};
@@ -52,6 +52,7 @@ impl Stage {
 }
 
 pub(super) struct Head {
+    pick: Option<Pick>,
     prev: f32,
     input_stage: Stage,
     cold_stage: Stage,
@@ -72,11 +73,13 @@ pub(super) struct Head {
 }
 
 impl Head {
-    pub(super) fn new(rate: u32) -> Self {
+    pub(super) fn new(rate: u32, dynamic: bool) -> Self {
+        let pick = dynamic.then(|| Pick::new(rate));
         let rate = rate as f32;
         let fs = rate * OS as f32;
         Self {
             fs,
+            pick,
             prev: 0.,
             input_stage: Stage::new(0.),
             cold_stage: Stage::new(0.45),
@@ -132,6 +135,7 @@ impl Head {
         oversampling::batches(block, |frames, phases| {
             for (out, frame) in phases.iter_mut().zip(frames.iter()) {
                 let x = (frame[0] + frame[1]) * 0.5;
+                let drive = drive * self.pick.as_mut().map_or(1., |pick| pick.drive(x));
                 let step = (x - self.prev) / OS as f32;
                 for (i, v) in out.iter_mut().enumerate() {
                     let input = cascade(&mut self.up, self.prev + step * (i + 1) as f32);

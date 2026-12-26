@@ -7,6 +7,7 @@ pub enum ListenCommand {
     Panel,
     Toggle,
     Select(usize),
+    Region(usize),
     Blind,
     Reveal,
 }
@@ -17,6 +18,7 @@ pub struct Listening {
     pub blind: bool,
     pub order: [usize; 3],
     pub selected: usize,
+    pub region: usize,
     player: Option<Player>,
 }
 
@@ -28,6 +30,7 @@ impl Listening {
             blind: false,
             order: [0, 1, 2],
             selected: 0,
+            region: 0,
             player: None,
         }
     }
@@ -95,10 +98,19 @@ impl Rig {
                 l.blind = false;
                 l.order = [0, 1, 2];
                 l.selected = 0;
+                l.region = 0;
             }
             _ if !l.open => (),
             Blind => l.shuffle(),
             Reveal => l.blind = false,
+            Region(index) => {
+                if l.audio.region(index).is_some() {
+                    l.region = index;
+                    if let Some(p) = &l.player {
+                        p.select_region(index);
+                    }
+                }
+            }
             Select(index) => {
                 if index < l.audio.count() {
                     l.selected = index;
@@ -121,15 +133,16 @@ impl Rig {
                     .get(out.index)
                     .filter(|_| !out.pending())
                     .ok_or(Diagnostic::InvalidOutput)?;
-                l.player = Some(Player::open(
+                let player = Player::open_at(
                     device,
                     out.channel,
                     s.format(),
                     &l.audio,
-                    l.order[l.selected],
+                    (l.order[l.selected], l.region),
                     s.master_db(),
                     s.muted(),
-                )?);
+                )?;
+                l.player = Some(player);
             }
         }
         Ok(())

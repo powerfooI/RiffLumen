@@ -40,6 +40,7 @@ pub enum Edit {
         to: Slot,
     },
     Toggle(Slot),
+    PickResponse(Slot, bool),
     Voicing(Slot, crate::dsp::peq::Voicing),
     /// Both axes of a dragged point must reach the monitor in the same block.
     ParameterPair {
@@ -141,6 +142,13 @@ impl Edit {
             Self::Toggle(slot) => {
                 let fx = slot.pedal_mut(board)?;
                 fx.enabled = !fx.enabled;
+            }
+            Self::PickResponse(slot, enabled) => {
+                let fx = slot.pedal_mut(board)?;
+                if !fx.kind.supports_pick_response() {
+                    return Err("Pick response unavailable for this pedal".into());
+                }
+                fx.pick_response = enabled;
             }
             Self::Voicing(slot, config) => {
                 let fx = slot.pedal_mut(board)?;

@@ -1,7 +1,10 @@
 //! Fit the front-end drive and POST EQ on the beginning of the performance.
 //! Reserve the last 40% for a single accept/reject test. Keep the rack running
 //! across the split so that reverb, gain reduction and echoes retain their state.
+mod fixed;
 mod notes;
+pub use fixed::{compare_fixed, Comparison, Distance};
+mod picking;
 use super::*;
 use crate::{
     dsp::locks::Lock,
@@ -10,7 +13,10 @@ use crate::{
 use notes::strike_path;
 pub(super) use notes::Notes;
 pub use notes::StrikeCheck;
+pub use picking::PickComparison;
+use picking::Picks;
 use serde::Serialize;
+use std::ops::Range;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Validation {
@@ -22,6 +28,8 @@ pub struct Validation {
     pub held_out_offset: isize,
     pub held_out_correlation: f32,
     pub needs_pause: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picking: Option<PickComparison>,
     /// Original and proposed sound relative to the reference, before rejection.
     pub body_delta_db: [f32; 2],
     pub presence_delta_db: [f32; 2],
@@ -145,8 +153,13 @@ impl Passage<'_> {
         let mut goal = self.goal.to_vec();
         self.notes.focus(&mut goal);
         let target = bands(&goal, rate);
+        let picks = Picks::detect(&self.dry[self.start..self.start + self.goal.len()], rate);
         let error = |audio: &[Frame]| {
             let mut part = audio[self.start..self.start + goal.len()].to_vec();
+            let attack = picks
+                .as_ref()
+                .and_then(|p| p.attack_error(self.goal, &part))
+                .unwrap_or(0.);
             self.notes.focus(&mut part);
             // Evaluate drive *after* accounting for correctable static colour.
             // Otherwise a cabinet tilt alone can make the search add distortion.
@@ -157,7 +170,8 @@ impl Passage<'_> {
             } else {
                 raw
             };
-            loss(residual, 1.5 * envelope_error(&goal, &part, rate)) + 0.08 * raw
+            loss(residual, 1.5 * envelope_error(&goal, &part, rate)).hypot(0.75 * attack)
+                + 0.08 * raw
         };
         let mut cost = error(original);
         // The retuned factory drive is the upper bound for automatic boosts.
@@ -199,7 +213,7 @@ pub fn match_reference(
     dry: &[Frame],
     reference: &[Frame],
 ) -> Result<Report> {
-    measure(board, format, locks, dry, reference, |_, _, _| Ok(())).map(|(report, ())| report)
+    measure(board, format, locks, dry, reference, |_, _, _, _| Ok(())).map(|(report, ())| report)
 }
 
 /// Only explicit desktop reviews retain audio. The CLI and the serialized
@@ -218,7 +232,11 @@ pub fn review_reference(
         locks,
         dry,
         reference,
-        |clips, changed, inverted| ListeningSet::new(clips, format.rate, changed, inverted),
+        |clips, changed, inverted, loops| {
+            let mut set = ListeningSet::new(clips, format.rate, changed, inverted)?;
+            set.loops = loops;
+            Ok(set)
+        },
     )
 }
 
@@ -228,7 +246,7 @@ fn measure<T>(
     locks: Locks,
     dry: &[Frame],
     reference: &[Frame],
-    retain: impl FnOnce([&[Frame]; 3], bool, bool) -> Result<T>,
+    retain: impl FnOnce([&[Frame]; 3], bool, bool, Option<[Range<usize>; 2]>) -> Result<T>,
 ) -> Result<(Report, T)> {
     format.validate()?;
     let rate = format.rate as usize;
@@ -323,9 +341,14 @@ fn measure<T>(
     let target_level = level(goal)?;
     let l0 = level(original)? - target_level;
     let l1 = level(adjusted)? - target_level;
+    let picks = Picks::detect(&dry[a + holdout..a + n], rate);
+    let picking = picks
+        .as_ref()
+        .and_then(|p| p.compare(goal, original, adjusted));
     let shape = front.input_db != board.input_db || result.gains != [0; 4];
     let improves = if shape {
         loss(error_after, e1) + 0.05 < loss(error_before, e0)
+            && !picking.as_ref().is_some_and(PickComparison::regressed)
             && e1 <= e0 + 0.25
             && error_after <= error_before + 0.1
             && l1.abs() <= l0.abs() + 0.5
@@ -383,6 +406,7 @@ fn measure<T>(
         [&reference[b..b + n], &baseline[a..a + n], &output[a..a + n]],
         &candidate != board,
         correlation < 0.,
+        picks.map(|p| p.loops(holdout)),
     )?;
     if rejected {
         candidate = board.clone();
@@ -398,6 +422,7 @@ fn measure<T>(
                 held_out_offset,
                 held_out_correlation,
                 needs_pause,
+                picking,
                 body_delta_db: band_delta(2),
                 presence_delta_db: band_delta(6),
                 return_delta_db,

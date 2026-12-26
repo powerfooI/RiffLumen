@@ -97,7 +97,7 @@ pub fn measure(
 ) -> Result<f32> {
     format.validate()?;
     let controls = Controls {
-        probe: Some(Probe::new(format.rate)),
+        probe: Some(TestOutput::Latency(Box::new(Probe::new(format.rate)))),
         ..Default::default()
     };
     let stream = start(
@@ -108,7 +108,9 @@ pub fn measure(
         &Preset::empty("Loopback"),
         controls,
     )?;
-    let probe = stream.controls().probe.as_ref().unwrap();
+    let Some(TestOutput::Latency(probe)) = &stream.controls().probe else {
+        unreachable!()
+    };
     let deadline = Instant::now() + Duration::from_secs(4);
     while probe.cursor.load(Acquire) < probe.captured.len() {
         if Instant::now() > deadline || stream.failed() {
@@ -130,7 +132,7 @@ mod tests {
     fn simulated_physical_return_recovers_the_delay_through_the_actual_fifo() -> Result<()> {
         for (rate, size) in [(44100, 64), (48000, 128), (96000, 512)] {
             let controls = Controls {
-                probe: Some(Probe::new(rate)),
+                probe: Some(TestOutput::Latency(Box::new(Probe::new(rate)))),
                 ..Default::default()
             };
             let (monitor, mut driver) =
@@ -150,7 +152,10 @@ mod tests {
             }
             assert_eq!(pulses, 3 * LENGTH);
             assert_eq!(
-                monitor.controls().probe.as_ref().unwrap().estimate(),
+                match &monitor.controls().probe {
+                    Some(TestOutput::Latency(p)) => p.estimate(),
+                    _ => unreachable!(),
+                },
                 Some(size)
             );
         }

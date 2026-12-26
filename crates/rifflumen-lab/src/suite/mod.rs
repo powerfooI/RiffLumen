@@ -161,20 +161,7 @@ impl Report {
     }
 }
 
-fn save_wav(path: &Path, rate: u32, data: &[Frame]) -> Result<()> {
-    let spec = hound::WavSpec {
-        channels: 2,
-        sample_rate: rate,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
-    };
-    let mut file = hound::WavWriter::new(BufWriter::new(fs::File::create_new(path)?), spec)?;
-    for &v in data.as_flattened() {
-        file.write_sample(v)?
-    }
-    file.finalize()?;
-    Ok(())
-}
+use rifflumen_lab::archive::write as save_wav;
 
 pub fn run(bank: &str, out: &Path, opts: &[String]) -> Result<()> {
     let mut format = STANDARD;

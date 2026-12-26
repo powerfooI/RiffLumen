@@ -1,4 +1,4 @@
-//! Numeric comparison only. No recording, playback, or changes to the library.
+//! In-memory by default. Only --archive writes a reference pair. Never plays audio.
 use rifflumen::{
     audio::{
         self,
@@ -13,7 +13,7 @@ const HELP: &str = "reference --inputs
 reference <strike|preset.json> --device <exact input name> <DI> <L> <R>
 reference <strike|preset.json> --files <DI.wav> <reference.wav>
 Channel numbers start at 1. Device mode captures 15 s in memory after the first pluck.
-Append --candidate NEW.json to save an improved preset. Audio is never written.";
+Append --candidate NEW.json to save an improved preset. Use --archive NEW_DIR instead to store a private DI/reference pair from the device.";
 
 fn peak(samples: &[Frame]) -> f32 {
     let max = samples
@@ -39,6 +39,16 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
+    let archive = if args.len() == 8 && args[1] == "--device" && args[6] == "--archive" {
+        let dir = std::path::PathBuf::from(args.pop().unwrap());
+        args.pop();
+        if dir.exists() {
+            return Err("Archive already exists".into());
+        }
+        Some(dir)
+    } else {
+        None
+    };
     let save = if args.len() >= 3 && args[args.len() - 2] == "--candidate" {
         let file = args.pop().unwrap();
         args.pop();
@@ -103,6 +113,15 @@ fn main() -> Result<()> {
         "DI peak {:.1} dBFS | reference peak {:.1} dBFS",
         peaks[0], peaks[1]
     );
+    if let Some(dir) = archive {
+        use rifflumen_lab::archive::{self, Origin};
+        archive::save(&dir, Origin::Device, rate, &take.dry, &take.reference)?;
+        eprintln!(
+            "Saved synchronized pair | {rate} Hz | {} frames",
+            take.dry.len()
+        );
+        return Ok(());
+    }
     let m =
         tone_match::match_reference(&board, format, Locks::default(), &take.dry, &take.reference)?;
     let mut data = m.measurements(rate);

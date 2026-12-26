@@ -239,6 +239,37 @@ impl Studio {
                         )
                     })
                     .when(!peq, |v| v.child(ui::grille()))
+                    .when(fx.kind.supports_pick_response(), |v| {
+                        let active = fx.pick_response;
+                        v.child(
+                            row()
+                                .gap_2()
+                                .child(label(
+                                    r.text("Pick dynamics", "拨弦动态"),
+                                    13.,
+                                    if active { MINT } else { DIM },
+                                ))
+                                .child(
+                                    ui::switch(
+                                        "pick-response",
+                                        active,
+                                        MINT,
+                                        cx.listener(move |s, &checked: &bool, _, cx| {
+                                            s.apply(Action::PickResponse(slot, checked), cx)
+                                        }),
+                                    )
+                                    .when(
+                                        self.show_hints(),
+                                        |s| {
+                                            s.tooltip(ui::tooltip(r.text(
+                                "Light picking drives this pedal less. Shared by all scenes.",
+                                "轻拨时减小这个单块的失真，所有场景共用。",
+                            )))
+                                        },
+                                    ),
+                                ),
+                        )
+                    })
                     .when(fx.kind == Kind::Peq, |v| {
                         v.gap_2()
                             .px_3()

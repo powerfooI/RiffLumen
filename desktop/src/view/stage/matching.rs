@@ -518,6 +518,10 @@ impl Studio {
                         "The correction would make the echoes louder. STRIKE is unchanged.",
                         "校正会让回声相对变大，已保留 STRIKE 原音色。",
                     ),
+                    _ if v.picking.as_ref().is_some_and(|p|p.regressed()) => r.text(
+                        "The trial made soft and hard picks less like the reference. Original kept.",
+                        "校正后轻重拨的动态与目标差距变大，已保留原音色。",
+                    ),
                     _ if v.needs_pause => r.text(
                         "Couldn't check echoes. Near the end, play a note and mute the strings for half a second.",
                         "停顿不足，无法判断回声。请在演奏后段拨弦，轻触琴弦止音并停半秒。",

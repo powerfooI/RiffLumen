@@ -57,17 +57,37 @@ impl<const C: usize> Line<C> {
     }
 }
 
+// Time changes crossfade two stationary read heads over the *whole*
+// callback even when a simultaneous mix edit splits it into control steps.
+#[derive(Clone, Copy)]
+pub(super) struct Span {
+    pub offset: usize,
+    pub len: usize,
+}
+impl Span {
+    fn fade(self, i: usize) -> f32 {
+        (self.offset + i + 1) as f32 / self.len as f32
+    }
+    fn previous<T: Copy>(self, last: &mut Option<T>, target: T, frames: usize) -> T {
+        let old = last.unwrap_or(target);
+        if self.offset + frames == self.len {
+            *last = Some(target);
+        }
+        old
+    }
+}
+
 pub(super) struct Delay {
     line: Line,
     lpf: Frame,
     dark: f32,
-    time: f32,
+    time: Option<f32>,
 }
 impl Delay {
     pub fn reset(&mut self) {
         self.line.filled = 0;
         self.lpf = [0.; 2];
-        self.time = 0.;
+        self.time = None;
     }
     pub fn new(rate: u32, kind: Kind) -> Self {
         let capacity = match kind {
@@ -79,10 +99,10 @@ impl Delay {
             line: Line::new(capacity),
             lpf: [0.; 2],
             dark: 1. - (-TAU * 3200. / rate as f32).exp(),
-            time: 0.,
+            time: None,
         }
     }
-    pub fn run(&mut self, kind: Kind, block: &mut [Frame], rate: f32, p: [f32; 3]) {
+    pub fn run(&mut self, kind: Kind, block: &mut [Frame], rate: f32, p: [f32; 3], span: Span) {
         if kind == Kind::Echo {
             let n = rate as usize * 3 / 10;
             let wet = p[0] * 0.01;
@@ -97,11 +117,7 @@ impl Delay {
             return;
         }
         let target = rate * p[0] / 1000.;
-        if self.time == 0. {
-            self.time = target;
-        }
-        let old = self.time;
-        let step = 1. / block.len() as f32;
+        let old = span.previous(&mut self.time, target, block.len());
         let mix = if kind == Kind::Doubler { p[1] } else { p[2] } * 0.01;
         for (i, x) in block.iter_mut().enumerate() {
             let mut next = *x;
@@ -109,7 +125,7 @@ impl Delay {
                 let mut wet = self.line.sample(ch, target);
                 if old != target {
                     let previous = self.line.sample(ch, old);
-                    wet = previous + (wet - previous) * (i + 1) as f32 * step;
+                    wet = previous + (wet - previous) * span.fade(i);
                 }
                 if kind == Kind::Tape {
                     self.lpf[ch] += self.dark * (wet - self.lpf[ch]);
@@ -126,7 +142,6 @@ impl Delay {
             }
             self.line.push(next);
         }
-        self.time = target;
     }
 }
 
@@ -303,22 +318,21 @@ impl Dual {
         let repeats = 1. + (0.0001_f32.ln() / norm.max(0.00001).ln()).ceil();
         (rate as f32 * (60. / p[0] * repeats + 0.05)).ceil() as usize
     }
-    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32]) {
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32], span: Span) {
         let quarter = rate * 60. / p[0];
         let times = [quarter, quarter * 0.75];
-        let prev = self.last.replace(times).unwrap_or(times);
+        let prev = span.previous(&mut self.last, times, data.len());
         let fb = Self::matrix(p);
         let mix = p[2] * 0.01;
         let lo = 1. - (-TAU * p[6] / rate).exp();
         let hi = 1. - (-TAU * p[7] / rate).exp();
-        let n = data.len() as f32;
         for (i, x) in data.iter_mut().enumerate() {
             let mut tap = [0.; 2];
             for ch in 0..2 {
                 let mut v = self.line.sample(ch, times[ch]);
                 if times != prev {
                     let old = self.line.sample(ch, prev[ch]);
-                    v = old + (v - old) * (i + 1) as f32 / n;
+                    v = old + (v - old) * span.fade(i);
                 }
                 self.low[ch] += lo * (v - self.low[ch]);
                 self.high[ch] += hi * ((v - self.low[ch]) - self.high[ch]);
@@ -374,9 +388,9 @@ impl Hall {
     pub fn tail(rate: usize, p: &[f32]) -> usize {
         ((p[0] * 0.001 + 1.5 * Self::rt60(p[1]) + 0.1) * rate as f32).ceil() as usize
     }
-    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32]) {
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32], span: Span) {
         let wait = rate * p[0] * 0.001;
-        let prev = self.last.replace(wait).unwrap_or(wait);
+        let prev = span.previous(&mut self.last, wait, data.len());
         let feedback = self
             .lengths
             .map(|len| 0.001_f32.powf(len / (rate * Self::rt60(p[1]))));
@@ -385,7 +399,6 @@ impl Hall {
         let mix = p[2] * 0.01;
         let modulation = p[5] * 0.000005 * rate;
         let increments: [f32; 8] = std::array::from_fn(|j| (0.31 + j as f32 * 0.047) / rate);
-        let n = data.len() as f32;
         for (i, x) in data.iter_mut().enumerate() {
             let mut early = [0.; 2];
             for ch in 0..2 {
@@ -399,7 +412,7 @@ impl Hall {
                 early[ch] = read(wait);
                 if wait != prev {
                     let a = read(prev);
-                    early[ch] = a + (early[ch] - a) * (i + 1) as f32 / n;
+                    early[ch] = a + (early[ch] - a) * span.fade(i);
                 }
             }
             self.pre.push(*x);
@@ -473,12 +486,11 @@ impl Stereo {
         };
         (rate as f32 * (p[0].max(p[3]) * 0.001 * factor + 0.005) * repeats).ceil() as usize
     }
-    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32]) {
+    pub fn run(&mut self, data: &mut [Frame], rate: f32, p: &[f32], span: Span) {
         let times = [p[0], p[3]].map(|t| t * rate * 0.001);
-        let prev = self.last.replace(times).unwrap_or(times);
+        let prev = span.previous(&mut self.last, times, data.len());
         let mode = p[6] as usize;
         let tone = 1. - (-TAU * (1150. + p[4] * 136.) / rate).exp();
-        let fade = 1. / data.len() as f32;
         for (i, x) in data.iter_mut().enumerate() {
             let mut next = *x;
             if mode == 1 {
@@ -503,7 +515,7 @@ impl Stereo {
                     let mut tap = self.line.sample(ch, t + wobble);
                     if prev != times {
                         let old = self.line.sample(ch, prev[ch] + wobble);
-                        tap = old + (tap - old) * (i + 1) as f32 * fade;
+                        tap = old + (tap - old) * span.fade(i);
                     }
                     if mode == 3 {
                         let ratio = if ch == 0 { 0.75 } else { 1.5 };

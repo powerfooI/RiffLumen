@@ -1,5 +1,6 @@
 //! Fixed-block stereo DSP. Only preparation and file export perform I/O.
 //! Distinct lanes own their history; no processor points back into an editor.
+mod automation;
 mod level;
 pub mod locks;
 mod neural;
@@ -105,7 +106,8 @@ struct Unit {
     values: [f32; MAX_PARAMS],
     on: bool,
     mix: f32,
-    trim: f32,
+    motion: automation::Motion,
+    pick_response: bool,
     ir_tail: usize,
 }
 
@@ -121,11 +123,11 @@ impl Unit {
         let mut ir_tail = 0;
         let processor = match p.kind {
             CustomGate => Processor::CustomGate(rig::Gate::default()),
-            GreenDrive => Processor::Green(rig::Green::new(rate)),
+            GreenDrive => Processor::Green(rig::Green::new(rate, p.pick_response)),
             Stack if p.values[6] == crate::preset::BRIT_STUDIO => {
-                Processor::Studio(Box::new(studio::Head::new(rate)))
+                Processor::Studio(Box::new(studio::Head::new(rate, p.pick_response)))
             }
-            Brit2204 | Stack => Processor::Head(Box::new(rig::Head::new(rate))),
+            Brit2204 | Stack => Processor::Head(Box::new(rig::Head::new(rate, p.pick_response))),
             StereoDelay => Processor::Stereo(time::Stereo::new(rate)),
             Voices => Processor::Voices(time::Voices::new(rate)),
             Swell | Sweep => Processor::Envelope(rig::Envelope::default()),
@@ -177,7 +179,8 @@ impl Unit {
             values,
             on: p.enabled,
             mix: u8::from(p.enabled) as f32,
-            trim: initial_trim(p.kind, values[0]),
+            motion: automation::Motion::new(values),
+            pick_response: p.pick_response,
             ir_tail,
         })
     }
@@ -213,9 +216,9 @@ impl Unit {
     fn reset(&mut self, rate: u32) {
         match &mut self.processor {
             Processor::CustomGate(f) => *f = rig::Gate::default(),
-            Processor::Green(f) => *f = rig::Green::new(rate),
-            Processor::Head(f) => **f = rig::Head::new(rate),
-            Processor::Studio(f) => **f = studio::Head::new(rate),
+            Processor::Green(f) => *f = rig::Green::new(rate, self.pick_response),
+            Processor::Head(f) => **f = rig::Head::new(rate, self.pick_response),
+            Processor::Studio(f) => **f = studio::Head::new(rate, self.pick_response),
             Processor::Dual(f) => f.reset(),
             Processor::Stereo(f) => f.reset(),
             Processor::Voices(f) => f.reset(),
@@ -237,7 +240,13 @@ impl Unit {
             Processor::Mod(f) => f.reset(),
             Processor::Level => {}
         }
-        self.trim = initial_trim(self.kind, self.values[0]);
+        self.motion = automation::Motion::new(self.values);
+    }
+    fn update(&mut self, values: automation::Values, rate: u32) {
+        if self.values != values {
+            self.values = values;
+            self.motion.start(self.kind, &values, rate);
+        }
     }
     fn run(&mut self, data: &mut [Frame], tmp: &mut Scratch, valid: usize, rate: f32) {
         if !self.on && self.mix == 0. {
@@ -247,35 +256,23 @@ impl Unit {
         if target != self.mix {
             tmp.dry.copy_from_slice(data);
         }
-        let [a, b, c, ..] = self.values;
-        let p = [a, b, c];
+        // Convolvers and neural networks must always see a full block.
+        // Only the gain and tone controls surrounding them are subdivided.
         match &mut self.processor {
-            Processor::CustomGate(f) => f.run(data, rate, p),
-            Processor::Green(f) => f.run(data, rate, p),
-            Processor::Head(f) => f.run(data, rate, &self.values),
-            Processor::Studio(f) => f.run(data, &self.values),
-            Processor::Dual(f) => f.run(data, rate, &self.values),
-            Processor::Stereo(f) => f.run(data, rate, &self.values),
-            Processor::Voices(f) => f.run(data, rate, &self.values),
-            Processor::Envelope(f) => f.run(data, rate, &self.values, self.kind == Kind::Swell),
-            Processor::Concert(f) => f.run(data, rate, &self.values),
             Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => {
-                let drive = db(p[0]);
-                if drive == self.trim {
-                    for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
-                        *out = (x[0] + x[1]) * 0.5 * drive;
-                    }
-                } else {
-                    let step = (drive - self.trim) / data.len() as f32;
-                    for (out, x) in tmp.mono.iter_mut().zip(data.iter()) {
-                        self.trim += step;
-                        *out = (x[0] + x[1]) * 0.5 * self.trim;
-                    }
-                    self.trim = drive;
-                }
-                let mut level = db(p[1]);
-                if self.kind != Kind::Nam {
-                    level *= drive.sqrt().recip().clamp(1., 5.);
+                let n = self.motion.left.min(data.len());
+                let from = self.motion.current;
+                self.motion.advance(&self.values, n);
+                let to = &self.motion.current;
+                let drive = db(to[0]);
+                let start = db(from[0]);
+                for (i, (out, x)) in tmp.mono.iter_mut().zip(data.iter()).enumerate() {
+                    let gain = if i < n {
+                        start + (drive - start) * ((i + 1) as f32 / n as f32)
+                    } else {
+                        drive
+                    };
+                    *out = (x[0] + x[1]) * 0.5 * gain;
                 }
                 match &mut self.processor {
                     Processor::Classic(amp) => amp.process(&mut tmp.mono),
@@ -298,42 +295,103 @@ impl Unit {
                     }
                     _ => unreachable!(),
                 }
-                for (x, s) in data.iter_mut().zip(&tmp.mono) {
-                    *x = [s * level; 2];
+                let level = |v: f32, gain: f32| {
+                    let trim = db(v);
+                    if self.kind == Kind::Nam {
+                        trim
+                    } else {
+                        trim * gain.sqrt().recip().clamp(1., 5.)
+                    }
+                };
+                let first = level(from[1], start);
+                let last = level(to[1], drive);
+                for (i, (x, s)) in data.iter_mut().zip(&tmp.mono).enumerate() {
+                    let gain = if i < n {
+                        first + (last - first) * ((i + 1) as f32 / n as f32)
+                    } else {
+                        last
+                    };
+                    *x = [s * gain; 2];
                 }
             }
-            Processor::Cabinet(cabs, filter) => {
-                let gain = if matches!(self.kind, Kind::V30 | Kind::Speaker) {
-                    p[0] * 0.02
-                } else {
-                    db(p[0])
-                };
-                cabs.process(data, gain);
+            _ => {
+                if let Processor::Cabinet(cabs, _) = &mut self.processor {
+                    cabs.process(data, 1.);
+                }
+                let len = data.len();
+                let mut rest = &mut *data;
+                if self.motion.left > 0 {
+                    // Retune nonlinear stages at control rate only during edits.
+                    // Level and pan interpolate every sample between updates.
+                    let step = (rate as usize / 12000).max(1);
+                    while self.motion.left > 0 && !rest.is_empty() {
+                        let n = step.min(rest.len()).min(self.motion.left);
+                        let offset = len - rest.len();
+                        let (part, next) = rest.split_at_mut(n);
+                        let from = self.motion.current;
+                        self.motion.advance(&self.values, n);
+                        self.controls(part, rate, &from, time::Span { offset, len });
+                        rest = next;
+                    }
+                }
+                if !rest.is_empty() {
+                    let from = self.motion.current;
+                    self.controls(
+                        rest,
+                        rate,
+                        &from,
+                        time::Span {
+                            offset: len - rest.len(),
+                            len,
+                        },
+                    );
+                }
+            }
+        }
+        if target != self.mix {
+            crossfade(&tmp.dry, data, self.mix, target);
+            self.mix = target;
+        }
+    }
+    fn controls(
+        &mut self,
+        data: &mut [Frame],
+        rate: f32,
+        from: &automation::Values,
+        span: time::Span,
+    ) {
+        let values = &self.motion.current;
+        let [a, b, c, ..] = *values;
+        let p = [a, b, c];
+        match &mut self.processor {
+            Processor::CustomGate(f) => f.run(data, rate, p),
+            Processor::Green(f) => f.run(data, rate, p),
+            Processor::Head(f) => f.run(data, rate, values),
+            Processor::Studio(f) => f.run(data, values),
+            Processor::Dual(f) => f.run(data, rate, values, span),
+            Processor::Stereo(f) => f.run(data, rate, values, span),
+            Processor::Voices(f) => f.run(data, rate, values),
+            Processor::Envelope(f) => f.run(data, rate, values, self.kind == Kind::Swell),
+            Processor::Concert(f) => f.run(data, rate, values, span),
+            Processor::Cabinet(_, filter) => {
+                automation::stereo(
+                    data,
+                    automation::gains(self.kind, from),
+                    automation::gains(self.kind, values),
+                );
                 if matches!(self.kind, Kind::V30 | Kind::Speaker) {
                     filter.run(data, rate, p);
                 }
             }
-            Processor::Level if self.kind == Kind::Volume => {
-                let gain = p[0] * 0.01;
-                ramp(data, self.trim, gain);
-                self.trim = gain;
-            }
-            Processor::Level => {
-                let (l, r) = if self.kind == Kind::Pan {
-                    let pan = p[0] * 0.01;
-                    let g = db(p[1]);
-                    (g * (1. - pan.max(0.)), g * (1. + pan.min(0.)))
-                } else {
-                    (db(p[0]), db(p[0]))
-                };
-                for x in data.iter_mut() {
-                    x[0] *= l;
-                    x[1] *= r;
-                }
-            }
+            Processor::Level => automation::stereo(
+                data,
+                automation::gains(self.kind, from),
+                automation::gains(self.kind, values),
+            ),
+            Processor::Classic(_) | Processor::British(_) | Processor::Neural(_) => unreachable!(),
             Processor::Drive(f) => f.run(self.kind, data, rate, p),
             Processor::Filter(f) if self.kind == Kind::MagicWah => {
-                let position = 50. + (self.values[3] - 50.) * (0.5 + p[0] * 0.01);
+                let position = 50. + (values[3] - 50.) * (0.5 + p[0] * 0.01);
                 f.run(
                     Kind::Wah,
                     data,
@@ -343,25 +401,13 @@ impl Unit {
                 let gain = p[2] * 0.02;
                 ramp(data, gain, gain);
             }
-            Processor::Peq(f) => f.run(data, rate, &self.values),
+            Processor::Peq(f) => f.run(data, rate, values),
             Processor::Filter(f) => f.run(self.kind, data, rate, p),
             Processor::Dynamics(f) => f.run(self.kind, data, p),
-            Processor::Delay(f) => f.run(self.kind, data, rate, p),
+            Processor::Delay(f) => f.run(self.kind, data, rate, p, span),
             Processor::Reverb(f) => f.run(data, rate, p),
             Processor::Mod(f) => f.run(self.kind, data, rate, p),
         }
-        if target != self.mix {
-            crossfade(&tmp.dry, data, self.mix, target);
-            self.mix = target;
-        }
-    }
-}
-
-fn initial_trim(kind: Kind, value: f32) -> f32 {
-    match kind {
-        Kind::Volume => value * 0.01,
-        Kind::Nam | Kind::Crunch | Kind::Strike => db(value),
-        _ => 1.,
     }
 }
 
@@ -560,7 +606,9 @@ impl Rack {
                 .get(param)
                 .filter(|_| fx.kind.choices(param).is_empty())
             {
-                fx.values[param] = value.clamp(spec.min, spec.max) as f32;
+                let mut to = fx.values;
+                to[param] = value.clamp(spec.min, spec.max) as f32;
+                fx.update(to, self.format.rate);
             }
         }
     }
@@ -577,7 +625,7 @@ impl Rack {
             if let Processor::Peq(eq) = &mut fx.processor {
                 eq.voicing = state.voicings[i];
             }
-            fx.values = p.map(f32::from);
+            fx.update(p.map(f32::from), self.format.rate);
             if on && !fx.on {
                 fx.reset(self.format.rate);
             }

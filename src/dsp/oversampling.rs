@@ -62,7 +62,7 @@ mod tests {
                 out
             };
             let legacy = |n| {
-                let mut amp = rig::Head::new(rate);
+                let mut amp = rig::Head::new(rate, false);
                 let mut out = stereo.clone();
                 for buf in out.chunks_mut(n) {
                     amp.run(buf, rate as f32, &controls);
@@ -70,7 +70,7 @@ mod tests {
                 out
             };
             let studio = |n| {
-                let mut amp = studio::Head::new(rate);
+                let mut amp = studio::Head::new(rate, false);
                 let mut out = stereo.clone();
                 for buf in out.chunks_mut(n) {
                     amp.run(buf, &controls);

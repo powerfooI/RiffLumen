@@ -107,6 +107,7 @@ pub enum Action {
     Route(bool, usize, usize),
     Select(Slot),
     Toggle(Slot),
+    PickResponse(Slot, bool),
     Duplicate(Slot),
     PickReplacement(Slot),
     Replace(Kind, Slot),
@@ -693,7 +694,15 @@ impl Rig {
         self.message.clear();
         if matches!(
             action,
-            Listen | Bypass | Route(..) | Undo | Redo | Gain(..) | Toggle(_) | Move(..)
+            Listen
+                | Bypass
+                | Route(..)
+                | Undo
+                | Redo
+                | Gain(..)
+                | Toggle(_)
+                | PickResponse(..)
+                | Move(..)
         ) {
             self.calibration = Calibration::Idle;
         }
@@ -935,6 +944,9 @@ impl Rig {
                     store.discard()?;
                 }
             }
+            PickResponse(slot, checked) => {
+                self.alter_chain([Edit::PickResponse(slot, checked)], slot)?;
+            }
             Toggle(slot) => {
                 session.edit(Edit::Toggle(slot))?;
             }
@@ -1055,6 +1067,10 @@ impl Rig {
                         .pedal(session.board())
                         .filter(|fx| fx.kind == Kind::Peq)
                         .map(|_| Edit::Voicing(slot, Default::default()));
+                    let response = slot
+                        .pedal(session.board())
+                        .filter(|fx| fx.pick_response)
+                        .map(|_| Edit::PickResponse(slot, false));
                     self.alter_chain(
                         (0..count)
                             .map(|parameter| Edit::Parameter {
@@ -1062,7 +1078,8 @@ impl Rig {
                                 parameter,
                                 change: Change::Reset,
                             })
-                            .chain(shape),
+                            .chain(shape)
+                            .chain(response),
                         slot,
                     )?;
                 }
