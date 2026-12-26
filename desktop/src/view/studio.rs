@@ -3,6 +3,7 @@ use super::*;
 mod recovery;
 mod settings;
 mod takes;
+mod versions;
 use Command::*;
 
 fn group(icon: Icon, title: &str, detail: impl Into<gpui::SharedString>, tint: u32) -> Div {
@@ -39,6 +40,11 @@ impl Studio {
                 r.text("Round-trip latency", "往返延迟校准"),
                 Some(HubPanel::Settings),
             ),
+            HubPanel::Versions => (
+                Icon::Wave,
+                r.text("Tone versions", "音色版本"),
+                Some(HubPanel::Mixer),
+            ),
             HubPanel::Mixer => (Icon::Wave, r.text("Take mixer", "录音混音台"), None),
             HubPanel::Recovery => (
                 Icon::Folder,
@@ -69,7 +75,11 @@ impl Studio {
             .when_some(back, |v, page| {
                 v.child(button(
                     "go-settings",
-                    r.text("Settings", "设置"),
+                    if page == HubPanel::Mixer {
+                        r.text("Mixer", "混音台")
+                    } else {
+                        r.text("Settings", "设置")
+                    },
                     DIM,
                     Action::Hub(Show(page)),
                     cx,
@@ -80,6 +90,7 @@ impl Studio {
             HubPanel::Settings => self.settings_list(cx),
             HubPanel::Setup => self.sound_check(short, cx),
             HubPanel::Latency => self.latency_page(cx),
+            HubPanel::Versions => self.versions_view(cx),
             HubPanel::Mixer => self.take_mixer(short, cx),
             HubPanel::Projects => self.project_list(cx),
             HubPanel::Recovery => self.recovery_page(cx),

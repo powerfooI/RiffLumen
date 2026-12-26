@@ -154,6 +154,9 @@ impl Rig {
         }
         self.select_first();
         self.follow_scene();
+        if self.page == Page::Live {
+            self.follow_song();
+        }
         if !matches!(
             self.page,
             Page::Practice
@@ -162,6 +165,7 @@ impl Rig {
                 | Page::Midi
                 | Page::Compare
                 | Page::Scenes
+                | Page::Live
                 | Page::Setlist
         ) {
             self.set_page(Page::Parameters);

@@ -46,6 +46,15 @@ cargo run --release --locked --example soak -- "Interface name" /path/to/dry.wav
 
 The test runs for 30 minutes at 128 frames, loops the DI, switches between CLEAN, STRIKE, DUAL and any supplied presets every 30 seconds, and mutes software output. Set `RIFFLUMEN_SOAK_MINUTES=2` for a short smoke test. Check the input and output counts, callback timings and XRUN counters in the ten-second samples. A stopped stream, stalled playback or nonzero XRUN count fails the run. Check audible playback and physical reconnection separately.
 
+For the extended macOS check, build first so compilation stays outside the test interval. Use a private directory for the log. The system time tool reports CPU seconds and maximum resident memory for the process. Estimate the percentage of one logical core as 100 × (user + system) / real. Compare memory after warm-up across repeated visits to the same presets.
+
+```sh
+cargo build --locked --release --example soak
+RIFFLUMEN_SOAK_MINUTES=120 caffeinate -i /usr/bin/time -l target/release/examples/soak "Interface name" /path/to/dry.wav /path/to/local.json > /tmp/rifflumen-soak.log 2>&1
+```
+
+Expect 721 samples from 0 to 7,200 seconds. Keep any nonzero result with its timestamp, even if the stream continues. Check device reports against CoreAudio logs before attributing them to DSP. One missed device cycle can yield reports from both endpoints. Test real sleep/wake, controller reconnection and listening separately.
+
 For a preset comparison, render the same DI through all ten factory boards on both revisions. Check integrated loudness and true peak before level matching for listening. Repeat with hotter copies of the DI and keep the input peaks below full scale.
 
 ## Test with an instrument and controller
@@ -60,4 +69,8 @@ Record the build, interface model, input channel, output pair, controller and mo
 | Tuner and take | Check an A string against a reference tuner. Record with R, finish and replay the dry and wet takes. Verify pitch, stereo routing, duration and the absence of backing audio in both files. |
 | Looper | With U, enable drums and bar sync. Record and close a phrase, overdub, undo, redo and try reverse and half speed. Press P then W before stopping monitoring. Check that the exported WAV plays forward at the original speed without drums. |
 | MIDI | Select a port with F5. Learn a CC with Z, test both expression endpoints and recall a scene. Hold and release a footswitch. Check the next press, unplug the controller and reconnect. Verify that saved assignments survive a restart. |
+| Resume | Loop a backing track with a pitch change, record, quit and reopen. Check the project card and latest take. Continue without starting playback or monitoring. Test a moved track with Relink. |
+| Versions | Reamp twice. Confirm three versions, mark one with a star and note, reopen and restore its settings. Hide an external test model and confirm that a failed restore leaves the current rig intact. |
+| Stage | Verify F2, F, scenes, pedal switches, click and tap tempo. Open the tuner and return with the previous mute state. Try an unlisted rig, previous/next CC and a program change. |
+| Format | While monitoring, check that a failed NAM load leaves the stream running. Finish recording, export the loop and try Stop & apply. Confirm monitoring stays off after success. |
 | Restart | Save the edited preset, quit and reopen. Confirm the preset and saved routing, with monitoring off. Check the language and that MIDI starts disconnected. |

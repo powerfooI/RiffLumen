@@ -11,7 +11,7 @@ pub struct Passage {
 }
 
 impl Rig {
-    fn backing(&self) -> Option<&Path> {
+    pub(super) fn backing(&self) -> Option<&Path> {
         let t = self.session.transport();
         t.path()
             .filter(|path| !t.reamp() && !path.starts_with(self.home.join("takes")))

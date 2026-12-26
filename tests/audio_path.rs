@@ -455,3 +455,53 @@ fn complementary_bands_recombine_at_unity_and_can_be_edited_live() {
     assert!(block[127][0].abs() < 1e-6);
     assert!((block[127][1] - 0.25).abs() < 1e-6);
 }
+
+#[test]
+fn switching_nam_and_ir_crossfades_instead_of_stepping_to_a_new_level() {
+    let tmp = tempfile::tempdir().unwrap();
+    let model = tmp.path().join("test.nam");
+    let ir = tmp.path().join("test.wav");
+    std::fs::write(&model, br#"{"version":"0.7.0","architecture":"Linear","sample_rate":48000,"config":{"receptive_field":2,"bias":false},"weights":[0.1,0.65]}"#).unwrap();
+    let mut w = hound::WavWriter::create(
+        &ir,
+        hound::WavSpec {
+            channels: 1,
+            sample_rate: 48000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        },
+    )
+    .unwrap();
+    w.write_sample(-16384i16).unwrap();
+    w.write_sample(0i16).unwrap();
+    w.finalize().unwrap();
+    let clean = Preset::empty("Dry");
+    let amp = Preset::external(Some(&model), None, false);
+    let cab = Preset::external(Some(&model), Some(&ir), false);
+    for size in [64, 128, 256, 512] {
+        let (mut ctl, mut live) = live::prepare(&clean, Format { size, ..FORMAT }, 1.).unwrap();
+        let mut block = vec![[0.2; 2]; size];
+        live.process(&mut block, 1., false);
+        let mut last = block[size - 1][0];
+        for next in [&amp, &cab, &clean, &cab, &amp, &clean] {
+            ctl.recall(next).unwrap();
+            let start = last;
+            for _ in 0..(2048 / size) {
+                block.fill([0.2; 2]);
+                live.process(&mut block, 1., false);
+                for &[x, y] in &block {
+                    assert!(
+                        x.is_finite() && x.abs() < 1. && (x - y).abs() < 0.00001,
+                        "{x} {y}"
+                    );
+                    assert!((last - x).abs() < 0.015, "block {size}: {last} to {x}");
+                    last = x;
+                }
+            }
+            assert!(
+                (start - last).abs() > 0.02,
+                "no change at block {size}: {start} to {last}"
+            );
+        }
+    }
+}

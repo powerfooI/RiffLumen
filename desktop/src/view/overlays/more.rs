@@ -16,15 +16,22 @@ impl More {
 
     fn actions(self, r: &Rig) -> Vec<(&'static str, &'static str, Action)> {
         match self {
-            Self::Tools => vec![(
-                if r.page == Page::Practice {
-                    r.text("Close practice", "关闭练习")
-                } else {
-                    r.text("Practice", "练习")
-                },
-                "J",
-                Action::Practice,
-            )],
+            Self::Tools => vec![
+                (
+                    if r.page == Page::Practice {
+                        r.text("Close practice", "关闭练习")
+                    } else {
+                        r.text("Practice", "练习")
+                    },
+                    "J",
+                    Action::Practice,
+                ),
+                (
+                    r.text("Stage mode", "演奏模式"),
+                    "F2",
+                    Action::Stage(Cue::Live),
+                ),
+            ],
             Self::Preset => vec![
                 (
                     if r.page == Page::Compare {

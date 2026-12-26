@@ -11,7 +11,9 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct Stage {
     pub scene: usize,
+    pub live_tuner: bool,
     pub song: usize,
+    pub unlisted: bool,
     pub measure_at: Option<Instant>,
 }
 
@@ -36,6 +38,7 @@ pub enum Cue {
     Clear(usize),
     Recall(usize),
     Setlist,
+    Live,
     Append,
     SelectSong(usize),
     MoveSong(usize),
@@ -161,6 +164,15 @@ impl Rig {
                     self.after_scene(i);
                 }
             }
+            Live => {
+                if self.page == Page::Live || self.stage.live_tuner {
+                    self.set_page(Page::Parameters)
+                } else {
+                    self.follow_scene();
+                    self.follow_song();
+                    self.set_page(Page::Live);
+                }
+            }
             Setlist => {
                 self.set_page(if self.page == Page::Setlist {
                     Page::Parameters
@@ -176,12 +188,34 @@ impl Rig {
             StepSong(song) => {
                 let n = self.shelf.setlist().len();
                 if n > 0 {
-                    self.load_song(song.index(self.stage.song, n)?)?;
+                    let i = if self.page == Page::Live && self.stage.unlisted {
+                        if matches!(song, Song::Previous) {
+                            n - 1
+                        } else {
+                            0
+                        }
+                    } else {
+                        song.index(self.stage.song, n)?
+                    };
+                    self.load_song(i)?;
                 }
             }
             _ => return Err("Invalid performance selection".into()),
         }
         Ok(())
+    }
+
+    pub(super) fn follow_song(&mut self) {
+        let songs = self.shelf.setlist();
+        let matches =
+            |p: &rifflumen::preset::Preset| p == self.session.board() || p == self.session.saved();
+        let index = Some(self.stage.song)
+            .filter(|&i| songs.get(i).is_some_and(matches))
+            .or_else(|| songs.iter().position(matches));
+        self.stage.unlisted = index.is_none();
+        if let Some(i) = index {
+            self.stage.song = i;
+        }
     }
 
     pub(super) fn follow_scene(&mut self) {
@@ -254,6 +288,7 @@ impl Rig {
 
     fn after_song(&mut self, index: usize) {
         self.stage.song = index;
+        self.stage.unlisted = false;
         self.select_first();
         self.follow_scene();
         self.calibration = Calibration::Idle;

@@ -11,7 +11,7 @@ use timeline::Timeline;
 
 pub(crate) struct Practice {
     timeline: Entity<Timeline>,
-    beats: Entity<Beats>,
+    pub(super) beats: Entity<Beats>,
     tape: Entity<looper::TapeDisplay>,
     kit: Entity<looper::Kit>,
     mode: rifflumen::practice::looper::Mode,
@@ -45,7 +45,7 @@ impl Practice {
 }
 
 #[derive(Default, PartialEq)]
-struct Beats {
+pub(super) struct Beats {
     count: u8,
     beat: u8,
     enabled: bool,
@@ -131,7 +131,7 @@ impl Studio {
         }
         let looping = self.rig.page == Page::Looper;
         self.refresh_loop(status, cx);
-        if !open && !looping {
+        if !open && !looping && self.rig.page != Page::Live {
             return;
         }
         if scan {
@@ -153,7 +153,7 @@ impl Studio {
                 cx.notify()
             });
         }
-        if looping {
+        if !open {
             return;
         }
         let next = Timeline::read(session);

@@ -9,6 +9,13 @@ mod eq;
 mod instruments;
 mod keys;
 pub(crate) mod library;
+mod live;
+
+enum BackingTarget {
+    Open,
+    Resume,
+    Project(usize),
+}
 mod midi;
 mod monitor;
 pub(crate) mod overlays;
@@ -339,6 +346,7 @@ impl Studio {
         };
         let page = self.rig.page;
         let content = match page {
+            Page::Live => unreachable!("Stage mode owns the full window"),
             Page::Parameters => with_board(self.inspector(narrow, cx), cx),
             Page::Add(lane) | Page::Replace(Slot { lane, .. }) => {
                 with_board(self.palette(lane, narrow, cx), cx)
@@ -385,26 +393,31 @@ impl Render for Studio {
             .text_size(px(14.))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e, w, cx| s.keys(e, w, cx)))
-            .child(self.panels.header.clone())
-            .child(
-                row()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
+            .map(|root| {
+                if self.rig.page == Page::Live || self.rig.stage.live_tuner {
+                    return root.child(self.live_view(window, cx));
+                }
+                root.child(self.panels.header.clone())
                     .child(
-                        div()
-                            .relative()
-                            .w(width)
-                            .h_full()
-                            .flex_shrink_0()
-                            .child(self.panels.library.clone())
-                            .when(window.viewport_size().width > px(1000.), |v| {
-                                v.child(self.library_divider(cx))
-                            }),
+                        row()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .child(
+                                div()
+                                    .relative()
+                                    .w(width)
+                                    .h_full()
+                                    .flex_shrink_0()
+                                    .child(self.panels.library.clone())
+                                    .when(window.viewport_size().width > px(1000.), |v| {
+                                        v.child(self.library_divider(cx))
+                                    }),
+                            )
+                            .child(self.panels.editor.clone()),
                     )
-                    .child(self.panels.editor.clone()),
-            )
-            .child(self.footer(width, cx))
+                    .child(self.footer(width, cx))
+            })
             .map(|root| self.draw_overlays(root, cx))
             .when(self.help, |s| s.child(self.key_guide(cx)))
             .when(self.rig.audition.is_some(), |s| {

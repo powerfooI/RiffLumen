@@ -553,9 +553,9 @@ pub fn factory(index: usize) -> Preset {
         0..=3 => {
             // Compensation measured with the same DI, independent of master gain.
             let (drive, tone, echo, on, trim) = [
-                (-30, 60, 32, false, 9),
-                (-1, 52, 55, false, 1),
-                (7, 44, 21, true, -2),
+                (-31, 57, 32, false, 8),
+                (-3, 53, 55, false, 1),
+                (6, 47, 24, true, -2),
                 (-20, 41, 55, true, 1),
             ][index];
             p.level_db = trim;
@@ -590,12 +590,15 @@ pub fn factory(index: usize) -> Preset {
             p.level_db = STRIKE_LEVEL_DB;
         }
         5 => {
-            a.extend([pedal(Compressor), pedal(Eq).with(&[2, -1, 2])]);
+            a.extend([
+                pedal(Compressor).with(&[-22, 3, 3]),
+                pedal(Eq).with(&[2, 0, 1]),
+            ]);
             p.lanes[1] = vec![
                 pedal(Overdrive).with(&[14, 35, -6]),
                 pedal(Crunch).with(&[-13]),
             ];
-            p.blend = 30;
+            p.blend = 25;
             p.level_db = 5;
         }
         6 => {
@@ -609,10 +612,10 @@ pub fn factory(index: usize) -> Preset {
         }
         7 => {
             a.extend([
-                pedal(Gate).with(&[-46]),
-                pedal(Overdrive).with(&[11, 60, -5]),
+                pedal(Gate).with(&[-49, 155]),
+                pedal(Overdrive).with(&[10, 56, -5]),
                 pedal(Strike).with(&[5]),
-                pedal(Eq).with(&[1, -3, 1]),
+                pedal(Eq).with(&[0, -2, 0]),
             ]);
             p.lanes[2] = vec![pedal(Doubler)];
             p.level_db = -1;

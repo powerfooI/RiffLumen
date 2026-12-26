@@ -200,3 +200,47 @@ fn virtual_midi_source_learns_controls_and_disconnects() -> Result<()> {
     assert_eq!(r.midi.last, None);
     Ok(())
 }
+
+#[test]
+fn stage_keeps_midi_song_navigation_scenes_and_tuner_in_sync() -> Result<()> {
+    use Cue::*;
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    r.act(Stage(Seed))?;
+    r.act(Stage(Append))?;
+    r.act(Open(0))?;
+    r.act(Stage(Append))?;
+    r.act(Stage(Live))?;
+    assert!(r.page == Page::Live);
+    assert!(!r.stage.unlisted);
+    r.midi_events([cc(93, 127), cc(93, 0)].into_iter(), false)?;
+    assert_eq!(r.stage.song, 0);
+    assert_eq!(r.session.board().name, "STRIKE");
+    r.act(Stage(Recall(2)))?;
+    assert!(r.session.board().scene_matches(2));
+    r.act(Tuner)?;
+    assert!(r.stage.live_tuner && r.session.muted());
+    r.act(Back)?;
+    assert!(r.page == Page::Live && !r.session.muted());
+    r.act(Mute)?;
+    r.act(Tuner)?;
+    r.act(Tuner)?;
+    assert!(r.page == Page::Live && r.session.muted());
+    r.midi_events([cc(94, 127), cc(94, 0)].into_iter(), false)?;
+    assert_eq!(r.stage.song, 1);
+    assert_eq!(r.session.board().name, "CLEAN");
+    r.act(PracticeCommand(Jam::Click))?;
+    assert!(r.session.transport().mix().click > 0);
+    r.act(Stage(Live))?;
+    assert!(r.page == Page::Parameters && !r.session.has_audio_output());
+    r.act(Open(2))?;
+    r.act(Stage(Live))?;
+    assert!(r.stage.unlisted);
+    r.midi_events([Message::Program(0)].into_iter(), false)?;
+    assert!(!r.stage.unlisted && r.stage.song == 1);
+    r.midi_events([Message::Program(2)].into_iter(), false)?;
+    assert!(r.stage.unlisted);
+    r.midi_events([cc(94, 127), cc(94, 0)].into_iter(), false)?;
+    assert_eq!(r.session.board().name, "STRIKE");
+    Ok(())
+}

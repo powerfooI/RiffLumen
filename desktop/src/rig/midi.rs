@@ -308,13 +308,13 @@ impl Rig {
             );
         let mut changed = false;
         let mut last = None;
-        let mut events = events.inspect(|m| last = Some(*m));
+        let mut events = events;
         let result = (|| -> Result<()> {
             while !self.loading() {
                 let mode = match self.page {
                     _ if suspended => MidiMode::Suspended,
                     Page::Looper => MidiMode::Looper,
-                    Page::Setlist => MidiMode::Setlist {
+                    Page::Setlist | Page::Live => MidiMode::Setlist {
                         songs: self.shelf.setlist(),
                         selected: self.stage.song,
                     },
@@ -323,11 +323,21 @@ impl Rig {
                 let recall = self.midi.controller.dispatch_until_recall(
                     &mut self.session,
                     mode,
-                    &mut events,
+                    &mut events.by_ref().inspect(|m| last = Some(*m)),
                     |_| changed = true,
                 )?;
                 let Some(recall) = recall else { break };
                 match recall {
+                    MidiRecall::Song(_) if self.page == Page::Live && self.stage.unlisted => {
+                        use rifflumen::session::Song;
+                        self.cue(Cue::StepSong(
+                            if matches!(last, Some(Message::Control { number: 93, .. })) {
+                                Song::Previous
+                            } else {
+                                Song::Next
+                            },
+                        ))?
+                    }
                     MidiRecall::Song(i) => self.cue(Cue::LoadSong(i))?,
                     MidiRecall::Scene(i) => self.cue(Cue::Recall(i))?,
                     MidiRecall::Program(n) => self.midi_program(n)?,

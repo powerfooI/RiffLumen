@@ -100,7 +100,7 @@ impl Session {
 
     /// The worker already prepared this entire graph. Validate before updating
     /// the session and send the graph and instrument settings in a single edit.
-    pub(super) fn recall_instrument(
+    pub fn recall_instrument(
         &mut self,
         tone: PreparedTone,
         source: Option<Entry>,

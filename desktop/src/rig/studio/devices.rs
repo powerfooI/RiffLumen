@@ -212,7 +212,10 @@ impl Rig {
             self.stop_sample()?;
             return Ok(true);
         }
-        let progress = self.session.stream_progress();
+        self.check_stream(now, self.session.stream_progress())
+    }
+
+    fn check_stream(&mut self, now: Instant, progress: Option<(usize, usize)>) -> Result<bool> {
         let preview = !self.session.is_monitoring();
         let watch = &mut self.hub.watch;
         let mut lost = false;
@@ -327,6 +330,33 @@ impl Rig {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "profiling")]
+    #[test]
+    fn wake_with_frozen_input_finishes_recording_and_requires_manual_restart() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut r = Rig::attach(
+            Session::new(factory(0), FORMAT, 0, vec![], vec![]),
+            tmp.path().to_owned(),
+            None,
+            false,
+        );
+        let mut driver = r.session.start_offline()?;
+        r.act(Action::PracticeCommand(Jam::Record))?;
+        for _ in 0..128 {
+            driver.block(&[0.01; 128]);
+        }
+        let now = Instant::now();
+        r.check_stream(now, Some((120, 120)))?;
+        r.hub.watch.wall = Some(SystemTime::now() - Duration::from_secs(20));
+        assert!(r.check_stream(now, Some((120, 140)))?);
+        assert!(r.hub.recovering() && r.page == Page::Hub(Panel::Setup));
+        assert!(!r.recording() && !r.session.has_audio_output());
+        assert!(r.session.transport().last_take().unwrap().is_file());
+        r.poll_devices()?;
+        assert!(!r.recording() && !r.session.has_audio_output());
+        Ok(())
+    }
+
     #[test]
     fn either_frozen_callback_is_detected_but_sleep_with_progress_is_fine() {
         let mut watch = Watch::default();

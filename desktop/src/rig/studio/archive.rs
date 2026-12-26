@@ -120,6 +120,24 @@ impl Rig {
         }
         result
     }
+    pub(crate) fn offer_recording_recovery(&mut self) -> bool {
+        if !self.studio_writable() || self.needs_recovery() {
+            return false;
+        }
+        match recovery::interrupted(&self.home.join("takes")) {
+            Ok(items) if !items.is_empty() => {
+                self.hub.interrupted = items;
+                self.set_page(Page::Hub(Panel::Recovery));
+                self.hub.removed = scan(&self.home).unwrap_or_default();
+                true
+            }
+            Err(e) => {
+                self.message = self.language.describe(e.as_ref());
+                false
+            }
+            _ => false,
+        }
+    }
     pub(super) fn open_recovery(&mut self) -> Result<()> {
         let home = self.home.clone();
         self.set_page(Page::Hub(Panel::Recovery));

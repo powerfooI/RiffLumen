@@ -5,6 +5,7 @@ mod devices;
 mod passages;
 mod projects;
 mod sound;
+mod versions;
 pub use sound::Sound;
 mod updates;
 use super::*;
@@ -24,6 +25,7 @@ pub enum Panel {
     Setup,
     Latency,
     Mixer,
+    Versions,
     Projects,
     Recovery,
 }
@@ -44,6 +46,11 @@ pub enum Command {
     Reveal(bool),
     Export(bool),
     Reamp,
+    Version(usize),
+    RestoreTone,
+    Resume,
+    LastTake,
+    ForgetPractice,
     Passage(usize, bool),
     Ladder,
     Preview,
@@ -69,6 +76,11 @@ pub enum Command {
 pub struct Take {
     pub name: String,
     pub star: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tone: Option<Box<versions::Tone>>,
+    pub note: String,
+    root: Option<String>,
+    pub backing: Option<PathBuf>,
     pub offset: f32,
     performance_frames: Option<u32>,
     pub mix: Option<Mixdown>,
@@ -84,6 +96,7 @@ pub struct Preferences {
     #[serde(default)]
     removed: BTreeMap<String, Take>,
     pub projects: Vec<Project>,
+    pub resume: Option<Project>,
     passages: BTreeMap<PathBuf, [Option<passages::Passage>; 3]>,
 }
 
@@ -91,6 +104,7 @@ pub struct Preferences {
 pub struct Hub {
     pub prefs: Preferences,
     pub ladder: Option<u32>,
+    resume_at: Option<Instant>,
     pub(super) render_progress: Option<Arc<AtomicU8>>,
     pub rendered: u8,
     protected: bool,
@@ -219,22 +233,24 @@ impl Rig {
         let k = key(path)?;
         let offset = self.delay().unwrap_or(0.);
         let project = self.hub.project_name().map(str::to_owned);
-        if project.is_some() || offset != 0. {
-            if let Err(e) = self.save_studio(|prefs| {
-                prefs.takes.insert(
-                    k,
-                    Take {
-                        project,
-                        offset,
-                        ..Default::default()
-                    },
-                );
-            }) {
-                self.message = format!(
-                    "{}  /  {e}",
-                    self.text("Recording without metadata", "正在录音，未能保存关联信息")
-                );
-            }
+        let backing = self.backing().map(Path::to_owned);
+        let tone = self.capture_tone();
+        if let Err(e) = self.save_studio(|prefs| {
+            prefs.takes.insert(
+                k,
+                Take {
+                    project,
+                    backing,
+                    tone: Some(tone),
+                    offset,
+                    ..Default::default()
+                },
+            );
+        }) {
+            self.message = format!(
+                "{}  /  {e}",
+                self.text("Recording without metadata", "正在录音，未能保存关联信息")
+            );
         }
         Ok(())
     }
@@ -331,9 +347,18 @@ impl Rig {
         let board = self.session.board().clone();
         let locks = self.session.locks();
         let mut meta = self.hub.take(&source).cloned().unwrap_or_default();
+        let source_id = key(&source)?;
+        let root = meta.root.get_or_insert(source_id.clone()).clone();
+        let root_path = source.with_file_name(&root);
+        meta.note.clear();
+        meta.tone = Some(self.capture_tone());
         meta.name = format!(
             "{} · {}",
-            self.hub.title(&source).chars().take(30).collect::<String>(),
+            self.hub
+                .title(&root_path)
+                .chars()
+                .take(30)
+                .collect::<String>(),
             board.name.chars().take(31).collect::<String>()
         );
         meta.star = false;
@@ -377,6 +402,7 @@ impl Rig {
                 meta.performance_frames = Some(version.performance_frames);
                 archive::transfer(&version.dry, &folder, || {
                     r.save_studio(|prefs| {
+                        prefs.takes.entry(source_id).or_default();
                         prefs.takes.insert(id, meta);
                     })
                 })?;
@@ -547,6 +573,19 @@ impl Rig {
                 };
             }
             Reamp => self.render_version()?,
+            Version(i) => self.open_version(i)?,
+            RestoreTone => self.restore_tone()?,
+            Resume => self.resume_practice()?,
+            ForgetPractice => self.save_studio(|p| p.resume = None)?,
+            LastTake => {
+                let id = self
+                    .hub
+                    .resume_takes()
+                    .next()
+                    .cloned()
+                    .ok_or("No previous take")?;
+                self.select_take(self.home.join("takes").join(id))?;
+            }
             Passage(i, remove) => self.passage(i, remove)?,
             Ladder => self.toggle_ladder()?,
             Export(stems) => self.mix_take(stems, false)?,

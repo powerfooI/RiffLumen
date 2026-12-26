@@ -386,6 +386,10 @@ fn meter(dest: &AtomicU32, samples: &[f32]) {
 struct Output {
     rx: rtrb::Consumer<Frame>,
     running: bool,
+    // Last routed pair before an underrun. Never replay a probe or move
+    // residual audio to another channel during a handoff.
+    last: Option<(usize, Frame)>,
+    restarting: bool,
 }
 
 trait Sink: Send + 'static {
@@ -404,6 +408,23 @@ impl Sink for Output {
         }
         let Ok(block) = self.rx.read_chunk(data.len() / channels) else {
             if self.running {
+                if ctl.probe.is_none() {
+                    self.restarting = true;
+                    if let Some((pair, tail)) = self.last.take().filter(|(p, _)| {
+                        *p == route.to
+                            && route.from == route.to
+                            && ctl.gain.load(Relaxed) != 0
+                            && !ctl.failed.load(Relaxed)
+                    }) {
+                        let n = (data.len() / channels).min(64);
+                        for (i, frame) in data.chunks_exact_mut(channels).take(n).enumerate() {
+                            let gain = 1. - (i + 1) as f32 / n as f32;
+                            for (v, x) in frame.iter_mut().skip(pair).zip(tail) {
+                                *v = gain * x;
+                            }
+                        }
+                    }
+                }
                 ctl.underflows.fetch_add(1, Relaxed);
                 ctl.xruns.fetch_add(1, Relaxed);
             }
@@ -426,6 +447,25 @@ impl Sink for Output {
             }
         }
         block.commit_all();
+        if self.restarting {
+            let n = (data.len() / channels).min(64);
+            for (i, frame) in data.chunks_exact_mut(channels).take(n).enumerate() {
+                let gain = (i + 1) as f32 / n as f32;
+                for x in frame {
+                    *x *= gain;
+                }
+            }
+            self.restarting = false;
+        }
+        self.last = data.chunks_exact(channels).next_back().and_then(|f| {
+            Some((
+                route.to,
+                [
+                    *f.get(route.to)?,
+                    f.get(route.to + 1).copied().unwrap_or(0.),
+                ],
+            ))
+        });
     }
 }
 
@@ -741,6 +781,8 @@ fn prepare(
         output: Arc::new(AtomicCell::new(Some(Box::new(Output {
             rx,
             running: false,
+            last: None,
+            restarting: false,
         })))),
     };
     Ok((setup, controller, practice))
@@ -773,7 +815,12 @@ mod tests {
                 listen: 1.,
                 window: Default::default(),
             },
-            Output { rx, running: false },
+            Output {
+                rx,
+                running: false,
+                last: None,
+                restarting: false,
+            },
         )
     }
     #[test]
@@ -802,7 +849,12 @@ mod tests {
     #[test]
     fn wrapped_output_keeps_stereo_order_and_one_continuous_route_fade() {
         let (mut tx, rx) = RingBuffer::new(5);
-        let mut output = Output { rx, running: false };
+        let mut output = Output {
+            rx,
+            running: false,
+            last: None,
+            restarting: false,
+        };
         let ctl = Controls::default();
         let stereo = Route { from: 0, to: 0 };
         tx.push_entire_slice(&[[0.; 2]; 4]).unwrap();
@@ -820,6 +872,35 @@ mod tests {
             [0.75, 1.5, 0.375, 1.5, 2., 1.75, 1.25, 1.5, 4.125, 0., 0., 7.5]
         );
         assert_eq!(tx.slots(), 5);
+    }
+
+    #[test]
+    fn underrun_fades_both_edges_without_repeating_or_moving_the_tail() {
+        let (mut tx, rx) = RingBuffer::new(128);
+        let mut output = Output {
+            rx,
+            running: false,
+            last: None,
+            restarting: false,
+        };
+        let ctl = Controls::default();
+        ctl.update(1., false);
+        let route = Route { from: 2, to: 2 };
+        let mut data = [0.; 512];
+        tx.push_entire_slice(&[[0.5, -0.25]; 128]).unwrap();
+        output.play(&mut data, 4, route, &ctl);
+        output.play(&mut data, 4, route, &ctl);
+        assert_eq!(&data[..4], &[0., 0., 0.5 * 63. / 64., -0.25 * 63. / 64.]);
+        assert!(data[63 * 4..].iter().all(|&x| x == 0.));
+        output.play(&mut data, 4, route, &ctl);
+        assert_eq!(data, [0.; 512]);
+        tx.push_entire_slice(&[[0.5, -0.25]; 128]).unwrap();
+        output.play(&mut data, 4, route, &ctl);
+        assert_eq!(data[2], 0.5 / 64.);
+        assert_eq!(data[510], 0.5);
+        output.play(&mut data, 4, Route { from: 0, to: 0 }, &ctl);
+        assert_eq!(data, [0.; 512]);
+        assert_eq!(ctl.performance().underflows, 2);
     }
 
     #[test]
@@ -1042,6 +1123,11 @@ mod tests {
         assert_eq!(data[..], [0., 0., 0.25, 0.25].repeat(64));
         output.play(&mut data, 4, Route { from: 2, to: 2 }, &ctl);
         assert_eq!(ctl.xruns.load(Relaxed), 1);
+        for (i, frame) in data.as_chunks::<4>().0.iter().enumerate() {
+            let tail = 0.25 * (63 - i) as f32 / 64.;
+            assert_eq!(*frame, [0., 0., tail, tail]);
+        }
+        output.play(&mut data, 4, Route { from: 2, to: 2 }, &ctl);
         assert!(data.iter().all(|&x| x == 0.));
     }
 }

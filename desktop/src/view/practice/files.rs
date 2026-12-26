@@ -113,9 +113,13 @@ impl Studio {
     }
 
     pub(crate) fn choose_track(&mut self, cx: &mut Context<Self>) {
-        self.choose_backing(None, cx)
+        self.choose_backing(BackingTarget::Open, cx)
     }
-    pub(crate) fn choose_backing(&mut self, project: Option<usize>, cx: &mut Context<Self>) {
+    pub(in crate::view) fn choose_backing(
+        &mut self,
+        target: BackingTarget,
+        cx: &mut Context<Self>,
+    ) {
         if self.rig.session.transport().decoding()
             || self.rig.needs_recovery()
             || self.rig.loading()
@@ -134,14 +138,15 @@ impl Studio {
             let _ = this.update(cx, |studio, cx| match result {
                 Ok(Some(paths)) => {
                     if let Some(path) = paths.first() {
-                        if let Some(i) = project {
-                            if let Err(e) = studio.rig.relink_project(i, path.clone()) {
-                                studio.report(e.as_ref(), cx)
-                            }
-                            studio.sync(cx);
-                        } else {
-                            studio.open_audio(path, false, cx)
+                        let result = match target {
+                            BackingTarget::Open => return studio.open_audio(path, false, cx),
+                            BackingTarget::Project(i) => studio.rig.relink_project(i, path.clone()),
+                            BackingTarget::Resume => studio.rig.relink_resume(path.clone()),
+                        };
+                        if let Err(e) = result {
+                            studio.report(e.as_ref(), cx)
                         }
+                        studio.sync(cx);
                     }
                 }
                 Err(err) => studio.report(err.as_ref(), cx),

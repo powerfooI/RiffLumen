@@ -348,6 +348,15 @@ impl Studio {
         {
             return;
         }
+        if !e.is_held
+            && self.rig.page == Page::Live
+            && k.key == "f"
+            && !k.modifiers.platform
+            && !k.modifiers.control
+        {
+            window.toggle_fullscreen();
+            return;
+        }
         let repeat_seek = self.rig.page == Page::Practice
             && !k.modifiers.platform
             && !k.modifiers.control

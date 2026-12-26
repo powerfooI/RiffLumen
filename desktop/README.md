@@ -10,7 +10,7 @@ New to RiffLumen? Follow the illustrated desktop guide in [English](../docs/desk
 
 ## Launch
 
-For Apple Silicon, [download the signed and notarized v0.4.0-pre.2 preview](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.2). Back up your library before upgrading.
+For Apple Silicon, [download the signed and notarized v0.4.0-pre.2 preview](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.2). [Back up your library before upgrading](../docs/releases/0.4.0-pre.3.md#back-up-and-restore).
 
 To build from source on macOS, install the Rust toolchain specified in the repository, Python 3 and Xcode Command Line Tools. Run these commands from the repository root.
 
@@ -43,7 +43,17 @@ Each device appears once. Click a channel to select it immediately. From the key
 4. **Auto** follows the nearest chromatic note. To lock a target, choose Standard, Drop D, DADGAD or Bass and click a string or press its number. Press **0** to return to Auto. The buttons beside A4 adjust the reference from 430 to 450 Hz. Click the value to reset to 440 Hz.
 5. Mute the other strings and let one note ring. Negative cents mean flat and positive cents mean sharp. The note turns green within ±3 cents. Press **T** to return to the selected effect and restore the previous mute setting.
 
+## Continue, compare and perform
+
+In the pre.3 source build, **Practice → Projects → Continue practice** cues the last backing and loop with the previous settings. Choose **Relink** if the backing moved. **Latest take** opens the most recent related take. **Dismiss** clears this entry and keeps named projects.
+
+Use **Recordings → Mix → Versions** to browse one performance, add a note and mark favorites. Selecting two versions in sequence assigns them to A and B. **Restore rig** applies the saved board and global locks. Keep referenced NAM and cabinet files in place.
+
+Press **F2** for Stage and **F** to toggle full screen. Select scenes with **1–3**, change songs with **← / →**, toggle the click with **K** and tap tempo with **H**. Press **T** twice to tune and return with the previous mute state.
+
 ## Check levels and performance
+
+In **F4 → Audio format**, use **Stop & apply** while monitoring. A failed model check keeps the active stream running. After a successful change, check the interface before pressing **Space**. Finish recording and export any loop first.
 
 Click the meters or press **F9**. The arrow beside the meters opens a menu with level diagnostics, audio format and latency settings. The footer shows raw **IN**, **OUT** before the limiter, **POST** after it and **GR** for gain reduction. The performance panel shows the processing budget per block, recent and maximum DSP time, both callback P99 times, queue fill and XRUN counts. The three counts distinguish queue overflows, underflows and device events. Callback percentiles are sampled only while the panel is open.
 
@@ -93,7 +103,7 @@ Press **U** to open the looper. Start monitoring with **Space**. Keep monitoring
 2. Choose an effect and select its switch or a parameter. For a scene, choose a stored scene under **Scene switches**. Press **Z** on this panel and move a controller. Press **Esc** to cancel learning. You can also use **Set CC…** to enter a number from 0 to 119 without a device.
 3. For a continuous parameter, set **Current value** to the desired minimum and click **Heel**. Repeat for **Toe** at the other end of the pedal travel. **Unassign** removes the selected mapping. Save the preset to keep the changes.
 
-A footswitch press starts at 64 and a value below 64 releases it. In **Looper**, unassigned CC 90, 91 and 92 control record, stop and undo. In **Setlist**, CC 93 and 94 select the previous and next songs. Preset mappings take priority over these shortcuts.
+A footswitch press starts at 64 and a value below 64 releases it. In **Looper**, unassigned CC 90, 91 and 92 control record, stop and undo. In **Setlist** or **Stage**, CC 93 and 94 select the previous and next songs. Preset mappings take priority over these shortcuts.
 
 Program Change uses raw MIDI numbers. Programs 0–9 select factory sounds, 10–13 select plugin slots U01–U04 and 14 onward select files in `presets` sorted by path. Use slots for stable numbers when the file list changes.
 
@@ -180,6 +190,7 @@ Writing a slot leaves the current preset and its unsaved changes intact. **Load*
 | Shortcut | Action |
 | --- | --- |
 | F1 or ? | Show the keyboard guide |
+| F2 | Open or leave Stage |
 | F4 | Open Studio settings for global locks, instruments and audio format |
 | U / F5 | Open Looper and drums / open MIDI |
 | Return / P / Y in Looper | Record, play or overdub / stop the loop / undo or redo a layer |
