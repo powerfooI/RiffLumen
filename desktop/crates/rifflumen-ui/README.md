@@ -68,7 +68,7 @@ Pass a plain caption, an `Icon`, or a caption with a leading or trailing icon to
 | Menus and feedback | `context_menu`, `menu_item`, `tooltip`, `toast` | Position the menu, handle dismissal and set the notification lifetime |
 | Effects | `Pedal::tile`, `pedal_icon`, `PedalShape` | Map the effect type and attach selection and drag handlers |
 | Meters | `level_meter` | Pass linear amplitude and limiter state |
-| Tuning | `Pitch`, `Tuning`, `tuner` | Detect pitch and supply localized status text |
+| Tuning | `Pitch`, `Tuning`, `tuner`, `tuning_scale` | Supply pitch and localized status text. Use `tuner` for a compact row or `tuning_scale` for the full editor. |
 | Curve editor | `Curve`, `Handle`, `CurveEvent` | Supply normalized samples and handles, map drag coordinates from the bottom left and group edits between Begin and End |
 | Waveform | `waveform` | Provide an array of peak bins and a normalized playhead position |
 

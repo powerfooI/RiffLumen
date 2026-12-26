@@ -1,6 +1,6 @@
 use super::*;
 use rifflumen::session::MASTER_LIMIT_DB;
-use rifflumen_ui::{level_meter, logo, tuner, Pitch, Tuning};
+use rifflumen_ui::{level_meter, logo};
 
 pub(super) fn channel_label(input: bool, index: usize, channels: usize) -> String {
     let n = if input { index + 1 } else { index * 2 + 1 };
@@ -147,49 +147,6 @@ impl Studio {
                             .when(available, |v| v.bg(rgb(if live { MINT } else { GOLD }))),
                     ),
             )
-    }
-
-    pub(super) fn tuner_panel(&self, cx: &mut Context<Self>) -> Div {
-        let r = &self.rig;
-        let muted = r.session.muted();
-        col()
-            .size_full()
-            .py_4()
-            .px_6()
-            .child(
-                row()
-                    .gap_4()
-                    .child(strong(r.text("Chromatic tuner", "半音调音器"), 16., FG))
-                    .child(mono("A4 = 440 Hz", 12., DIM))
-                    .child(div().flex_1())
-                    .child(
-                        ui::shortcut_switch(
-                            "tuner-mute",
-                            ui::heading(
-                                if muted { Icon::Muted } else { Icon::Speaker },
-                                r.text("Mute output", "输出静音"),
-                                if muted { RED } else { DIM },
-                            ),
-                            "M",
-                            muted,
-                            RED,
-                            cx.listener(|s, _, _, cx| s.apply(Action::Mute, cx)),
-                        )
-                        .px_2()
-                        .tooltip(ui::tooltip(r.text(
-                            "Closing the tuner restores the previous mute setting",
-                            "退出调音器后恢复原来的静音状态",
-                        ))),
-                    )
-                    .child(button(
-                        "close-tuner",
-                        ui::shortcut(r.text("Close tuner", "关闭调音器"), "T"),
-                        DIM,
-                        Action::Tuner,
-                        cx,
-                    )),
-            )
-            .child(self.tuner.clone())
     }
 
     fn master_scrubber(&self, id: &'static str, cx: &mut Context<Self>) -> ui::ValueControl {
@@ -478,48 +435,5 @@ impl Render for Meters {
                         if self.limiting { GOLD } else { DIM },
                     )),
             )
-    }
-}
-
-impl Render for Tuner {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let zh = self.lang == Language::Chinese;
-        let note = self.note.map(|n| Pitch {
-            name: n.name().into(),
-            hz: n.hz,
-            cents: n.cents,
-        });
-        let status = match note.as_ref().map(Pitch::tuning) {
-            _ if !self.live => {
-                if zh {
-                    "按空格开启监听，然后拨一根弦"
-                } else {
-                    "Press Space to monitor, then pluck one string"
-                }
-            }
-            None => self.lang.tune_note(),
-            Some(Tuning::Center) => {
-                if zh {
-                    "音准居中"
-                } else {
-                    "In tune"
-                }
-            }
-            Some(Tuning::Flat) => {
-                if zh {
-                    "偏低，调高"
-                } else {
-                    "Flat, tune up"
-                }
-            }
-            Some(Tuning::Sharp) => {
-                if zh {
-                    "偏高，调低"
-                } else {
-                    "Sharp, tune down"
-                }
-            }
-        };
-        tuner(note, status)
     }
 }

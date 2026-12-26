@@ -255,7 +255,8 @@ impl Studio {
                     .gap_2()
                     .child(label(r.text("On recall", "调用时"), 12., DIM))
                     .child(policy),
-            );
+            )
+            .child(self.tone_context(r.text("Current tone", "当前音色")));
         for (name, value, icon, set, unset, btn, available, tint) in [
             (
                 r.text("Default preset", "默认预设"),

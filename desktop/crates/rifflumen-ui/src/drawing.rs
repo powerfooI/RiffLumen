@@ -1,6 +1,6 @@
 //! Small native vector drawings. All positions are in logical pixels.
 use crate::instruments::TOLERANCE;
-use crate::theme::{GOLD, MINT};
+use crate::theme::{GOLD, MINT, MINT_BG};
 use gpui::{
     canvas, linear_color_stop, linear_gradient, point, prelude::*, px, quad, rgb, size, Background,
     Bounds, PathBuilder, Pixels, Point, Window,
@@ -142,38 +142,46 @@ pub fn grille() -> impl IntoElement {
     .flex_1()
 }
 
-pub(crate) fn tuning_scale(cents: Option<f32>) -> impl IntoElement {
+/// Centered ±50 cent ruler. Override the height for a full-size display.
+pub fn tuning_scale(cents: Option<f32>) -> impl IntoElement + Styled {
     canvas(
         |_, _, _| (),
         move |b, _, window, _| {
             let w = f32::from(b.size.width);
+            let height = f32::from(b.size.height);
             let mut p = Pen {
                 w: window,
                 origin: b.origin,
             };
             let x = |v: f32| (w - 10.) * (0.5 + v.clamp(-50., 50.) / 100.) + 5.;
             p.rect(
-                [x(-TOLERANCE), 4., x(TOLERANCE) - x(-TOLERANCE), 47.],
+                [
+                    x(-TOLERANCE),
+                    4.,
+                    x(TOLERANCE) - x(-TOLERANCE),
+                    (height - 8.).max(0.),
+                ],
                 4.,
-                rgb(0x1b3e38),
+                rgb(MINT_BG),
             );
             for i in -25..=25 {
-                let h = if i == 0 {
-                    42.
-                } else if i % 5 == 0 {
-                    27.
-                } else {
-                    13.
-                };
+                let h = height
+                    * if i == 0 {
+                        0.75
+                    } else if i % 5 == 0 {
+                        0.5
+                    } else {
+                        0.25
+                    };
                 p.rect(
-                    [x(2. * i as f32) - 1., 27. - h * 0.5, 2., h],
+                    [x(2. * i as f32) - 1., (height - h) * 0.5, 2., h],
                     1.,
                     rgb(if i == 0 { MINT } else { 0x778291 }),
                 );
             }
             if let Some(v) = cents {
                 p.rect(
-                    [x(v) - 2., 0., 4., 55.],
+                    [x(v) - 2., 0., 4., height],
                     2.,
                     rgb(if v.abs() <= TOLERANCE { MINT } else { GOLD }),
                 );

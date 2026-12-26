@@ -597,6 +597,9 @@ impl Studio {
                         )),
                     ),
             )
+            .when(live || t.reamp(), |v| {
+                v.child(self.tone_context(r.text("Tone", "音色")))
+            })
             .child(
                 action_button(
                     "record",

@@ -304,10 +304,19 @@ impl Studio {
         let title = h
             .project_name()
             .unwrap_or(r.text("New session", "当前练习"));
-        let guide = r.text(
-            "Cue a backing track. Save your tone, speed, pitch, loop and playhead together.",
-            "载入伴奏后，一起保存音色、速度、移调、循环和播放位置。",
-        );
+        let guide = if r.session.transport().path().is_some() {
+            format!(
+                "{}  ·  {}",
+                r.text("Current tone", "当前音色"),
+                r.session.board().name
+            )
+        } else {
+            r.text(
+                "Cue a backing track. Save your tone, speed, pitch, loop and playhead together.",
+                "载入伴奏后，一起保存音色、速度、移调、循环和播放位置。",
+            )
+            .to_owned()
+        };
         let header = group(Icon::Library, title, guide, MINT)
             .child(ui::button(
                 "new-project",

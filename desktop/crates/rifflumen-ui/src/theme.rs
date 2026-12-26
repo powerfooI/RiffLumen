@@ -11,6 +11,7 @@ pub const WARM: u32 = 0x3d3021;
 
 pub const GOLD: u32 = 0xffb456;
 pub const MINT: u32 = 0x59dcbb;
+pub const MINT_BG: u32 = 0x1b3e38;
 pub const BLUE: u32 = 0x77baff;
 pub const LILAC: u32 = 0xc1a2ff;
 

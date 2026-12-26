@@ -19,10 +19,11 @@ mod routing;
 mod setup;
 mod stage;
 mod studio;
+pub(crate) mod tuner;
 use super::{
     art,
     rig::{Action, Command, LoopCommand, MidiCommand, Page, Panel as HubPanel, Tab},
-    Meters, Studio, Tuner,
+    Meters, Studio,
 };
 use gpui::{div, prelude::*, px, rgb, Context, Div, Pixels, Stateful, Window};
 use overlays::More;
@@ -34,6 +35,23 @@ use rifflumen::{
 };
 
 use rifflumen_ui::{self as ui, col, label, mono, row, strong, theme::*, ButtonLabel, Icon};
+
+impl Page {
+    // Only pages that edit the current preset own its toolbar.
+    fn shows_preset_heading(self) -> bool {
+        matches!(
+            self,
+            Self::Parameters
+                | Self::Add(_)
+                | Self::Replace(_)
+                | Self::Asset(..)
+                | Self::Routing
+                | Self::Slots
+                | Self::Scenes
+                | Self::Midi
+        )
+    }
+}
 
 fn status_label(text: &'static str, tint: u32) -> Div {
     row()
@@ -80,7 +98,24 @@ impl Studio {
         )
     }
 
-    fn heading(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
+    fn tone_context(&self, caption: &'static str) -> Div {
+        let session = &self.rig.session;
+        let name = &session.board().name;
+        row()
+            .min_w_0()
+            .gap_2()
+            .child(label(caption, 12., DIM).flex_shrink_0())
+            .when(session.alternate().is_some(), |v| {
+                v.child(mono(if session.side_b() { "B" } else { "A" }, 12., GOLD))
+            })
+            .child(
+                ui::name(name.clone(), 12., SILVER)
+                    .id("current-tone")
+                    .when(self.show_hints(), |v| v.tooltip(ui::tooltip(name.clone()))),
+            )
+    }
+
+    fn preset_heading(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let board = r.session.board();
         let (undo, redo) = r.session.history();
@@ -145,7 +180,7 @@ impl Studio {
             .when(r.session.alternate().is_some(), |v| {
                 v.child(self.comparison_status(cx))
             })
-            .when(r.loading() && r.page != Page::ToneMatch, |v| {
+            .when(r.loading(), |v| {
                 v.child(mono(r.text("Loading…", "加载中…"), 12., GOLD))
             })
             .child(history(
@@ -264,30 +299,7 @@ impl Studio {
         let size = window.viewport_size();
         let short = self.rig.hub.prefs.compact || size.height < px(790.);
         let narrow = size.width - self.panels.library_width(window) < px(976.);
-        let inspector = match self.rig.page {
-            Page::Hub(_)
-            | Page::Locks
-            | Page::Instruments
-            | Page::Audio
-            | Page::Practice
-            | Page::Diagnostics
-            | Page::Looper
-            | Page::Midi => None,
-            Page::Asset(..) if self.rig.cab.is_some() => None,
-            Page::Asset(slot, replace) => Some(self.asset_panel(slot, replace, cx)),
-            Page::Routing
-            | Page::Slots
-            | Page::Compare
-            | Page::ToneMatch
-            | Page::Scenes
-            | Page::Setlist => None,
-            Page::Parameters => Some(self.inspector(narrow, cx)),
-            Page::Add(lane) | Page::Replace(Slot { lane, .. }) => {
-                Some(self.palette(lane, narrow, cx))
-            }
-            Page::Tuner => Some(self.tuner_panel(cx)),
-        };
-        let content = if let Some(inspector) = inspector {
+        let with_board = |inspector: Div, cx: &mut Context<Self>| {
             col()
                 .flex_1()
                 .min_h_0()
@@ -324,34 +336,40 @@ impl Studio {
                         .border_color(rgb(EDGE))
                         .child(inspector),
                 )
-        } else if let Some(draft) = &self.rig.cab {
-            self.cabinet_page(draft, short, cx)
-        } else if matches!(
-            self.rig.page,
-            Page::Compare | Page::ToneMatch | Page::Scenes | Page::Setlist
-        ) {
-            self.stage_page(short, cx)
-        } else if matches!(self.rig.page, Page::Locks | Page::Audio | Page::Instruments) {
-            self.setup_page(short, cx)
-        } else if self.rig.page == Page::Routing {
-            self.route_page(short, cx)
-        } else if self.rig.page == Page::Slots {
-            self.slot_page(short, cx)
-        } else if self.rig.page == Page::Looper {
-            self.looper_page(short, cx)
-        } else if self.rig.page == Page::Midi {
-            self.midi_page(short, cx)
-        } else if let Page::Hub(panel) = self.rig.page {
-            self.hub_view(panel, short, cx)
-        } else if self.rig.page == Page::Practice {
-            self.practice_page(short, narrow, cx)
-        } else {
-            self.diagnostics_page(short, cx)
         };
-        col()
-            .size_full()
-            .child(self.heading(narrow, cx))
-            .child(content)
+        let page = self.rig.page;
+        let content = match page {
+            Page::Parameters => with_board(self.inspector(narrow, cx), cx),
+            Page::Add(lane) | Page::Replace(Slot { lane, .. }) => {
+                with_board(self.palette(lane, narrow, cx), cx)
+            }
+            Page::Asset(slot, replace) => {
+                if let Some(draft) = &self.rig.cab {
+                    self.cabinet_page(draft, short, cx)
+                } else {
+                    with_board(self.asset_panel(slot, replace, cx), cx)
+                }
+            }
+            Page::Compare | Page::ToneMatch | Page::Scenes | Page::Setlist => {
+                self.stage_page(short, cx)
+            }
+            Page::Locks | Page::Audio | Page::Instruments => self.setup_page(short, cx),
+            Page::Routing => self.route_page(short, cx),
+            Page::Slots => self.slot_page(short, cx),
+            Page::Looper => self.looper_page(short, cx),
+            Page::Midi => self.midi_page(short, cx),
+            Page::Hub(panel) => self.hub_view(panel, short, cx),
+            Page::Practice => self.practice_page(short, narrow, cx),
+            Page::Diagnostics => self.diagnostics_page(short, cx),
+            Page::Tuner => self.tuner_page(cx),
+        };
+        let editor = col().size_full();
+        if page.shows_preset_heading() {
+            editor.child(self.preset_heading(narrow, cx))
+        } else {
+            editor.pt_4()
+        }
+        .child(content)
     }
 }
 
@@ -401,5 +419,48 @@ impl Render for Studio {
                     root
                 }
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_preset_editors_show_the_preset_heading() {
+        let slot = Slot { lane: 0, index: 0 };
+        for page in [
+            Page::Parameters,
+            Page::Add(0),
+            Page::Replace(slot),
+            Page::Asset(slot, false),
+            Page::Asset(slot, true),
+            Page::Routing,
+            Page::Slots,
+            Page::Scenes,
+            Page::Midi,
+        ] {
+            assert!(page.shows_preset_heading());
+        }
+        for page in [
+            Page::Tuner,
+            Page::Locks,
+            Page::Audio,
+            Page::Instruments,
+            Page::Diagnostics,
+            Page::Practice,
+            Page::Looper,
+            Page::Compare,
+            Page::ToneMatch,
+            Page::Setlist,
+            Page::Hub(HubPanel::Settings),
+            Page::Hub(HubPanel::Setup),
+            Page::Hub(HubPanel::Latency),
+            Page::Hub(HubPanel::Mixer),
+            Page::Hub(HubPanel::Recovery),
+            Page::Hub(HubPanel::Projects),
+        ] {
+            assert!(!page.shows_preset_heading());
+        }
     }
 }

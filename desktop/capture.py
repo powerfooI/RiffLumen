@@ -16,7 +16,7 @@ TARGET = DESKTOP / "target"
 def options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("png", type=Path)
-    parser.add_argument("--page", choices=["board", "setup", "settings", "practice", "recovery", "match", "usb", "listen", "blind"],
+    parser.add_argument("--page", choices=["board", "setup", "settings", "practice", "tuner", "recovery", "match", "usb", "listen", "blind"],
                         default="setup")
     parser.add_argument("--lang", choices=["zh", "en"], default="en")
     parser.add_argument("--compact", action="store_true")

@@ -35,8 +35,9 @@ Each device appears once. Click a channel to select it immediately. From the key
 
 1. Click **IN** and choose the input carrying your instrument. Click **OUT** and choose the channel pair connected to your headphones or speakers. Lower the listening level before enabling monitoring.
 2. Press **Space** to start. Check the IN meter while playing a single string.
-3. Press **T** to open the chromatic tuner. Mute the other strings and let one note ring. The tuner measures the dry input against A4 at 440 Hz. Negative cents mean flat and positive cents mean sharp. The center turns green within ±3 cents.
-4. Press **M** to silence the app output while tuning. Direct monitoring on an audio interface can still be audible. Press **T** to return to the selected effect. Mute stays in its previous state.
+3. Press **T** to open the tuner. The app mutes its output and measures the dry input. **M** toggles mute. Direct monitoring on an audio interface can still be audible.
+4. **Auto** follows the nearest chromatic note. To lock a target, choose Standard, Drop D, DADGAD or Bass and click a string or press its number. Press **0** to return to Auto. The buttons beside A4 adjust the reference from 430 to 450 Hz. Click the value to reset to 440 Hz.
+5. Mute the other strings and let one note ring. Negative cents mean flat and positive cents mean sharp. The note turns green within ±3 cents. Press **T** to return to the selected effect and restore the previous mute setting.
 
 ## Check levels and performance
 
