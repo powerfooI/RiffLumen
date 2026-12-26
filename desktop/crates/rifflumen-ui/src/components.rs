@@ -35,7 +35,7 @@ pub enum ButtonLabel {
     Shortcut(Option<Icon>, SharedString, &'static str),
 }
 
-/// Keep the action readable on its own. The key is a hint in the same hit target.
+/// Show the shortcut on hover. Use a plain label for a custom tooltip.
 pub fn shortcut(title: impl Into<SharedString>, key: &'static str) -> ButtonLabel {
     ButtonLabel::Shortcut(None, title.into(), key)
 }
@@ -92,18 +92,10 @@ pub fn button(
     let control = match label.into() {
         ButtonLabel::Text(text) => base.px_3().child(caption(text)),
         ButtonLabel::Shortcut(icon, text, key) => base
-            .px_2()
-            .gap(px(5.))
+            .px_3()
             .when_some(icon, |v, icon| v.child(icon.draw(color)))
-            .child(caption(text))
-            .child(
-                keycap(key)
-                    .bg(rgb(RECESSED))
-                    .when(tint == BG && enabled, |v| {
-                        v.bg(gpui::rgba(0x10121622)).text_color(rgb(BG))
-                    })
-                    .when(!enabled, |v| v.text_color(rgb(INACTIVE))),
-            ),
+            .tooltip(crate::shortcut_tooltip(text.clone(), key))
+            .child(caption(text)),
         ButtonLabel::Name(text) => base
             .px_2()
             .min_w_0()

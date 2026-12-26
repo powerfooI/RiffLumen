@@ -22,7 +22,9 @@ pub use components::{
 pub use controls::{fader, knob, scrubber, slider, ValueControl};
 pub use curve::{Curve, CurveEvent, Handle};
 pub use drawing::grille;
-pub use feedback::{context_menu, menu_item, shortcut_tooltip, toast, tooltip, Prompt};
+pub use feedback::{
+    anchored_menu, context_menu, menu_item, shortcut_tooltip, toast, tooltip, Prompt,
+};
 pub use icon::Icon;
 pub use input::TextInput;
 pub use instruments::{level_meter, tuner, waveform, Pitch, Tuning};

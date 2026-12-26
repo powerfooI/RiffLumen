@@ -63,20 +63,19 @@ impl Studio {
             }))
     }
 
-    pub(super) fn header(&self, library_width: Pixels, cx: &mut Context<Self>) -> Div {
+    pub(super) fn header(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let library_width = self.panels.library_width(window);
+        let fullscreen = window.is_fullscreen();
         let r = &self.rig;
         let live = r.session.is_monitoring();
         let available = live
             || r.page != Page::Hub(HubPanel::Setup)
             || r.sound_status() == crate::rig::Sound::Ready;
         let tune = r.page == Page::Tuner;
-        let practice = r.page == Page::Practice;
-        let reamp = r.session.transport().reamp() && r.playing();
-        let space = r.text("Space", "空格");
         let name = if live {
-            Icon::Stop.shortcut(r.text("Stop", "停止监听"), space)
+            Icon::Stop.before(r.text("Stop", "停止监听"))
         } else {
-            Icon::Play.shortcut(r.text("Monitor", "开始监听"), space)
+            Icon::Play.before(r.text("Monitor", "开始监听"))
         };
         row()
             .size_full()
@@ -86,12 +85,19 @@ impl Studio {
             .pr_5()
             .child(
                 row()
-                    .gap_2()
-                    .pl_5()
+                    .id("window-title")
+                    .gap_1()
+                    .pl(px(if fullscreen { 20. } else { 92. }))
                     .w(library_width)
+                    .h_full()
                     .flex_shrink_0()
-                    .child(logo())
-                    .child(strong("RiffLumen", 21., FG)),
+                    .on_click(|event, window, _| {
+                        if event.click_count() == 2 && !window.is_fullscreen() {
+                            window.titlebar_double_click();
+                        }
+                    })
+                    .child(logo().size(px(30.)))
+                    .child(strong("RiffLumen", 15., FG)),
             )
             .child(self.device(true, cx))
             .child(div().w(px(1.)).h(px(20.)).bg(rgb(EDGE)))
@@ -112,31 +118,11 @@ impl Studio {
                             .bg(rgb(DANGER_BG)),
                         )
                     })
-                    .child(
-                        button(
-                            "practice",
-                            if reamp {
-                                ui::shortcut(r.text("Reamp", "干声重放"), "J")
-                            } else {
-                                ui::shortcut(r.text("Practice", "练习"), "J")
-                            },
-                            if reamp {
-                                MINT
-                            } else if practice {
-                                GOLD
-                            } else {
-                                FG
-                            },
-                            Action::Practice,
-                            cx,
-                        )
-                        .h(px(36.))
-                        .bg(rgb(if practice { WARM } else { TILE })),
-                    )
+                    .child(self.more_button(More::Tools, cx))
                     .child(
                         button(
                             "tuner",
-                            ui::shortcut(r.text("Tuner", "调音器"), "T"),
+                            Icon::Tune.shortcut(r.text("Tuner", "调音器"), "T"),
                             if tune { GOLD } else { FG },
                             Action::Tuner,
                             cx,
@@ -157,7 +143,7 @@ impl Studio {
                                     r.text("Space", "空格"),
                                 ))
                             })
-                            .w(px(140.))
+                            .w(px(116.))
                             .when(available, |v| v.bg(rgb(if live { MINT } else { GOLD }))),
                     ),
             )
@@ -289,56 +275,49 @@ impl Studio {
                             } else {
                                 r.text("Studio", "设置").into()
                             };
-                            row()
-                                .gap_2()
-                                .child(Icon::Sliders.draw(DIM))
-                                .child(
-                                    ui::name(
-                                        title.clone(),
-                                        12.,
-                                        if n > 0
-                                            || matches!(
-                                                r.page,
-                                                Page::Locks
-                                                    | Page::Audio
-                                                    | Page::Instruments
-                                                    | Page::Hub(
-                                                        HubPanel::Settings
-                                                            | HubPanel::Latency
-                                                            | HubPanel::Setup
-                                                    )
-                                            )
-                                        {
-                                            GOLD
-                                        } else {
-                                            BLUE
-                                        },
-                                    )
-                                    .id("studio-name")
-                                    .when(
-                                        self.show_hints(),
-                                        |v| {
-                                            v.tooltip(ui::shortcut_tooltip(
-                                                format!(
-                                                    "{}   /   {title}",
-                                                    r.text("Studio", "工作室设置")
-                                                ),
-                                                "F4",
-                                            ))
-                                        },
-                                    ),
+                            row().gap_2().child(Icon::Sliders.draw(DIM)).child(
+                                ui::name(
+                                    title.clone(),
+                                    12.,
+                                    if n > 0
+                                        || matches!(
+                                            r.page,
+                                            Page::Locks
+                                                | Page::Audio
+                                                | Page::Instruments
+                                                | Page::Hub(
+                                                    HubPanel::Settings
+                                                        | HubPanel::Latency
+                                                        | HubPanel::Setup
+                                                )
+                                        )
+                                    {
+                                        GOLD
+                                    } else {
+                                        BLUE
+                                    },
                                 )
-                                .child(ui::keycap("F4"))
+                                .id("studio-name")
+                                .when(self.show_hints(), |v| {
+                                    v.tooltip(ui::shortcut_tooltip(
+                                        format!("{}   /   {title}", r.text("Studio", "工作室设置")),
+                                        "F4",
+                                    ))
+                                }),
+                            )
                         }),
                 )
                 .child(
                     row()
                         .id("diagnostics")
                         .when(self.show_hints(), |v| {
-                            v.tooltip(ui::tooltip(r.text(
-                                "Level calibration and audio performance",
-                                "电平校准与音频性能",
-                            )))
+                            v.tooltip(ui::shortcut_tooltip(
+                                r.text(
+                                    "Level calibration and audio performance",
+                                    "电平校准与音频性能",
+                                ),
+                                "F9",
+                            ))
                         })
                         .px_2()
                         .rounded_md()
@@ -347,45 +326,36 @@ impl Studio {
                         .min_w_0()
                         .gap_3()
                         .child(self.meters.clone())
-                        .child({
-                            let open = r.page == Page::Diagnostics;
-                            let tint = if open { GOLD } else { DIM };
-                            row()
-                                .gap_1()
-                                .child(label(r.text("Levels", "电平诊断"), 12., tint))
-                                .child(ui::keycap("F9"))
-                                .child(Icon::vertical(!open).draw(tint))
-                        })
                         .hover(|s| s.bg(rgb(TILE)))
                         .on_click(cx.listener(|s, _, _, cx| s.apply(Action::Diagnostics, cx))),
                 )
+                .child(self.more_button(More::Audio, cx))
                 .child(
                     ui::segments()
                         .child(
                             button(
                                 "bypass",
-                                if r.page == Page::Practice {
-                                    Icon::Bypass.before(r.text("Bypass", "旁通"))
-                                } else {
-                                    Icon::Bypass.shortcut(r.text("Bypass", "旁通"), "B")
-                                },
+                                Icon::Bypass.before(r.text("Bypass", "旁通")),
                                 if session.bypassed() { GOLD } else { SILVER },
                                 Action::Bypass,
                                 cx,
                             )
                             .px_2()
                             .bg(rgb(if session.bypassed() { WARM } else { WELL }))
-                            .when(r.page != Page::Practice, |v| {
-                                v.tooltip(ui::shortcut_tooltip(
-                                    r.text("Bypass effects", "旁通效果链"),
-                                    "B",
-                                ))
-                            }),
+                            .when(
+                                self.show_hints() && r.page != Page::Practice,
+                                |v| {
+                                    v.tooltip(ui::shortcut_tooltip(
+                                        r.text("Bypass effects", "旁通效果链"),
+                                        "B",
+                                    ))
+                                },
+                            ),
                         )
                         .child(
                             button(
                                 "mute",
-                                Icon::Muted.shortcut(r.text("Mute", "静音"), "M"),
+                                Icon::Muted.before(r.text("Mute", "静音")),
                                 if session.muted() { RED } else { SILVER },
                                 Action::Mute,
                                 cx,

@@ -25,6 +25,7 @@ use super::{
     Meters, Studio, Tuner,
 };
 use gpui::{div, prelude::*, px, rgb, Context, Div, Pixels, Stateful, Window};
+use overlays::More;
 use rifflumen::{
     editor::Slot,
     i18n::Language,
@@ -94,22 +95,11 @@ impl Studio {
                        action,
                        enabled,
                        cx: &mut Context<Self>| {
-            if narrow {
-                action_button(id, icon, FG, action, enabled, cx)
-                    .w_auto()
-                    .px_1p5()
-                    .gap_1()
-                    .child(
-                        ui::keycap(key)
-                            .bg(rgb(RECESSED))
-                            .when(!enabled, |v| v.text_color(rgb(INACTIVE))),
-                    )
-                    .when(self.show_hints(), |v| {
-                        v.tooltip(ui::shortcut_tooltip(title, key))
-                    })
-            } else {
-                action_button(id, icon.shortcut(title, key), FG, action, enabled, cx)
-            }
+            action_button(id, icon, FG, action, enabled, cx)
+                .bg(gpui::transparent_black())
+                .when(self.show_hints(), |v| {
+                    v.tooltip(ui::shortcut_tooltip(title, key))
+                })
         };
         row()
             .h(px(65.))
@@ -152,7 +142,9 @@ impl Studio {
                 }
             })
             .child(div().flex_1())
-            .child(self.stage_nav(narrow, cx))
+            .when(r.session.alternate().is_some(), |v| {
+                v.child(self.comparison_status(cx))
+            })
             .when(r.loading() && r.page != Page::ToneMatch, |v| {
                 v.child(mono(r.text("Loading…", "加载中…"), 12., GOLD))
             })
@@ -175,6 +167,7 @@ impl Studio {
                 cx,
             ))
             .child(self.save_controls(cx))
+            .child(self.more_button(More::Preset, cx))
     }
 
     fn recovery_dialog(&self, cx: &mut Context<Self>) -> Div {
@@ -224,6 +217,13 @@ impl Render for Panel {
     }
 }
 
+const HEADER_HEIGHT: f32 = 55.;
+
+pub(crate) fn traffic_light_position() -> gpui::Point<Pixels> {
+    // Center the 14 pt native buttons above the header's bottom border.
+    gpui::point(px(18.), px((HEADER_HEIGHT - 1. - 14.) / 2.))
+}
+
 pub(crate) struct Panels {
     header: gpui::AnyView,
     library: gpui::AnyView,
@@ -246,15 +246,12 @@ impl Panels {
         };
         let style = gpui::StyleRefinement::default;
         Self {
-            header: cache(style().w_full().h(px(65.)).flex_shrink_0(), |s, w, cx| {
-                s.header(s.panels.library_width(w), cx)
-            }),
+            header: cache(
+                style().w_full().h(px(HEADER_HEIGHT)).flex_shrink_0(),
+                Studio::header,
+            ),
             library: cache(style().size_full(), |s, w, cx| {
-                s.sidebar(
-                    w.viewport_size().height < px(790.),
-                    s.panels.library_width(w) < px(250.),
-                    cx,
-                )
+                s.sidebar(w.viewport_size().height < px(790.), cx)
             }),
             editor: cache(style().h_full().flex_1().min_w_0(), Studio::editor),
             preferred_library_width: None,

@@ -1,23 +1,28 @@
 //! Transient desktop UI. The rig rechecks editable targets on submission.
 use super::*;
-use crate::rig::{Cue, InstrumentEdit};
+use crate::rig::{Cue, InstrumentEdit, Rig};
 use gpui::{Entity, KeyDownEvent, Pixels, Point, Task, Timer};
 use std::time::Duration;
 
+mod more;
+pub(super) use more::More;
+
 #[derive(Clone, Copy)]
 enum Menu {
+    More(More),
     Save,
     Effect(Slot, Point<Pixels>),
 }
 
 impl Menu {
     // Let the normal bindings handle only shortcuts advertised by this menu.
-    fn accepts(self, k: &gpui::Keystroke, rig: &crate::rig::Rig) -> bool {
+    fn accepts(self, k: &gpui::Keystroke, rig: &Rig) -> bool {
         let m = k.modifiers;
         if m.alt || m.control {
             return false;
         }
         match self {
+            Self::More(group) => !m.platform && !m.shift && group.accepts(k.key.as_str(), rig),
             Self::Save => {
                 m.platform && matches!((k.key.as_str(), m.shift), ("s", true) | ("p", false))
             }
@@ -159,7 +164,7 @@ impl Studio {
             .child(
                 action_button(
                     "save",
-                    ui::shortcut(r.text("Save copy", "保存副本"), "⌘S"),
+                    r.text("Save copy", "保存副本"),
                     GOLD,
                     Action::Save,
                     r.can_save(),
@@ -175,7 +180,7 @@ impl Studio {
             )
             .child(
                 ui::button(
-                    "save-menu",
+                    ("save-menu", usize::from(expanded)),
                     Icon::vertical(expanded),
                     GOLD,
                     r.can_save(),
@@ -209,12 +214,15 @@ impl Studio {
         self.overlays.menu = Some(Menu::Effect(slot, position));
     }
     fn popup(&self, menu: Menu, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let position = match menu {
-            Menu::Save => None,
-            Menu::Effect(_, point) => Some(point),
+        let anchor = match menu {
+            Menu::Effect(_, point) => gpui::anchored().position(point),
+            Menu::More(group) if group.opens_above() => {
+                gpui::anchored().anchor(gpui::Corner::BottomRight)
+            }
+            _ => gpui::anchored().anchor(gpui::Corner::TopRight),
         };
-        ui::context_menu(
-            position,
+        ui::anchored_menu(
+            anchor,
             self.menu_items(menu, cx),
             cx.listener(|s, _, _, cx| {
                 s.overlays.menu = None;
@@ -227,6 +235,7 @@ impl Studio {
         let r = &self.rig;
         let mut items = col();
         match menu {
+            Menu::More(group) => return self.more_items(group, cx),
             Menu::Save => {
                 let local = matches!(r.entry(), Some(Entry::File(_)));
                 for (i, (title, hint, form, enabled)) in [
@@ -281,6 +290,7 @@ impl Studio {
                         "",
                         Action::PickReplacement(slot),
                     ),
+                    (r.text("Reset", "重置"), "", Action::Reset),
                     (r.text("Remove", "移除"), "Delete", Action::Remove),
                 ]
                 .into_iter()
@@ -679,8 +689,43 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rig::{Rig, FORMAT};
+    use crate::rig::FORMAT;
     use rifflumen::{preset::factory, session::Session};
+
+    #[test]
+    fn regional_menus_respect_page_specific_bindings() {
+        let home = tempfile::tempdir().unwrap();
+        let mut rig = Rig::attach(
+            Session::new(factory(4), FORMAT, 0, vec![], vec![]),
+            home.path().to_owned(),
+            None,
+            false,
+        );
+        let accepts = |group, key, r: &Rig| {
+            Menu::More(group).accepts(&gpui::Keystroke::parse(key).unwrap(), r)
+        };
+        for (group, keys) in [
+            (More::Tools, &["j", "l"][..]),
+            (More::Preset, &["a", "v", "d"]),
+            (More::Sidebar, &["f1", "f5", "f6"]),
+            (More::Audio, &["f9"][..]),
+        ] {
+            for key in keys {
+                assert!(accepts(group, key, &rig), "{key}");
+            }
+            for key in ["space", "cmd-d", "shift-a", "ctrl-j"] {
+                assert!(!accepts(group, key, &rig));
+            }
+        }
+        rig.page = Page::Practice;
+        assert!(!accepts(More::Preset, "a", &rig));
+        assert!(accepts(More::Preset, "d", &rig));
+        for page in [Page::Scenes, Page::Looper] {
+            rig.page = page;
+            assert!(!accepts(More::Preset, "d", &rig));
+            assert!(accepts(More::Preset, "a", &rig));
+        }
+    }
 
     #[test]
     fn menus_only_forward_their_own_shortcuts_to_the_current_target() {

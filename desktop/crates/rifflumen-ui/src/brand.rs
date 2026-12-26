@@ -22,7 +22,7 @@ impl AssetSource for BrandAssets {
     }
 }
 
-pub fn logo() -> impl IntoElement {
+pub fn logo() -> impl IntoElement + Styled {
     svg()
         .path(MARK)
         .size(px(36.))

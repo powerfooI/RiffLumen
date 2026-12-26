@@ -40,7 +40,7 @@ Each device appears once. Click a channel to select it immediately. From the key
 
 ## Check levels and performance
 
-Click the meters or press **F9**. The footer shows raw **IN**, **OUT** before the limiter, **POST** after it and **GR** for gain reduction. The performance panel shows the processing budget per block, recent and maximum DSP time, both callback P99 times, queue fill and XRUN counts. The three counts distinguish queue overflows, underflows and device events. Callback percentiles are sampled only while the panel is open.
+Click the meters or press **F9**. The arrow beside the meters opens a menu with level diagnostics, audio format and latency settings. The footer shows raw **IN**, **OUT** before the limiter, **POST** after it and **GR** for gain reduction. The performance panel shows the processing budget per block, recent and maximum DSP time, both callback P99 times, queue fill and XRUN counts. The three counts distinguish queue overflows, underflows and device events. Callback percentiles are sampled only while the panel is open.
 
 **Input trim** changes the signal driving the pedals. **Preset output** changes the level saved with the preset. **Master** adjusts listening volume independently. With monitoring on and bypass off, press **G** and play at your usual strength for three seconds. Review the suggestions, apply one and measure again. Input trim can change the tone. Preset gain edits support undo. When input trim is locked, the input slider and **Set input** change the live lock. Save that value in the instrument profile.
 
@@ -54,7 +54,7 @@ See the illustrated walkthrough in [English](../docs/desktop-guide.md#09-save-in
 
 ## Practice with a track
 
-1. Press **J**. Select **Tracks** to browse the library’s `tracks` folder or press **L** to open a file in place. WAV, MP3, FLAC, Ogg, M4A and AAC are supported. Loading a track while monitoring starts playback when decoding finishes. A failed load leaves the previous track and its loop in place.
+1. Choose **Tools → Practice** or press **J**. Select **Tracks** to browse the library’s `tracks` folder or press **L** to open a file in place. WAV, MP3, FLAC, Ogg, M4A and AAC are supported. Loading a track while monitoring starts playback when decoding finishes. A failed load leaves the previous track and its loop in place.
 2. Click the waveform to cue a passage. Press **A**, move to a later point and press **B**. This enables repeat. **O** switches repeat on or off. **C** clears the boundaries and repeat. You can prepare a passage with monitoring off, then press **Space** and **Return** to play.
 3. Drag **Speed** from 25% to 200% and adjust **Pitch** up or down by up to 12 semitones. **Backing** adjusts the track volume.
 4. Press **K** to turn the metronome on or off. Tap **H** in time or click the BPM number to enter a tempo from 30 to 300. Set 1 to 16 beats per bar. The click remembers its last nonzero volume. Start monitoring and unmute to hear it.
@@ -78,7 +78,7 @@ Press **U** to open the looper. Start monitoring with **Space**. Keep monitoring
 
 ## Assign a MIDI controller
 
-1. Press **F5** or click **MIDI** in the sidebar. Input starts disconnected. Choose a port to listen on all channels. Use **Refresh** if you plugged in the controller after opening the panel. Choose **Disconnected** to stop receiving messages.
+1. Press **F5** or choose **••• → MIDI** beside Looper. Input starts disconnected. Choose a port to listen on all channels. Use **Refresh** if you plugged in the controller after opening the panel. Choose **Disconnected** to stop receiving messages.
 2. Choose an effect and select its switch or a parameter. For a scene, choose a stored scene under **Scene switches**. Press **Z** on this panel and move a controller. Press **Esc** to cancel learning. You can also use **Set CC…** to enter a number from 0 to 119 without a device.
 3. For a continuous parameter, set **Current value** to the desired minimum and click **Heel**. Repeat for **Toe** at the other end of the pedal travel. **Unassign** removes the selected mapping. Save the preset to keep the changes.
 
@@ -100,7 +100,7 @@ Click **+** to open the effect bank. Click a choice to append it, or drag it ont
 
 Right-click an effect or use **•••** in the inspector. **Duplicate** inserts the copy immediately after the selected effect and clears its controller assignments. **Replace** keeps the slot and bypass state and loads the new effect with its default settings. Drop on a highlighted gap to insert between effects. Click a pedal's light to toggle it.
 
-Drag a knob vertically or scroll over it for small changes. Each drag takes one undo step. Double-click a knob to restore its default. **Reset** restores the selected effect's parameters. Click the number below a knob to enter an integer within the displayed range. Type **OFF** to disable a filter where offered. Select a cabinet, mic or mode from its menu. Binary parameters use switches.
+Drag a knob vertically or scroll over it for small changes. Each drag takes one undo step. Double-click a knob to restore its default. **••• → Reset** restores the selected effect's parameters. Click the number below a knob to enter an integer within the displayed range. Type **OFF** to disable a filter where offered. Select a cabinet, mic or mode from its menu. Binary parameters use switches.
 
 ## Add a NAM model or cabinet IR
 
@@ -123,7 +123,7 @@ The diagram follows your edits. Press **Apply** to hear the entire change and **
 
 ## Compare complete tones
 
-1. Select your first preset, then click **A / B** or press **A** from the pedalboard. A keeps the current sound. B starts as an editable copy. Each side has a complete pedalboard, its own parallel paths, save point and undo history.
+1. Select your first preset, then choose **••• → Compare A/B** beside Save copy or press **A** from the pedalboard. A keeps the current sound. B starts as an editable copy. Each side has a complete pedalboard, its own parallel paths, save point and undo history.
 2. Choose a second preset from the library while B is selected. Click either card, use the left and right arrows or press Tab to switch. Press Esc to edit the selected side. **F7** switches sides from the pedalboard or during practice without restarting playback.
 3. To hear both sounds on the same performance, click **Dry takes** and choose a `-dry.wav` recording. **Y** loads the last dry take recorded during this session. Start monitoring, press Return to play or pause and use **O** to loop. A wet recording opens in Practice as a backing track.
 4. Turn on **Match loudness** with **N**. The two estimates use the same two-second reference plucks, or up to the first six seconds of a loaded dry take at its original speed and pitch. A short or silent passage can leave the estimate blank. Analysis runs in the background and the previous trim stays in place until the new results arrive.
@@ -133,7 +133,7 @@ Matching attenuates the louder side toward the quieter one. If matching remains 
 
 ## Recall scenes
 
-Choose **Scenes** or press **V**. When all three slots are empty, **Create trio** (D) makes a starting bank from the current sound. Clean lowers input trim and bypasses drive and time effects. Rhythm keeps the current settings. Lead raises input trim and enables the existing time effects. You can also store the current settings in an individual empty slot.
+Choose **••• → Scenes** beside Save copy or press **V**. When all three slots are empty, **Create trio** (D) makes a starting bank from the current sound. Clean lowers input trim and bypasses drive and time effects. Rhythm keeps the current settings. Lead raises input trim and enables the existing time effects. You can also store the current settings in an individual empty slot.
 
 - Click a card or press **1**, **2** or **3** on this page to recall a scene. **F10–F12** also work on other pages. Some keyboards require Fn.
 - Use **V** or Esc to return to the pedalboard and edit the sound. Reopen Scenes, select a destination with the arrow keys and press **W** to store the settings. Replacing an occupied scene and clearing one with Delete both ask for confirmation. Use **⌘Z** to undo a change. Save the preset to keep its scenes.
@@ -142,7 +142,7 @@ Choose **Scenes** or press **V**. When all three slots are empty, **Create trio*
 
 ## Build a setlist
 
-Open **Setlist** from the top bar or press **D** from the pedalboard. Choose a preset in the library and click **Add current** or press **W**. Each entry captures the complete sound, including unsaved edits and scenes. It references the original NAM and IR files, so keep those files available. The setlist is stored with the session and holds up to 24 entries or 1 MiB.
+Choose **••• → Setlist** beside Save copy or press **D** from the pedalboard. Choose a preset in the library and click **Add current** or press **W**. Each entry captures the complete sound, including unsaved edits and scenes. It references the original NAM and IR files, so keep those files available. The setlist is stored with the session and holds up to 24 entries or 1 MiB.
 
 - Click a row or use ↑ and ↓ to select it. The green dot marks a snapshot matching the current sound. You can inspect and reorder entries while the current sound keeps playing.
 - Use the **Up** and **Down** buttons or ← and → to reorder the selection. Delete asks before removing an entry and leaves its source preset intact.
