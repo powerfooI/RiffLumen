@@ -85,27 +85,23 @@ impl Studio {
                     .w(gpui::relative(0.34))
                     .min_w_0(),
             )
-            .child(
-                button(
-                    "scan-ports",
-                    Icon::Refresh,
-                    DIM,
-                    Action::Midi(MidiCommand::Scan),
-                    cx,
-                )
-                .tooltip(ui::tooltip(r.text("Refresh MIDI inputs", "刷新 MIDI 输入"))),
-            )
             .child(mono(info, 12., if active > 0 { MINT } else { DIM }))
             .child(div().flex_1())
-            .child(button(
+            .child(self.toolbar_button(
+                "scan-ports",
+                Icon::Refresh,
+                Action::Midi(MidiCommand::Scan),
+                r.text("Refresh MIDI inputs", "刷新 MIDI 输入"),
+                None,
+                cx,
+            ))
+            .child(toolbar_divider())
+            .child(self.toolbar_button(
                 "midi-close",
-                if r.midi.controller.learn.is_some() {
-                    r.text("Close", "关闭").into()
-                } else {
-                    ui::shortcut(r.text("Close", "关闭"), "Esc")
-                },
-                DIM,
+                Icon::Close,
                 Action::Back,
+                r.text("Close", "关闭"),
+                r.midi.controller.learn.is_none().then_some("Esc"),
                 cx,
             ))
     }

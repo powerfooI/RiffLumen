@@ -199,9 +199,24 @@ impl Studio {
             _ => self.setlist_page(head, short, cx),
         };
         let back = match r.page {
-            Page::Compare => r.text("Hide", "收起"),
-            Page::ToneMatch => r.text("Back", "返回"),
-            _ => r.text("Close", "关闭"),
+            Page::Compare => button("stage-back", r.text("Hide", "收起"), DIM, Action::Back, cx)
+                .when(self.show_hints(), |v| {
+                    v.tooltip(ui::shortcut_tooltip(
+                        r.text(
+                            "Keep both tones and return to editing",
+                            "回到编辑界面，保留两套音色",
+                        ),
+                        "Esc",
+                    ))
+                }),
+            Page::ToneMatch => button(
+                "stage-back",
+                Icon::Left.shortcut(r.text("Back", "返回"), "Esc"),
+                BLUE,
+                Action::Back,
+                cx,
+            ),
+            _ => self.close_button("stage-back", cx),
         };
         col()
             .mx_5()
@@ -209,22 +224,7 @@ impl Studio {
             .min_h_0()
             .flex_1()
             .gap(px(if short { 10. } else { 15. }))
-            .child(
-                head.child(button("stage-back", back, DIM, Action::Back, cx).when(
-                    self.show_hints(),
-                    |v| {
-                        let hint = if r.page == Page::Compare {
-                            r.text(
-                                "Keep both tones and return to editing",
-                                "回到编辑界面，保留两套音色",
-                            )
-                        } else {
-                            back
-                        };
-                        v.tooltip(ui::shortcut_tooltip(hint, "Esc"))
-                    },
-                )),
-            )
+            .child(head.child(back))
             .child(body)
             .child(label(hint, 12., DIM).truncate())
     }

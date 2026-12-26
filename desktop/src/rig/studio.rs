@@ -30,6 +30,15 @@ pub enum Panel {
     Recovery,
 }
 
+impl Panel {
+    pub fn is_practice(self) -> bool {
+        matches!(
+            self,
+            Self::Projects | Self::Recovery | Self::Mixer | Self::Versions
+        )
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum Command {
     Show(Panel),
@@ -109,6 +118,7 @@ pub struct Hub {
     pub rendered: u8,
     protected: bool,
     pub selected: Option<PathBuf>,
+    pub(super) mixer_from_projects: bool,
     pub mix: Mixdown,
     pub layered: bool,
     pub compare: [Option<PathBuf>; 2],
@@ -314,7 +324,7 @@ impl Rig {
         }
         self.session.forget_take(&path);
         self.hub.selected = None;
-        self.set_page(Page::Practice);
+        self.set_page(self.back_page());
         self.message = self
             .text("Recording moved to Trash", "录音已移到回收站")
             .into();

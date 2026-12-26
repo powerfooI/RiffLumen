@@ -169,6 +169,8 @@ impl Studio {
     pub(super) fn footer(&self, library_width: Pixels, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let session = &r.session;
+        let bank = &r.shelf.instruments;
+        let instrument = bank.active(session).map(|i| &bank.entries()[i].name);
         let master = session.master_db();
         let (status, color) = if session.is_monitoring() {
             ("LIVE", MINT)
@@ -191,10 +193,12 @@ impl Studio {
                     col()
                         .id("settings")
                         .when(self.show_hints(), |v| {
-                            v.tooltip(ui::shortcut_tooltip(
-                                r.text("Studio settings", "工作室设置"),
-                                "F4",
-                            ))
+                            let settings = r.text("Studio settings", "工作室设置");
+                            let hint = match instrument {
+                                Some(name) => format!("{settings}   /   {name}"),
+                                None => settings.to_owned(),
+                            };
+                            v.tooltip(ui::shortcut_tooltip(hint, "F4"))
                         })
                         .cursor_pointer()
                         .hover(|s| s.bg(rgb(TILE)))
@@ -224,44 +228,34 @@ impl Studio {
                         ))
                         .child({
                             let n = session.locks().count();
-                            let bank = &r.shelf.instruments;
-                            let title = if let Some(i) = bank.active(session) {
-                                bank.entries()[i].name.clone()
+                            let title = if let Some(name) = instrument {
+                                name.clone()
                             } else if n > 0 {
                                 format!("{} ({n})", r.text("Locked", "已锁定"))
                             } else {
                                 r.text("Studio", "设置").into()
                             };
-                            row().gap_2().child(Icon::Sliders.draw(DIM)).child(
-                                ui::name(
-                                    title.clone(),
-                                    12.,
-                                    if n > 0
-                                        || matches!(
-                                            r.page,
-                                            Page::Locks
-                                                | Page::Audio
-                                                | Page::Instruments
-                                                | Page::Hub(
-                                                    HubPanel::Settings
-                                                        | HubPanel::Latency
-                                                        | HubPanel::Setup
-                                                )
-                                        )
-                                    {
-                                        GOLD
-                                    } else {
-                                        BLUE
-                                    },
-                                )
-                                .id("studio-name")
-                                .when(self.show_hints(), |v| {
-                                    v.tooltip(ui::shortcut_tooltip(
-                                        format!("{}   /   {title}", r.text("Studio", "工作室设置")),
-                                        "F4",
-                                    ))
-                                }),
-                            )
+                            row().gap_2().child(Icon::Sliders.draw(DIM)).child(ui::name(
+                                title,
+                                12.,
+                                if n > 0
+                                    || matches!(
+                                        r.page,
+                                        Page::Locks
+                                            | Page::Audio
+                                            | Page::Instruments
+                                            | Page::Hub(
+                                                HubPanel::Settings
+                                                    | HubPanel::Latency
+                                                    | HubPanel::Setup
+                                            )
+                                    )
+                                {
+                                    GOLD
+                                } else {
+                                    BLUE
+                                },
+                            ))
                         }),
                 )
                 .child(

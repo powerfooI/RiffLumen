@@ -103,13 +103,23 @@ impl Studio {
         cards
     }
 
-    pub(super) fn setup_page(&self, short: bool, cx: &mut Context<Self>) -> Div {
+    pub(super) fn settings_header(&self, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let tabs = [
             (
-                Page::Locks,
-                Action::Locks,
-                r.text("Global locks", "全局锁定"),
+                Page::Hub(HubPanel::Setup),
+                Action::Hub(Command::Show(HubPanel::Setup)),
+                r.text("Sound check", "声音检查"),
+            ),
+            (
+                Page::Audio,
+                Action::Audio,
+                r.text("Audio format", "音频格式"),
+            ),
+            (
+                Page::Hub(HubPanel::Latency),
+                Action::Hub(Command::Show(HubPanel::Latency)),
+                r.text("Latency", "延迟校准"),
             ),
             (
                 Page::Instruments,
@@ -117,63 +127,85 @@ impl Studio {
                 r.text("Instruments", "乐器档案"),
             ),
             (
-                Page::Audio,
-                Action::Audio,
-                r.text("Audio format", "音频格式"),
+                Page::Locks,
+                Action::Locks,
+                r.text("Global locks", "全局锁定"),
             ),
         ];
-        let mut section = ui::segments();
+        let mut section = ui::segments().flex_1().bg(rgb(SURFACE));
         for (i, (page, action, title)) in tabs.into_iter().enumerate() {
             let selected = r.page == page;
             section = section.child(
-                button(
+                ui::button(
                     ("settings-tab", i),
                     title,
-                    if selected { GOLD } else { SOFT },
-                    action,
-                    cx,
+                    if selected { FG } else { DIM },
+                    true,
+                    cx.listener(move |s, _, _, cx| {
+                        // Reselecting Audio would reset the pending sample rate and buffer size.
+                        if !selected {
+                            s.apply(action, cx);
+                        }
+                    }),
                 )
+                .flex_1()
+                .px_0()
                 .h(px(28.))
-                .bg(rgb(if selected { EDGE } else { WELL })),
+                .bg(rgb(if selected { EDGE } else { SURFACE })),
             );
         }
-        let mut header = row()
+        row()
+            .h(px(40.))
+            .flex_shrink_0()
             .gap_3()
-            .child(ui::heading(Icon::Sliders, r.text("Studio", "设置"), GOLD))
+            .child(
+                button(
+                    "go-settings",
+                    Icon::Left.before(r.text("Studio settings", "工作室设置")),
+                    BLUE,
+                    Action::Hub(Command::Show(HubPanel::Settings)),
+                    cx,
+                )
+                .px_2()
+                .bg(gpui::transparent_black()),
+            )
             .child(section)
-            .child(button(
-                "more-settings",
-                r.text("More", "更多"),
-                BLUE,
-                Action::Hub(Command::Show(HubPanel::Settings)),
-                cx,
-            ))
-            .child(div().flex_1());
-        if r.page == Page::Locks {
-            header = header.child(action_button(
-                "unlock",
-                r.text("Release all", "全部解锁"),
-                GOLD,
-                Action::UnlockAll,
-                r.session.locks().count() > 0,
-                cx,
-            ));
-        }
+            .child(self.close_button("close-setup", cx))
+    }
+
+    pub(super) fn setup_page(&self, short: bool, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
         let body = col()
             .flex_1()
             .min_h_0()
             .mx_5()
             .mb_4()
             .gap_3()
-            .child(header.child(self.close_button("close-setup", cx)));
+            .child(self.settings_header(cx));
         if r.page == Page::Instruments {
             return body.child(self.instrument_page(short, cx));
         }
         if r.page == Page::Audio {
             return body.child(self.format_page(short, cx));
         }
-        body.child(label(r.text("Keep these controls across presets and scenes. Locks replace matching pedals during monitoring only.","切换预设和场景时保留锁定值。锁定仅在监听时接管同类效果器，不会修改预设。"),13.,SOFT))
-            .child(self.lock_cards(short,cx))
+        let hint = r.text(
+            "Keep these settings across presets and scenes. Locks override matching pedals during monitoring only.",
+            "切换预设和场景时保留锁定值。锁定仅在监听时接管同类效果器，不会修改预设。",
+        );
+        body.child(
+            row()
+                .gap_3()
+                .child(ui::name_block(hint, BODY, DIM).flex_1())
+                .child(action_button(
+                    "unlock",
+                    r.text("Release all", "全部解锁"),
+                    GOLD,
+                    Action::UnlockAll,
+                    r.session.locks().count() > 0,
+                    cx,
+                )),
+        )
+        .child(self.lock_cards(short, cx))
     }
 
     fn format_page(&self, short: bool, cx: &mut Context<Self>) -> Div {

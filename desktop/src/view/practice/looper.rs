@@ -385,7 +385,11 @@ impl Studio {
             .child(
                 row()
                     .gap_2()
-                    .child(strong(r.text("Phrase looper", "循环录音"), 19., FG))
+                    .child(ui::heading(
+                        Icon::Repeat,
+                        r.text("Phrase looper", "循环录音"),
+                        MINT,
+                    ))
                     .child(mono(format!("{MAX_SECONDS} s  /  STEREO"), 11., SOFT))
                     .child(div().flex_1())
                     .child(action_button(
@@ -403,6 +407,7 @@ impl Studio {
                         mode != Mode::Empty,
                         cx.listener(|s, _, w, cx| s.clear_loop(w, cx)),
                     ))
+                    .child(toolbar_divider())
                     .child(self.close_button("loop-close", cx)),
             )
             .child(

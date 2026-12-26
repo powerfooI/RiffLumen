@@ -355,25 +355,25 @@ impl Studio {
                 Some(r.hub.title(r.hub.selected.as_ref().unwrap())),
             ),
             Form::RenameProject(i) => (
-                r.text("Rename project", "重命名项目").into(),
+                r.text("Rename project", "重命名存档").into(),
                 r.text(
                     "Linked recordings follow the new name.",
-                    "关联录音会随项目一起更名。",
+                    "已有录音会继续关联到此存档。",
                 )
                 .into(),
                 Some(r.hub.prefs.projects[i].name.clone()),
             ),
             Form::CopyProject(_) => (
-                r.text("Duplicate project", "复制项目").into(),
+                r.text("Duplicate project", "复制存档").into(),
                 r.text(
                     "Copy settings and reuse the backing file. Takes stay with the original.",
-                    "复制项目设置并共用伴奏文件，已有录音仍关联原项目。",
+                    "复制存档设置并共用伴奏文件，已有录音仍关联原存档。",
                 )
                 .into(),
                 Some(String::new()),
             ),
             Form::DeleteProject(i) => (
-                r.text("Delete project?", "删除项目？").into(),
+                r.text("Delete project?", "删除存档？").into(),
                 format!(
                     "{}  /  {}",
                     r.hub.prefs.projects[i].name,
@@ -385,7 +385,7 @@ impl Studio {
                 None,
             ),
             Form::ProjectName => (
-                r.text("New practice project", "新建练习项目").into(),
+                r.text("New practice project", "新建练习存档").into(),
                 r.text(
                     "Save the current backing track, tone, tempo and loop.",
                     "保存当前伴奏、音色、速度和循环区间。",
@@ -676,6 +676,14 @@ impl Studio {
             cx.listener(|s, _, w, cx| s.submit(w, cx)),
         )
     }
+    // A bottom-right toast covers the last slot's write button in compact windows.
+    pub(super) fn slot_notice(&self) -> Option<&str> {
+        (self.rig.page == Page::Slots
+            && self.overlays.toast.is_some()
+            && !self.rig.message.is_empty())
+        .then_some(self.rig.message.as_str())
+    }
+
     pub(super) fn draw_overlays(&self, root: Div, cx: &mut Context<Self>) -> Div {
         if self.rig.needs_recovery() || self.device_picker.is_some() {
             return root;
@@ -683,17 +691,20 @@ impl Studio {
         if let Some(p) = &self.overlays.prompt {
             return root.child(self.prompt_panel(p, cx));
         }
-        root.when(!self.rig.message.is_empty(), |root| {
-            root.child(ui::toast(
-                self.rig.message.clone(),
-                self.overlays.toast.is_none(),
-                cx.listener(|s, _, _, cx| {
-                    s.rig.message.clear();
-                    s.overlays.toast = None;
-                    cx.notify()
-                }),
-            ))
-        })
+        root.when(
+            !self.rig.message.is_empty() && self.slot_notice().is_none(),
+            |root| {
+                root.child(ui::toast(
+                    self.rig.message.clone(),
+                    self.overlays.toast.is_none(),
+                    cx.listener(|s, _, _, cx| {
+                        s.rig.message.clear();
+                        s.overlays.toast = None;
+                        cx.notify()
+                    }),
+                ))
+            },
+        )
         .when_some(
             self.overlays
                 .menu
