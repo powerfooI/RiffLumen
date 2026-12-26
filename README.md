@@ -66,6 +66,16 @@ You can play **Dry** and **Wet** with monitoring off. Turn it on to run a take t
 
 Choose a sound, then open **Practice → Recordings → Mix** for a take. Click **Render new take** to process the dry performance through your current rig offline. Play **A** for the original and **B** for the new version. Export the mix or separate WAVs. Both versions stay in your library.
 
+## In the next desktop preview
+
+[0.4.0-pre.3 changes and library backup](docs/releases/0.4.0-pre.3.md) · Build from source for these features.
+
+- **Practice → Projects** brings back the last passage, speed, pitch and rig. Open the latest take from the same screen.
+- **Recordings → Mix → Versions** groups reamps of the same performance. Star a favorite, add a note or restore its rig.
+- **F2** opens **Stage**. Press **F** for full screen and **1–3** to recall scenes. The next song, click and pedal switches stay visible together.
+
+![Stage showing STRIKE, three scenes, the next song, tap tempo and eight pedal switches](docs/screenshots/readme/stage.webp)
+
 ## Compare two tones
 
 From the pedalboard, press <kbd>A</kbd> to [compare two rigs](docs/desktop-guide.md#15-compare-two-sounds-at-equal-level). A keeps your first sound. Select B and load another preset. Press <kbd>N</kbd> for **Level match** and <kbd>F7</kbd> to switch sides.

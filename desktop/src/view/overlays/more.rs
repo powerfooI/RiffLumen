@@ -17,17 +17,24 @@ impl More {
 
     fn actions(self, r: &Rig) -> Vec<(&'static str, &'static str, Action)> {
         match self {
-            Self::Tools => vec![(
-                if r.page == Page::Practice {
-                    r.text("Close practice", "关闭练习")
-                } else if matches!(r.page, Page::Hub(panel) if panel.is_practice()) {
-                    r.text("Back to practice", "返回练习室")
-                } else {
-                    r.text("Practice", "练习")
-                },
-                "J",
-                Action::Practice,
-            )],
+            Self::Tools => vec![
+                (
+                    if r.page == Page::Practice {
+                        r.text("Close practice", "关闭练习")
+                    } else if matches!(r.page, Page::Hub(panel) if panel.is_practice()) {
+                        r.text("Back to practice", "返回练习室")
+                    } else {
+                        r.text("Practice", "练习")
+                    },
+                    "J",
+                    Action::Practice,
+                ),
+                (
+                    r.text("Stage mode", "演奏模式"),
+                    "F2",
+                    Action::Stage(Cue::Live),
+                ),
+            ],
             Self::Practice => vec![
                 (
                     r.text("Practice projects", "练习存档"),

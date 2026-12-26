@@ -29,7 +29,7 @@ pub fn run() -> Result<()> {
     if let Ok(cue) = std::env::var("RL_CUE") {
         session.cue(cue.parse()?)?;
     }
-    let mut rig = Rig::attach(session, home, Some(language), true);
+    let mut rig = Rig::attach(session, home.clone(), Some(language), true);
     use rig::{Command::Show, Panel};
     match std::env::var("RL_PAGE")?.as_str() {
         "setup" => rig.act(Action::Hub(Show(Panel::Setup)))?,
@@ -40,7 +40,23 @@ pub fn run() -> Result<()> {
             rig.act(Action::SetValue(0, 67))?;
             rig.act(Action::SetValue(2, 56))?;
         }
-        page @ ("mixer" | "passages") => {
+        "format" => {
+            rig.act(Action::Audio)?;
+            rig.act(Action::DraftFormat(rifflumen::Format {rate: 48000, size: 256}))?;
+        }
+        "live" => {
+            use rig::Cue;
+            rig.act(Action::Stage(Cue::Seed))?;
+            rig.act(Action::Stage(Cue::Append))?;
+            for i in [2, 6] {
+                rig.session.recall(factory(i))?;
+                rig.act(Action::Stage(Cue::Append))?;
+            }
+            rig.act(Action::Stage(Cue::LoadSong(0)))?;
+            rig.act(Action::Stage(Cue::Live))?;
+            rig.set_tempo("112")?;
+        }
+        page @ ("mixer" | "passages" | "versions" | "resume") => {
             use rifflumen::session::PracticeControl;
             use rig::{Command, Jam};
             let mut driver = rig.session.start_offline()?;
@@ -56,7 +72,7 @@ pub fn run() -> Result<()> {
             rig.act(Action::PracticeCommand(Jam::Record))?;
             rig.session.stop()?;
             let dry = rig.session.transport().last_take().unwrap().to_owned();
-            if page == "passages" {
+            if page == "passages" || page == "resume" {
                 let path = rig.practice_home().join("tracks/Studio DI.wav");
                 std::fs::copy(&dry, &path)?;
                 let track = Track::load(&path, false)?;
@@ -69,6 +85,23 @@ pub fn run() -> Result<()> {
                     rig.act(Action::Hub(Command::Passage(i, false)))?;
                 }
                 rig.act(Action::Hub(Command::Ladder))?;
+                if page == "resume" {
+                    rig.new_project("Midnight Blues")?;
+                    let mut player = rig.session.start_offline()?;
+                    rig.act(Action::PracticeCommand(Jam::Record))?;
+                    for _ in 0..256 {
+                        player.block(&[0.; 128]);
+                    }
+                    rig.act(Action::PracticeCommand(Jam::Record))?;
+                    rig.session.stop()?;
+                    rig.select_take(rig.session.transport().last_take().unwrap().to_owned())?;
+                    rig.rename_take("Bridge 01")?;
+                    rig.finish()?;
+                    drop(rig);
+                    rig = Rig::attach(Session::new(factory(4), rig::FORMAT, 0, vec![], vec![]),home,Some(language),false);
+                    rig.act(Action::Hub(Show(Panel::Projects)))?;
+                    rig.message.clear();
+                }
             } else {
                 rig.select_take(dry)?;
                 rig.rename_take("Studio DI")?;
@@ -77,6 +110,18 @@ pub fn run() -> Result<()> {
                 while rig.loading() {
                     rig.poll_library()?;
                     std::thread::sleep(std::time::Duration::from_millis(8));
+                }
+                if page == "versions" {
+                    rig.note_take(rig.text("Less drive for the verse", "主歌降低增益"))?;
+                    rig.act(Action::Hub(Command::Star))?;
+                    rig.session.recall(factory(2))?;
+                    rig.act(Action::Hub(Command::Reamp))?;
+                    while rig.loading() {
+                        rig.poll_library()?;
+                        std::thread::sleep(std::time::Duration::from_millis(8));
+                    }
+                    rig.note_take(rig.text("Lead with delay", "主音加延迟"))?;
+                    rig.act(Action::Hub(Show(Panel::Versions)))?;
                 }
                 // Capture the steady state after the success toast.
                 rig.message.clear();

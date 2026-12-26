@@ -252,6 +252,13 @@ impl Studio {
         let song = r.stage.song;
         let b = r.session.side_b();
         let command = match (r.page, key) {
+            (_, "f2") => Live,
+            (Page::Live, "left" | "pageup") => StepSong(Song::Previous),
+            (Page::Live, "right" | "pagedown") => StepSong(Song::Next),
+            (Page::Live, "h" | "k") => {
+                self.apply(Action::PracticeCommand(Jam::key(key).unwrap()), cx);
+                return true;
+            }
             (_, "f7") => Swap,
             (_, "n" | "f8") => Match,
             (_, "f10") => Recall(0),
@@ -268,7 +275,9 @@ impl Studio {
                 self.apply(Action::PracticeCommand(Jam::key(key).unwrap()), cx);
                 return true;
             }
-            (Page::Scenes, "1" | "2" | "3") => Recall(usize::from(key.as_bytes()[0] - b'1')),
+            (Page::Scenes | Page::Live, "1" | "2" | "3") => {
+                Recall(usize::from(key.as_bytes()[0] - b'1'))
+            }
             (Page::Scenes, "left" | "up") => SelectScene((i + SCENES - 1) % SCENES),
             (Page::Scenes, "right" | "down" | "tab") => SelectScene((i + 1) % SCENES),
             (Page::Scenes, "d") => Seed,

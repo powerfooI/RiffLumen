@@ -43,6 +43,7 @@ impl Menu {
 #[derive(Clone, Copy)]
 pub(crate) enum Form {
     TakeName,
+    TakeNote,
     ProjectName,
     RenameProject(usize),
     CopyProject(usize),
@@ -330,6 +331,20 @@ impl Studio {
         }
         let board = r.session.board();
         let (title, hint, initial) = match form {
+            Form::TakeNote => (
+                r.text("Version note", "版本备注").into(),
+                r.text(
+                    "Up to 160 characters. Clear the text to remove the note.",
+                    "最多 160 个字符，清空文字即可删除备注。",
+                )
+                .into(),
+                Some(
+                    r.hub
+                        .selected_take()
+                        .map(|t| t.note.clone())
+                        .unwrap_or_default(),
+                ),
+            ),
             Form::TakeName => (
                 r.text("Rename recording", "重命名录音").into(),
                 r.text(
@@ -568,6 +583,7 @@ impl Studio {
             .unwrap_or_default();
         let result = match p.form {
             Form::TakeName => self.rig.rename_take(text),
+            Form::TakeNote => self.rig.note_take(text),
             Form::ProjectName => self.rig.new_project(text),
             Form::RenameProject(i) => self.rig.rename_project(i, text),
             Form::CopyProject(i) => self.rig.copy_project(i, text),
@@ -614,6 +630,7 @@ impl Studio {
             Form::RenameProject(_)
             | Form::CopyProject(_)
             | Form::TakeName
+            | Form::TakeNote
             | Form::ProjectName
             | Form::ModelTags
             | Form::SaveAs => r.text("Save", "保存"),

@@ -19,10 +19,15 @@ impl Rig {
 
     pub fn format_issue(&self) -> Option<&'static str> {
         let f = self.proposed;
-        if self.session.is_monitoring() {
+        if self.recording() || self.session.transport().decoding() || self.hub.recovering() {
             Some(self.text(
-                "Stop monitoring before applying. Save any loop first.",
-                "请先保存循环片段，再停止监听并应用。",
+                "Finish recording, loading or reconnecting first.",
+                "请等待录音、载入或设备重连结束。",
+            ))
+        } else if self.session.loop_status().mode != rifflumen::practice::looper::Mode::Empty {
+            Some(self.text(
+                "Save your loop and stop monitoring before applying.",
+                "请保存循环片段并停止监听后再应用。",
             ))
         } else if !RATES.contains(&f.rate) || !BUFFERS.contains(&f.size) {
             Some(self.text("Invalid audio format.", "无效的音频格式。"))
@@ -45,12 +50,38 @@ impl Rig {
             return Ok(());
         }
         let board = self.session.board().clone();
+        let current = self.session.format();
+        // Do not drop the working stream before we know the model loads.
+        let expected = board.clone();
         self.prepare(
             move |_| PreparedTone::new(board, next),
-            |r, tone| {
+            move |r, tone| {
+                if r.page != Page::Audio
+                    || r.proposed != next
+                    || r.session.format() != current
+                    || r.session.board() != &expected
+                {
+                    return Ok(());
+                }
+                if let Some(issue) = r.format_issue() {
+                    return Err(issue.into());
+                }
+                let active = r.session.has_audio_output();
+                if active {
+                    r.session.stop()?;
+                }
                 r.session.apply_format(tone)?;
+                r.hub.reset_watch();
                 r.calibration = Calibration::Idle;
-                r.message = r.text("Audio format applied.", "音频格式已应用。").into();
+                r.message = if active {
+                    r.text(
+                        "Format applied. Check the interface and press Space to monitor.",
+                        "格式已应用。请核对声卡，按空格恢复监听。",
+                    )
+                } else {
+                    r.text("Audio format applied.", "音频格式已应用。")
+                }
+                .into();
                 Ok(())
             },
         )

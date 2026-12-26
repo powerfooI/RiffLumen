@@ -11,6 +11,7 @@ import tempfile
 import time
 
 import bundle
+import library_backup
 
 
 def smoke(executable, home, *options):
@@ -87,12 +88,18 @@ def verify_upgrade(previous, current, work):
 
     smoke(install(previous), home, "--lang", "zh", "--factory", "1")
     saved = json.loads((home / "session.json").read_bytes())
+    backup = staging / "backup"
+    library_backup.transfer(home, backup)
     installed.rename(staging / "previous.app")
     smoke(install(current), home)
     restored = json.loads((home / "session.json").read_bytes())
     if restored["board"] != saved["board"]:
         raise RuntimeError("Upgrade changed the test board")
-    print("Verified upgrade in an isolated Applications directory and library", flush=True)
+    home.rename(staging / "upgraded-library")
+    library_backup.transfer(backup, home, restore=True)
+    if json.loads((home / "session.json").read_bytes()) != saved:
+        raise RuntimeError("Library rollback changed the original session")
+    print("Verified upgrade and library rollback in an isolated directory", flush=True)
 
 
 def main():

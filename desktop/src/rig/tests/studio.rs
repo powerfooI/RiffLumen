@@ -226,6 +226,10 @@ fn four_tracks_preview_compare_export_and_reopen_project() -> Result<()> {
     r.act(Action::Hub(Cmd::Related(0)))?;
     assert!(r.page == Page::Hub(Panel::Mixer));
     r.select_take(dry.clone())?;
+    r.act(Action::Hub(Cmd::Show(Panel::Versions)))?;
+    assert!(r.page == Page::Hub(Panel::Versions));
+    r.act(Back)?;
+    assert!(r.page == Page::Hub(Panel::Mixer));
     r.act(Back)?;
     assert!(r.page == Page::Hub(Panel::Projects));
     r.act(Back)?;
@@ -286,10 +290,13 @@ fn disconnect_finalizes_and_recovery_page_restores_stale_recordings() -> Result<
     let dry = r.session.transport().last_take().unwrap().to_owned();
     let marker = dry.with_extension("recording");
     assert!(marker.exists());
+    assert!(!r.offer_recording_recovery());
     r.session.stop()?;
     drop(driver);
     assert!(!marker.exists());
     fs::write(&marker, format!("RL1 {} 2", FORMAT.rate))?;
+    r.start_page(false);
+    assert!(r.page == Page::Hub(Panel::Recovery) && marker.exists());
     assert!(r.select_take(dry.clone()).is_err());
     assert!(r.load_audio(&dry, false).is_err());
     assert!(r
@@ -426,5 +433,161 @@ fn bookmarks_reopen_paused_and_train_in_complete_passes_only() -> Result<()> {
     r.act(Action::Hub(Cmd::Ladder))?;
     r.act(PracticeCommand(Jam::Seek(0.7)))?;
     assert!(r.hub.ladder.is_none());
+    Ok(())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn resume_restores_an_unsaved_passage_without_overwriting_the_named_project() -> Result<()> {
+    use rifflumen::{practice::Track, session::PracticeControl as C};
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let mut driver = r.session.start_offline()?;
+    r.act(PracticeCommand(Jam::Record))?;
+    for _ in 0..420 {
+        driver.block(&[0.02; 128]);
+    }
+    r.act(PracticeCommand(Jam::Record))?;
+    r.session.stop()?;
+    let backing = tmp.path().join("tracks/test.wav");
+    fs::copy(r.session.transport().last_take().unwrap(), &backing)?;
+    r.session
+        .cue_project(backing.clone(), Track::load(&backing, false)?)?;
+    r.act(Practice)?;
+    r.new_project("Verse")?;
+    r.session.set_practice(C::Speed, 68);
+    r.session.set_practice(C::Tempo, 126);
+    r.session.set_practice(C::Pitch, -3);
+    r.session.set_region(0.1, 0.95)?;
+    r.session.cue(0.35)?;
+    r.session.recall(factory(2))?;
+    r.finish()?;
+    let mut r = open(tmp.path());
+    r.start_page(false);
+    assert!(r.page == Page::Hub(Panel::Projects));
+    assert_eq!(r.hub.prefs.projects[0].speed, 100);
+    r.rename_project(0, "Bridge")?;
+    r.session.recall(factory(7))?;
+    r.act(Action::Hub(Cmd::Resume))?;
+    settle(&mut r)?;
+    assert!(r.page == Page::Practice && !r.playing() && !r.session.has_audio_output());
+    assert_eq!(r.session.transport().region(), (0.1, 0.95));
+    assert_eq!(r.session.transport().mix().speed, 68);
+    assert_eq!(r.session.transport().mix().bpm, 126);
+    assert_eq!(r.session.transport().semitones(), -3);
+    assert_eq!(r.session.playback_position(), 0.35);
+    assert_eq!(r.session.board(), &factory(2));
+    assert_eq!(r.hub.project_name(), Some("Bridge"));
+    r.act(Back)?;
+    r.session.recall(factory(6))?;
+    fs::rename(&backing, backing.with_extension("moved"))?;
+    r.act(Action::Hub(Cmd::Resume))?;
+    assert!(settle(&mut r).is_err());
+    assert_eq!(r.session.board(), &factory(6));
+    let moved = backing.with_file_name("other.wav");
+    fs::rename(backing.with_extension("moved"), &moved)?;
+    r.relink_resume(moved.clone())?;
+    settle(&mut r)?;
+    assert_eq!(r.hub.prefs.resume.as_ref().unwrap().track, moved);
+    assert_eq!(r.hub.prefs.projects[0].track, backing);
+    r.act(Back)?;
+    r.act(Action::Hub(Cmd::ForgetPractice))?;
+    assert!(r.hub.prefs.resume.is_none());
+    assert_eq!(r.hub.prefs.projects.len(), 1);
+    Ok(())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn snapshots_survive_restart_restore_locks_and_fail_safely_with_missing_models() -> Result<()> {
+    use rifflumen::{dsp::locks::Lock, preset::Preset};
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let file = tmp.path().join("model.nam");
+    fs::write(&file, LINEAR)?;
+    let rig = Preset::external(Some(&file), None, false);
+    r.session.recall(rig.clone())?;
+    let mut locks = r.session.locks();
+    locks.set(Lock::Input, Some([-6, 0, 0]))?;
+    r.session.set_locks(locks)?;
+    let mut driver = r.session.start_offline()?;
+    r.act(PracticeCommand(Jam::Record))?;
+    for _ in 0..70 {
+        driver.block(&[0.02; 128]);
+    }
+    r.act(PracticeCommand(Jam::Record))?;
+    r.session.stop()?;
+    let dry = r.session.transport().last_take().unwrap().to_owned();
+    r.session.recall(factory(1))?;
+    r.session.set_locks(Default::default())?;
+    r.select_take(dry.clone())?;
+    r.act(Action::Hub(Cmd::Reamp))?;
+    settle(&mut r)?;
+    let other = r.hub.selected.clone().unwrap();
+    r.note_take("Smooth chorus")?;
+    r.act(Action::Hub(Cmd::Star))?;
+    r.finish()?;
+    let mut r = open(tmp.path());
+    r.select_take(other.clone())?;
+    assert_eq!(r.hub.versions().len(), 2);
+    assert_eq!(r.hub.selected_take().unwrap().note, "Smooth chorus");
+    assert!(r.hub.selected_take().unwrap().star);
+    r.act(Action::Hub(Cmd::Version(0)))?;
+    assert_eq!(r.hub.compare, [Some(other), Some(dry)]);
+    assert!(r.hub.selected_take().unwrap().note.is_empty());
+    fs::remove_file(&file)?;
+    r.act(Action::Hub(Cmd::RestoreTone))?;
+    assert!(settle(&mut r).is_err());
+    assert_eq!(r.session.board(), &factory(1));
+    assert_eq!(r.session.locks(), Default::default());
+    fs::write(&file, LINEAR)?;
+    r.act(Action::Hub(Cmd::RestoreTone))?;
+    settle(&mut r)?;
+    assert!(r.page == Page::Parameters);
+    assert_eq!(r.session.board(), &rig);
+    assert_eq!(r.session.locks(), locks);
+    Ok(())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn switching_format_validates_before_stopping_and_never_drops_a_recording() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let mut driver = r.session.start_offline()?;
+    r.act(Audio)?;
+    let next = Format {
+        rate: 44100,
+        size: 256,
+    };
+    r.act(DraftFormat(next))?;
+    r.act(PracticeCommand(Jam::Record))?;
+    assert!(r.act(ApplyFormat).is_err());
+    assert!(r.recording() && r.session.is_monitoring());
+    for _ in 0..96 {
+        driver.block(&[0.02; 128]);
+    }
+    r.act(PracticeCommand(Jam::Record))?;
+    r.act(ApplyFormat)?;
+    assert!(r.session.is_monitoring());
+    settle(&mut r)?;
+    assert_eq!(r.session.format(), next);
+    assert!(!r.session.has_audio_output());
+    let file = tmp.path().join("model.nam");
+    fs::write(&file, LINEAR)?;
+    r.act(DraftFormat(FORMAT))?;
+    r.act(ApplyFormat)?;
+    settle(&mut r)?;
+    r.session.recall(rifflumen::preset::Preset::external(
+        Some(&file),
+        None,
+        false,
+    ))?;
+    let _driver = r.session.start_offline()?;
+    r.act(DraftFormat(next))?;
+    r.act(ApplyFormat)?;
+    assert!(settle(&mut r).is_err());
+    assert!(r.session.is_monitoring());
+    assert_eq!(r.session.format(), FORMAT);
     Ok(())
 }

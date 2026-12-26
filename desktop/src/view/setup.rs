@@ -336,7 +336,11 @@ impl Studio {
                     .child(
                         action_button(
                             "apply-format",
-                            r.text("Apply", "应用"),
+                            if r.session.has_audio_output() {
+                                r.text("Stop & apply", "停止并应用")
+                            } else {
+                                r.text("Apply", "应用")
+                            },
                             MINT,
                             Action::ApplyFormat,
                             issue.is_none() && format != active && !r.loading(),

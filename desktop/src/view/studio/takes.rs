@@ -145,6 +145,14 @@ impl Studio {
         let name = row()
             .gap_2()
             .child(ui::name(h.title(path), 16., FG).flex_1())
+            .child(action_button(
+                "versions",
+                r.text("Versions", "音色版本"),
+                BLUE,
+                Action::Hub(Show(HubPanel::Versions)),
+                idle,
+                cx,
+            ))
             .child(button(
                 "star-take",
                 Icon::Star { filled: starred },
@@ -373,7 +381,81 @@ impl Studio {
                     cx,
                 ))
             });
-        let mut list = col().gap_2().flex_shrink_0().child(header);
+        let mut list = col().gap_2().flex_shrink_0();
+        if let Some(p) = &h.prefs.resume {
+            let count = h.resume_takes().count();
+            let time = |s: f32| format!("{:02}:{:02}", s as u32 / 60, s as u32 % 60);
+            let (a, b) = p.region;
+            let range = if b > a {
+                format!("{} – {}", time(a), time(b))
+            } else {
+                time(p.cue)
+            };
+            let name = p.linked_project.as_ref().unwrap_or(&p.name);
+            let details = format!(
+                "{}    ·    {}%    ·    {:+} st    ·    {} BPM    ·    {}",
+                range, p.speed, p.pitch, p.tempo, p.board.name
+            );
+            list = list.child(
+                col()
+                    .bg(rgb(SURFACE))
+                    .rounded_lg()
+                    .p_4()
+                    .gap_3()
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(Icon::Clock.draw(GOLD))
+                            .child(strong(r.text("Last practice", "上次练习"), 14., GOLD))
+                            .child(div().flex_1())
+                            .child(action_button(
+                                "forget-practice",
+                                r.text("Dismiss", "隐藏"),
+                                DIM,
+                                Action::Hub(ForgetPractice),
+                                idle && r.studio_writable(),
+                                cx,
+                            )),
+                    )
+                    .child(ui::name(name.clone(), 22., FG))
+                    .child(ui::name(details, 14., SILVER))
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(action_button(
+                                "resume-track",
+                                r.text("Continue practice", "继续练习"),
+                                MINT,
+                                Action::Hub(Resume),
+                                idle,
+                                cx,
+                            ))
+                            .child(
+                                ui::button(
+                                    "relink-resume",
+                                    r.text("Relink", "重新关联"),
+                                    SILVER,
+                                    idle && r.studio_writable(),
+                                    cx.listener(|s, _, _, cx| {
+                                        s.choose_backing(BackingTarget::Resume, cx)
+                                    }),
+                                )
+                                .tooltip(ui::tooltip(p.track.display().to_string())),
+                            )
+                            .when(count > 0, |bar| {
+                                bar.child(action_button(
+                                    "latest-take",
+                                    format!("{}  ·  {}", r.text("Latest take", "最近录音"), count),
+                                    BLUE,
+                                    Action::Hub(LastTake),
+                                    idle,
+                                    cx,
+                                ))
+                            }),
+                    ),
+            );
+        }
+        list = list.child(header);
         for (i, p) in h.prefs.projects.iter().enumerate().rev() {
             let file = p.track.file_name().unwrap_or_default().to_string_lossy();
             let active = h.project == Some(i);
@@ -387,7 +469,9 @@ impl Studio {
                         r.text("Relink & load", "重新关联并载入"),
                         BLUE,
                         idle,
-                        cx.listener(move |s, _, _, cx| s.choose_backing(Some(i), cx)),
+                        cx.listener(move |s, _, _, cx| {
+                            s.choose_backing(BackingTarget::Project(i), cx)
+                        }),
                     )
                     .tooltip(ui::tooltip(p.track.display().to_string())),
                 )

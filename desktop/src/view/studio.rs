@@ -3,6 +3,7 @@ use super::*;
 mod recovery;
 mod settings;
 mod takes;
+mod versions;
 use Command::*;
 
 fn group(icon: Icon, title: &str, detail: impl Into<gpui::SharedString>, tint: u32) -> Div {
@@ -39,8 +40,9 @@ impl Studio {
                     GOLD,
                 ))
                 .child(self.close_button("close-hub", cx)),
-            HubPanel::Mixer | HubPanel::Recovery | HubPanel::Projects => {
+            HubPanel::Mixer | HubPanel::Recovery | HubPanel::Projects | HubPanel::Versions => {
                 let (icon, title) = match panel {
+                    HubPanel::Versions => (Icon::Wave, r.text("Tone versions", "音色版本")),
                     HubPanel::Mixer => (Icon::Wave, r.text("Take mixer", "录音混音台")),
                     HubPanel::Recovery => (
                         Icon::Folder,
@@ -48,10 +50,10 @@ impl Studio {
                     ),
                     _ => (Icon::Library, r.text("Practice projects", "练习存档")),
                 };
-                let label = if r.back_page() == Page::Hub(HubPanel::Projects) {
-                    r.text("Back to projects", "返回练习存档")
-                } else {
-                    r.text("Back to practice", "返回练习室")
+                let label = match r.back_page() {
+                    Page::Hub(HubPanel::Mixer) => r.text("Back to mixer", "返回混音台"),
+                    Page::Hub(HubPanel::Projects) => r.text("Back to projects", "返回练习存档"),
+                    _ => r.text("Back to practice", "返回练习室"),
                 };
                 row()
                     .h(px(40.))
@@ -71,6 +73,7 @@ impl Studio {
             HubPanel::Settings => self.settings_list(cx),
             HubPanel::Setup => self.sound_check(short, cx),
             HubPanel::Latency => self.latency_page(cx),
+            HubPanel::Versions => self.versions_view(cx),
             HubPanel::Mixer => self.take_mixer(short, cx),
             HubPanel::Projects => self.project_list(cx),
             HubPanel::Recovery => self.recovery_page(cx),

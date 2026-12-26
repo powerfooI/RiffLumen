@@ -5,7 +5,7 @@ use rifflumen::{
     session::{PracticeControl as Control, PreparedTone},
 };
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub name: String,
     pub track: PathBuf,
@@ -18,10 +18,31 @@ pub struct Project {
     click: u8,
     pub region: (f32, f32),
     repeat: bool,
-    cue: f32,
+    pub cue: f32,
+    #[serde(default)]
+    pub linked_project: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Relink {
+    None,
+    Project,
+    Resume,
 }
 
 impl Hub {
+    pub fn resume_takes(&self) -> impl Iterator<Item = &String> {
+        self.prefs.takes.iter().rev().filter_map(|(id, t)| {
+            let p = self.prefs.resume.as_ref()?;
+            let related = match p.linked_project.as_ref() {
+                Some(project) => t.project.as_ref() == Some(project),
+                None => t.backing.as_ref() == Some(&p.track),
+            };
+            (related && Path::new(id).file_name() == Some(id.as_ref()) && id.ends_with("-dry.wav"))
+                .then_some(id)
+        })
+    }
+
     pub fn related(&self) -> impl Iterator<Item = &String> {
         let project = self.project_name();
         self.prefs.takes.iter().rev().filter_map(move |(id, t)| {
@@ -33,6 +54,72 @@ impl Hub {
     }
 }
 impl Rig {
+    // Capture a backing-file session without replacing a named project.
+    // A paused track should not cause repeated disk writes.
+    pub(crate) fn remember_practice(&mut self, force: bool) -> Result<()> {
+        if self.page != Page::Practice
+            || !self.studio_writable()
+            || self.hub.listening.is_some()
+            || self.audition.is_some()
+            || self.session.transport().decoding()
+        {
+            return Ok(());
+        }
+        let now = Instant::now();
+        if !force && self.hub.resume_at.is_some_and(|t| t > now) {
+            return Ok(());
+        }
+        self.hub.resume_at = Some(now + std::time::Duration::from_secs(15));
+        let Some(path) = self.backing() else {
+            return Ok(());
+        };
+        let name = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let Ok(mut p) = self.project_snapshot(name) else {
+            return Ok(());
+        };
+        p.linked_project = self.hub.project_name().map(str::to_owned);
+        if self.hub.prefs.resume.as_ref() != Some(&p) {
+            self.save_studio(|prefs| prefs.resume = Some(p))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn resume_practice(&mut self) -> Result<()> {
+        self.load_resume(None)
+    }
+    pub fn relink_resume(&mut self, path: PathBuf) -> Result<()> {
+        self.check_backing(&path)?;
+        self.load_resume(Some(path))
+    }
+    fn load_resume(&mut self, replacement: Option<PathBuf>) -> Result<()> {
+        if self.recording() || self.session.transport().decoding() {
+            return Err("Audio busy".into());
+        }
+        let mut p = self
+            .hub
+            .prefs
+            .resume
+            .clone()
+            .ok_or("No previous practice")?;
+        let linked = self
+            .hub
+            .prefs
+            .projects
+            .iter()
+            .position(|project| Some(&project.name) == p.linked_project.as_ref());
+        let relink = if let Some(path) = replacement {
+            p.track = path;
+            Relink::Resume
+        } else {
+            Relink::None
+        };
+        self.prepare_project(p, linked, relink)
+    }
+
     fn project_snapshot(&self, name: String) -> Result<Project> {
         let t = self.session.transport();
         let track = t
@@ -58,6 +145,7 @@ impl Rig {
             region: t.region(),
             repeat: mix.repeat,
             cue: self.session.playback_position(),
+            linked_project: None,
         })
     }
     fn available_name(&self, text: &str) -> Result<String> {
@@ -129,23 +217,34 @@ impl Rig {
         self.load_project(i, None)
     }
     pub fn relink_project(&mut self, i: usize, path: PathBuf) -> Result<()> {
+        self.check_backing(&path)?;
+        self.load_project(i, Some(path))
+    }
+    fn check_backing(&self, path: &Path) -> Result<()> {
         self.writable_studio()?;
         if path.starts_with(self.home.join("takes"))
             || path.starts_with(self.home.join("Removed"))
-            || !rifflumen::library::Category::Backing.accepts(&path)
+            || !rifflumen::library::Category::Backing.accepts(path)
         {
             return Err(self
                 .text("Choose a backing audio file", "请选择伴奏音频文件")
                 .into());
         }
-        self.load_project(i, Some(path))
+        Ok(())
     }
     fn load_project(&mut self, i: usize, replacement: Option<PathBuf>) -> Result<()> {
         let mut p = self.project_at(i)?.clone();
-        let relink = replacement.is_some();
+        let relink = if replacement.is_some() {
+            Relink::Project
+        } else {
+            Relink::None
+        };
         if let Some(path) = replacement {
             p.track = path
         }
+        self.prepare_project(p, Some(i), relink)
+    }
+    fn prepare_project(&mut self, p: Project, index: Option<usize>, relink: Relink) -> Result<()> {
         let missing = self
             .text(
                 "Backing track missing. Choose Relink to locate it.",
@@ -168,7 +267,7 @@ impl Rig {
                 if a < 0.
                     || (b != 0. && b <= a)
                     || a.max(b) > track.duration()
-                    || (relink && p.cue > track.duration())
+                    || (relink != Relink::None && p.cue > track.duration())
                 {
                     return Err(too_short.into());
                 }
@@ -179,16 +278,47 @@ impl Rig {
                 if r.recording() || r.session.transport().decoding() {
                     return Err("Audio busy".into());
                 }
-                if r.hub
-                    .prefs
-                    .projects
-                    .get(i)
-                    .is_none_or(|stored| stored.name != p.name)
-                {
-                    return Err("Project changed".into());
+                if let Some(i) = index {
+                    let expected = p.linked_project.as_deref().unwrap_or(&p.name);
+                    if r.hub
+                        .prefs
+                        .projects
+                        .get(i)
+                        .is_none_or(|v| v.name != expected)
+                    {
+                        return Err("Project changed".into());
+                    }
+                    if relink == Relink::Project {
+                        r.save_studio(|prefs| {
+                            let old =
+                                std::mem::replace(&mut prefs.projects[i].track, p.track.clone());
+                            if let Some(last) = &mut prefs.resume {
+                                if last.track == old
+                                    && last.linked_project.as_ref() == Some(&p.name)
+                                {
+                                    last.track = p.track.clone();
+                                }
+                            }
+                        })?;
+                    }
                 }
-                if relink {
-                    r.save_studio(|prefs| prefs.projects[i].track = p.track.clone())?;
+                if relink == Relink::Resume {
+                    let old = r
+                        .hub
+                        .prefs
+                        .resume
+                        .as_ref()
+                        .ok_or("Practice changed")?
+                        .track
+                        .clone();
+                    r.save_studio(|prefs| {
+                        prefs.resume = Some(p.clone());
+                        for t in prefs.takes.values_mut().chain(prefs.removed.values_mut()) {
+                            if t.project == p.linked_project && t.backing.as_ref() == Some(&old) {
+                                t.backing = Some(p.track.clone());
+                            }
+                        }
+                    })?;
                 }
                 let s = &mut r.session;
                 s.cue_project(p.track, track)?;
@@ -208,7 +338,8 @@ impl Rig {
                     s.toggle_repeat();
                 }
                 s.cue(p.cue.clamp(0., s.transport().duration()))?;
-                r.hub.project = Some(i);
+                r.hub.project = index;
+                r.hub.resume_at = None;
                 r.recall_entry(None);
                 r.set_page(Page::Practice);
                 r.message = p.name;
@@ -220,6 +351,11 @@ impl Rig {
 
 impl Preferences {
     fn link_takes(&mut self, old: &str, new: Option<&str>) {
+        if let Some(last) = &mut self.resume {
+            if last.linked_project.as_deref() == Some(old) {
+                last.linked_project = new.map(str::to_owned);
+            }
+        }
         for take in self.takes.values_mut().chain(self.removed.values_mut()) {
             if take.project.as_deref() == Some(old) {
                 take.project = new.map(str::to_owned)

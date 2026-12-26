@@ -64,6 +64,7 @@ impl Rig {
                 )
                 .into());
         }
+        self.remember_practice(true)?;
         self.stop_sample()?;
         self.session.load_track(path.to_owned(), reamp)?;
         if self.page != Page::Compare || !reamp {

@@ -2,7 +2,7 @@
 
 # RiffLumen Desktop User Guide
 
-**English** / [简体中文](desktop-guide.zh-CN.md) / macOS / GPUI / 0.4.0-pre.2
+**English** / [简体中文](desktop-guide.zh-CN.md) / macOS / GPUI / 0.4.0-pre.3 development preview
 
 Start with chapters 01–08 to connect, tune and save your first sound. For a second guitar, see chapters 09–10. For missing sound, go to chapter 22.
 
@@ -108,6 +108,8 @@ _The checkmark shows the selected device. The green button shows its input chann
 4. Pluck one string. The green **IN** meter should move with each note. If it stays still, check the channel, instrument volume and interface input gain.
 
 > **Missing interface**　Check that the Mac sees the device, reconnect it and click Rescan. The default is 48 kHz and 128 frames. Check **F4 → Audio format** and input permissions if monitoring fails.
+
+**Before upgrading**　[Back up and restore the library](releases/0.4.0-pre.3.md#back-up-and-restore). For an audio change, open **F4 → Audio format** and choose **Stop & apply**. Check the interface before restarting monitoring. Finish recordings and export any loop first.
 
 [Back to contents](#contents)
 
@@ -277,6 +279,8 @@ _The blue and purple markers enclose the passage. Speed is 60% and Pitch stays a
 
 **Build speed**　Loop at least half a second below 100% speed. Click **＋5% / 3 loops** to cue A. Every three passes adds five percentage points until you reach 100%. Seeking, changing speed or loop points, recording or leaving Practice ends automatic acceleration.
 
+**Continue practice**　Choose **Practice → Projects** or use the card on the next launch. The backing, playhead, loop, tempo, speed, pitch and board come back paused. **Latest take** opens the mixer. **Relink** locates a moved backing. **Dismiss** removes the card and keeps your named project.
+
 [Back to contents](#contents)
 
 ## 13 Record once and try other sounds
@@ -295,6 +299,10 @@ _Takes lists the dry and wet versions of one performance. Playing a dry file cha
 **Reamp offline**　Choose your new tone, open **Practice → Recordings → Mix** and click **Render new take**. Monitoring can stay off. Rendering uses the recording’s sample rate, global locks and instrument EQ. Master, bypass and A/B compensation are excluded. Press Esc during rendering to cancel.
 
 The original stays intact. Allow space for another complete take. The new wet track includes effect tails, with matching silence added to the dry and guide tracks. Use **Play A** for the original and **Play B** for the new version. Check Wet, then export **Mix** or **Stems**. Stems use pre-fader levels.
+
+**Command-line export**　Float WAVs can exceed full scale on hot inputs. Try `--gain -6` and check the peak before conversion.
+
+**Versions**　Open **Mix → Versions** to see reamps of this take. Select two in sequence, then choose **Mix & compare**. Add a note or a star. **Restore rig** loads the board and global locks from recording start. Keep external NAM and IR files available. Older takes may only have audio.
 
 [Back to contents](#contents)
 
@@ -334,13 +342,13 @@ _A holds CLEAN. The blue outline shows that B is selected and now contains CRUNC
 
 ## 16 Split a bass sound across two paths
 
-![BASS DI blends compression and EQ on A with overdrive and an amp on B. B starts at 30%.](screenshots/desktop/en-routing.webp)
+![BASS DI blends compression and EQ on A with overdrive and an amp on B. This earlier screenshot shows 30%. The new default is 25%.](screenshots/desktop/en-routing.webp)
 
-_BASS DI blends compression and EQ on A with overdrive and an amp on B. B starts at 30%._
+_BASS DI blends compression and EQ on A with overdrive and an amp on B. This earlier screenshot shows 30%. The new default is 25%._
 
 **Keep the low end clear and add grit higher up.** Finish the comparison, select **Factory → BASS DI**, then click **Routing** or press **W**.
 
-1. Trace the two lines to the right. Both initially receive the full signal. Reduce **B mix** from 30% to 15%, click **Apply** and play the same line. Listen for less overdrive.
+1. Trace the two lines to the right. Both initially receive the full signal. Reduce **B mix** to 15%, click **Apply** and play the same line. Listen for less overdrive.
 2. Open Routing again, enable **Crossover**, try `200` Hz and apply. Lows go to A and highs to B. Compare with `⌘Z`. Treat 200 Hz as a starting point.
 3. **Shared from A** places the first few pedals before the split. The left **Move merge** arrow moves the last unshared effect on A to the start of POST. The right arrow reverses that move.
 4. Each path has its own return level, pan, delay and polarity. Leave these at their defaults for this exercise. Save a copy when you like the result.
@@ -397,6 +405,8 @@ A **setlist** holds snapshots of complete sounds, including scenes and unsaved a
 4. Press Return or click **Load** to recall the snapshot. Page Up and Page Down move through the sequence and wrap at the ends. Delete asks for confirmation and only removes the entry.
 
 > **After editing a source preset**　An older snapshot retains its sound. Add the updated sound, move it into position and remove the old entry. The session stores up to 24 entries or 1 MiB. Keep referenced models and IRs available.
+
+**Stage**　Press **F2** to open Stage, then **F** for full screen. Press **1–3** to recall stored scenes or tap a pedal to toggle it. Use **← / →** or unassigned MIDI CC 93 / 94 to step through the setlist. **K** toggles the click. Use **H** to tap the tempo. Press **T** to tune silently, then **T** again to return.
 
 [Back to contents](#contents)
 

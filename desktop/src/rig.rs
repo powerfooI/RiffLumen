@@ -50,6 +50,7 @@ pub enum Page {
     ToneMatch,
     Scenes,
     Setlist,
+    Live,
     Add(usize),
     Replace(Slot),
     Tuner,
@@ -231,13 +232,25 @@ impl Rig {
             Err(e) => (Session::new(board, FORMAT, 0, vec![], vec![]), Some(e)),
         };
         let mut rig = Self::attach(session, home, language, preset.is_some());
-        if first && !rig.needs_recovery() {
-            rig.set_page(Page::Hub(Panel::Setup));
+        if preset.is_none() {
+            rig.start_page(first);
         }
         if let Some(e) = error {
             rig.message = rig.language.describe(e.as_ref());
         }
         rig
+    }
+
+    // Never start the transport or silently repair files on launch.
+    fn start_page(&mut self, first: bool) {
+        if self.needs_recovery() || self.offer_recording_recovery() {
+            return;
+        }
+        if first {
+            self.set_page(Page::Hub(Panel::Setup));
+        } else if self.hub.prefs.resume.is_some() && self.message.is_empty() {
+            self.set_page(Page::Hub(Panel::Projects));
+        }
     }
 
     pub(crate) fn attach(
@@ -349,6 +362,7 @@ impl Rig {
     }
 
     pub fn checkpoint(&mut self, edited: bool) -> Result<()> {
+        self.remember_practice(false)?;
         self.flush_mix(self.page != Page::Hub(Panel::Mixer))?;
         if let Some(store) = &mut self.store {
             store.poll(
@@ -367,6 +381,7 @@ impl Rig {
 
     pub fn finish(&mut self) -> Result<()> {
         self.hub.render_progress = None;
+        let practice = self.remember_practice(true);
         let stopped = self.session.stop();
         let saved = self.flush_mix(true);
         if let Some(store) = self.store.take() {
@@ -377,7 +392,7 @@ impl Rig {
                 compact: self.compact,
             })?;
         }
-        stopped.and(saved)
+        stopped.and(saved).and(practice)
     }
 
     pub fn entry(&self) -> Option<Entry> {
@@ -402,6 +417,7 @@ impl Rig {
     pub fn back_page(&self) -> Page {
         match self.page {
             Page::ToneMatch => Page::Compare,
+            Page::Hub(Panel::Versions) => Page::Hub(Panel::Mixer),
             Page::Hub(Panel::Mixer) if self.hub.mixer_from_projects => Page::Hub(Panel::Projects),
             Page::Hub(panel) if panel.is_practice() => Page::Practice,
             _ => Page::Parameters,
@@ -410,15 +426,23 @@ impl Rig {
 
     fn set_page(&mut self, page: Page) {
         // Rendering another version can reselect a take inside the same mixer.
-        if page == Page::Hub(Panel::Mixer) && self.page != page {
+        if page == Page::Hub(Panel::Mixer)
+            && !matches!(self.page, Page::Hub(Panel::Mixer | Panel::Versions))
+        {
             self.hub.mixer_from_projects = self.page == Page::Hub(Panel::Projects);
         }
         if page != Page::Practice {
+            if let Err(e) = self.remember_practice(true) {
+                self.message = self.language.describe(e.as_ref());
+            }
             self.hub.ladder = None;
         }
         self.hub.armed = false;
         self.hub.confirm = false;
         let tuning = page == Page::Tuner;
+        if self.page != page {
+            self.stage.live_tuner = tuning && self.page == Page::Live;
+        }
         if tuning != self.session.transport().mix().tuner {
             // Only the monitor output is muted. The tuner still reads the dry input.
             if tuning {
@@ -630,10 +654,7 @@ impl Rig {
         {
             return Ok(());
         }
-        if matches!(
-            action,
-            Action::Route(..) | Action::Listen | Action::ApplyFormat
-        ) {
+        if matches!(action, Action::Route(..) | Action::Listen) {
             self.hub.reset_watch();
             self.hub.armed = false;
         }
@@ -781,6 +802,7 @@ impl Rig {
             Mute => session.set_muted(!session.muted()),
             Master(step) => session.set_master_db(session.master_db() + step),
             Language => self.language.toggle(),
+            Tuner | Back if self.stage.live_tuner => self.set_page(Page::Live),
             Tuner => self.set_page(if self.page == Page::Tuner {
                 Page::Parameters
             } else {
@@ -974,6 +996,7 @@ impl Rig {
                 } else {
                     store.discard()?;
                 }
+                self.offer_recording_recovery();
             }
             PickResponse(slot, checked) => {
                 self.alter_chain([Edit::PickResponse(slot, checked)], slot)?;
