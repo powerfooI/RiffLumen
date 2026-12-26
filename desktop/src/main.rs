@@ -4,12 +4,13 @@ mod art;
 mod profile;
 mod rig;
 mod view;
+use view::tuner::Tuner;
 
 use gpui::{
     prelude::*, px, size, App, Application, Bounds, Context, Entity, FocusHandle, KeyDownEvent,
     Timer, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
-use rifflumen::{i18n::Language, library, practice::Note, session::Levels, Result};
+use rifflumen::{i18n::Language, library, session::Levels, Result};
 use rig::{Action, Jam, LoopCommand, MidiCommand, Page, Rig};
 use std::{
     path::PathBuf,
@@ -49,13 +50,6 @@ impl Meters {
         }
         self.display() != before
     }
-}
-
-#[derive(Default)]
-struct Tuner {
-    note: Option<Note>,
-    live: bool,
-    lang: Language,
 }
 
 struct Studio {
@@ -120,18 +114,6 @@ impl Studio {
         self.rig.message = self.rig.language.describe(err);
         self.show_feedback(true, cx);
         cx.notify();
-    }
-    fn refresh_tuner(&mut self, cx: &mut Context<Self>) {
-        let note = self.rig.session.tuner_note();
-        let live = self.rig.session.is_monitoring();
-        let lang = self.rig.language;
-        self.tuner.update(cx, |t, cx| {
-            if note.is_none() && t.note.is_none() && t.live == live && t.lang == lang {
-                return;
-            }
-            *t = Tuner { note, live, lang };
-            cx.notify();
-        });
     }
     fn apply(&mut self, action: Action, cx: &mut Context<Self>) {
         self.overlays.close_menus();
@@ -371,6 +353,9 @@ impl Studio {
             return;
         }
         if !k.modifiers.platform && !k.modifiers.control {
+            if self.rig.page == Page::Tuner && self.tuner_key(&k.key, cx) {
+                return;
+            }
             if self.rig.page == Page::Looper {
                 match k.key.as_str() {
                     "delete" | "backspace" => {

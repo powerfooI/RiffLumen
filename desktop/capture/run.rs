@@ -35,6 +35,7 @@ pub fn run() -> Result<()> {
         "settings" => rig.act(Action::Hub(Show(Panel::Settings)))?,
         "recovery" => rig.act(Action::Hub(Show(Panel::Recovery)))?,
         "practice" => rig.act(Action::Practice)?,
+        "tuner" => rig.act(Action::Tuner)?,
         page @ ("match" | "usb" | "listen" | "blind") => {
             use rig::{Cue, MatchMode};
             rig.act(Action::Stage(Cue::Compare))?;

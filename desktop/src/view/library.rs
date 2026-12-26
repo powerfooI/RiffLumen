@@ -265,6 +265,9 @@ impl Studio {
                 )
             }
         };
+        // Blind listening should not single out the active tone in the library.
+        let selected = selected
+            && !(r.page == Page::ToneMatch && r.listening().is_some_and(|l| l.open && l.blind));
         let starred = r.shelf.favorites().contains(entry);
         let weight = if selected {
             gpui::FontWeight::SEMIBOLD
@@ -438,7 +441,16 @@ impl Studio {
                     .child(
                         row()
                             .gap_2()
-                            .child(mono(format!("{:02}", r.entries.len()), 12., SOFT))
+                            .child(
+                                if r.loading()
+                                    && !r.page.shows_preset_heading()
+                                    && r.page != Page::ToneMatch
+                                {
+                                    mono(r.text("Loading…", "加载中…"), 12., GOLD)
+                                } else {
+                                    mono(format!("{:02}", r.entries.len()), 12., SOFT)
+                                },
+                            )
                             .child(
                                 button(
                                     "reload",

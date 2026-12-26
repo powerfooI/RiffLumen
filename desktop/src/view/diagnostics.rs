@@ -140,7 +140,8 @@ impl Studio {
                                 r.text("Gain staging", "增益设置"),
                                 MINT,
                             ))
-                            .child(mono("PRESET", 11., GOLD)),
+                            .gap_2()
+                            .child(self.tone_context(r.text("Preset", "预设"))),
                     )
                     .child(self.gain_slider(Global::Input, cx))
                     .child(self.gain_slider(Global::Level, cx))

@@ -86,6 +86,8 @@ _A fresh library opens on STRIKE. Start monitoring at the top right and adjust l
 | Signal chain | Each card is an effect. Select the card to see its controls below. Click the small light at the top right of the card to switch it on or off. |
 | Footer | Check LIVE at the left, meters in the middle and Master at the right. Press **F4** for studio settings and instrument profiles. |
 
+The preset name, Undo and Save appear above the signal chain while you edit a sound. Tuner, Studio and Practice hide that bar. To check your recording tone, start monitoring and look under Recorder in Practice. During blind listening, the library also hides the selection highlight.
+
 > **Back to the board**　Press Esc to close menus and panels one at a time. The app can restore your previous sound. Monitoring always starts off.
 
 [Back to contents](#contents)
@@ -130,7 +132,7 @@ _With CLEAN selected, the IN, OUT and POST meters follow your playing. The gray 
 
 _A2 is the open fifth string on a guitar in standard tuning. At about 110 Hz the indicator sits inside the green zone._
 
-1. Keep **LIVE** on. Click **Tuner** or press **T**. For silent tuning, press **M**. The tuner reads the dry instrument before the effects and uses A4 = 440 Hz.
+1. Keep **LIVE** on. Click **Tuner** or press **T**. The tuner measures the dry input and mutes the app output. Press **M** to toggle mute. Use the buttons beside A4 to adjust the reference from 430 to 450 Hz. Click the value to reset to 440 Hz.
 2. Start with the thickest string. Dampen the others, leave this one open and pluck once. Let the reading settle. Check the note and octave before looking at cents.
 
 | Standard tuning | Thickest to thinnest |
@@ -138,8 +140,9 @@ _A2 is the open fifth string on a guitar in standard tuning. At about 110 Hz the
 | Six-string guitar | 6 E2&emsp;5 A2&emsp;4 D3&emsp;3 G3&emsp;2 B3&emsp;1 E4 |
 | Four-string bass | 4 E1&emsp;3 A1&emsp;2 D2&emsp;1 G2 |
 
-3. **Negative, left** means flat. Tighten slightly. **Positive, right** means sharp. Loosen slightly. Pluck again after each small change. The center turns green within ±3 cents.
-4. Check all strings a second time. Press **T** to return to the effects. If you muted the app, press **M** again.
+3. **Auto** follows the nearest chromatic note. To lock a target, choose Standard, Drop D, DADGAD or Bass and click a string or press its number. For example, choose Drop D and press **6** to lock onto D2. Press **0** to return to Auto.
+4. **Negative, left** means flat. Tighten slightly. **Positive, right** means sharp. Loosen slightly. Pluck again after each small change. The center turns green within ±3 cents.
+5. Check all strings a second time. Press **T** to return to the effects and restore the previous mute setting.
 
 > **Right letter, wrong number**　Check the octave. If the target is A2 and the tuner reads A3, check for a harmonic or another ringing string before tightening any further.
 

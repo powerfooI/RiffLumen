@@ -124,11 +124,11 @@ impl Studio {
             MatchMode::Reference => r.text("Drive, EQ and level", "输入增益、均衡与电平"),
             MatchMode::Usb => r.text("In memory only", "只在内存分析，不保存录音"),
         };
-        row().justify_between().child(modes).child(label(
-            info,
-            12.,
-            if rejected { GOLD } else { DIM },
-        ))
+        row()
+            .gap_3()
+            .child(modes.flex_shrink_0())
+            .child(self.tone_context(r.text("Target", "匹配对象")).flex_1())
+            .child(label(info, 12., if rejected { GOLD } else { DIM }))
     }
 
     fn usb_sources(&self, short: bool, cx: &mut Context<Self>) -> Div {
@@ -565,18 +565,6 @@ impl Studio {
                     .items_center()
                     .justify_center()
                     .gap_3()
-                    .child(
-                        ui::name(
-                            format!(
-                                "{}   /   {}",
-                                if side_b { "B" } else { "A" },
-                                r.session.board().name
-                            ),
-                            15.,
-                            GOLD,
-                        )
-                        .font_family(MONO_FONT),
-                    )
                     .child(strong(
                         if r.loading() {
                             r.text("Analyzing…", "正在分析…")

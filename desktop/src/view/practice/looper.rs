@@ -312,6 +312,9 @@ impl Studio {
                     ),
             )
             .child(options)
+            .when(live, |v| {
+                v.child(self.tone_context(r.text("Live tone", "现场音色")))
+            })
             .child(label(note, 12., DIM).truncate())
     }
 
