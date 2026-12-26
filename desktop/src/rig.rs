@@ -399,7 +399,20 @@ impl Rig {
         });
     }
 
+    pub fn back_page(&self) -> Page {
+        match self.page {
+            Page::ToneMatch => Page::Compare,
+            Page::Hub(Panel::Mixer) if self.hub.mixer_from_projects => Page::Hub(Panel::Projects),
+            Page::Hub(panel) if panel.is_practice() => Page::Practice,
+            _ => Page::Parameters,
+        }
+    }
+
     fn set_page(&mut self, page: Page) {
+        // Rendering another version can reselect a take inside the same mixer.
+        if page == Page::Hub(Panel::Mixer) && self.page != page {
+            self.hub.mixer_from_projects = self.page == Page::Hub(Panel::Projects);
+        }
         if page != Page::Practice {
             self.hub.ladder = None;
         }
@@ -800,16 +813,11 @@ impl Rig {
                 session.set_locks(locks)?;
                 self.calibration = Calibration::Idle;
             }
-            StudioSettings => self.set_page(
-                if matches!(
-                    self.page,
-                    Page::Locks | Page::Audio | Page::Instruments | Page::Hub(_)
-                ) {
-                    Page::Parameters
-                } else {
-                    Page::Hub(Panel::Settings)
-                },
-            ),
+            StudioSettings => self.set_page(match self.page {
+                Page::Locks | Page::Audio | Page::Instruments => Page::Parameters,
+                Page::Hub(panel) if !panel.is_practice() => Page::Parameters,
+                _ => Page::Hub(Panel::Settings),
+            }),
             Audio => {
                 self.proposed = session.format();
                 self.set_page(Page::Audio);
@@ -937,8 +945,7 @@ impl Rig {
             Slots => self.slots()?,
             ReadSlot(n) => self.read_slot(n)?,
             WriteSlot(n) => self.write_slot(n, false)?,
-            Back if self.page == Page::ToneMatch => self.set_page(Page::Compare),
-            Back => self.set_page(Page::Parameters),
+            Back => self.set_page(self.back_page()),
             Open(i) => self.open_entry(i)?,
             Favorite => {
                 if let Some(entry) = self.entry() {

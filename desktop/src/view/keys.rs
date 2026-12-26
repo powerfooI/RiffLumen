@@ -165,11 +165,12 @@ impl Studio {
                             }),
                         )
                         .child(div().w(px(1.)).h(px(16.)).bg(rgb(EDGE)))
-                        .child(button(
+                        .child(self.toolbar_button(
                             "keys-close",
-                            ui::shortcut(r.text("Close", "关闭"), "Esc"),
-                            DIM,
+                            Icon::Close,
                             Action::Help,
+                            r.text("Close", "关闭"),
+                            Some("Esc"),
                             cx,
                         )),
                 )

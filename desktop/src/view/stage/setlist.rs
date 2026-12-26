@@ -70,19 +70,15 @@ impl Studio {
         let n = list.len();
         let i = r.stage.song;
         let idle = !r.loading();
-        let head = head
-            .child(mono(format!("{n:02} / {MAX_SONGS}"), 12., SOFT))
-            .child(
-                action_button(
-                    "add-song",
-                    Icon::Plus.shortcut(r.text("Add current", "添加当前音色"), "W"),
-                    GOLD,
-                    Action::Stage(Cue::Append),
-                    idle && n < MAX_SONGS,
-                    cx,
-                )
-                .bg(rgb(WARM)),
-            );
+        let add = action_button(
+            "add-song",
+            Icon::Plus.shortcut(r.text("Add current tone", "添加当前音色"), "W"),
+            GOLD,
+            Action::Stage(Cue::Append),
+            idle && n < MAX_SONGS,
+            cx,
+        )
+        .bg(rgb(WARM));
         let Some(board) = list.get(i) else {
             return (
                 head,
@@ -103,19 +99,16 @@ impl Studio {
                         14.,
                         DIM,
                     ))
-                    .child(button(
-                        "first-song",
-                        ui::shortcut(r.text("Add current tone", "添加当前音色"), "W"),
-                        GOLD,
-                        Action::Stage(Cue::Append),
-                        cx,
-                    )),
+                    .child(add),
                 r.text(
                     "Each entry stores a snapshot of the complete tone and its scenes.",
                     "每个曲目都会保存整套音色和场景的快照。",
                 ),
             );
         };
+        let head = head
+            .child(mono(format!("{n:02} / {MAX_SONGS}"), 12., SOFT))
+            .child(add);
         let total = board.scenes.iter().flatten().count();
         let order = panel(false, EDGE)
             .gap_3()

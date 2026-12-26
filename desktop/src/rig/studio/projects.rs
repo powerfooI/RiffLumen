@@ -63,7 +63,7 @@ impl Rig {
     fn available_name(&self, text: &str) -> Result<String> {
         let value = name(text)?;
         if self.hub.prefs.projects.iter().any(|p| p.name == value) {
-            return Err(self.text("Name already used", "项目名称已存在").into());
+            return Err(self.text("Name already used", "存档名称已存在").into());
         }
         Ok(value)
     }
@@ -122,7 +122,7 @@ impl Rig {
         let i = self.hub.project.ok_or("No active project")?;
         let next = self.project_snapshot(self.hub.prefs.projects[i].name.clone())?;
         self.save_studio(|p| p.projects[i] = next)?;
-        self.message = self.text("Project saved", "已更新项目").into();
+        self.message = self.text("Project saved", "已更新存档").into();
         Ok(())
     }
     pub(super) fn recall_project(&mut self, i: usize) -> Result<()> {

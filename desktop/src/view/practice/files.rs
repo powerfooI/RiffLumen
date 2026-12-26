@@ -477,23 +477,13 @@ impl Studio {
             .gap_3()
             .child(
                 row()
-                    .justify_between()
+                    .gap_1()
                     .child(ui::heading(
                         Icon::Library,
                         r.text("Practice", "练习室"),
                         BLUE,
                     ))
-                    .child(
-                        button(
-                            "projects",
-                            r.text("Projects", "项目"),
-                            if r.hub.project.is_some() { GOLD } else { BLUE },
-                            Action::Hub(Command::Show(HubPanel::Projects)),
-                            cx,
-                        )
-                        .h(px(26.))
-                        .px_2(),
-                    )
+                    .child(div().flex_1())
                     .child(
                         ui::button(
                             "refresh",
@@ -504,30 +494,58 @@ impl Studio {
                         )
                         .size(px(28.))
                         .bg(gpui::transparent_black())
-                        .tooltip(ui::tooltip(r.text("Refresh", "刷新"))),
-                    ),
-            )
-            .child(tabs)
-            .when(takes || !r.hub.interrupted.is_empty(), |v| {
-                let n = r.hub.interrupted.len();
-                let title = if n == 0 {
-                    r.text("Recovery & trash", "录音恢复与回收站").to_owned()
-                } else {
-                    format!(
-                        "{}  ({n})",
-                        r.text("Interrupted takes", "录音中断，点击恢复")
+                        .when(self.show_hints(), |v| {
+                            v.tooltip(ui::tooltip(r.text("Refresh", "刷新")))
+                        }),
                     )
-                };
+                    .child(self.more_button(More::Practice, cx))
+                    .child(toolbar_divider())
+                    .child(self.toolbar_button(
+                        "close-practice",
+                        Icon::Close,
+                        Action::Back,
+                        r.text("Close practice", "关闭练习室"),
+                        Some("Esc"),
+                        cx,
+                    )),
+            )
+            .when_some(r.hub.project_name(), |v, name| {
+                v.child(
+                    button(
+                        "projects",
+                        Icon::Folder,
+                        GOLD,
+                        Action::Hub(Command::Show(HubPanel::Projects)),
+                        cx,
+                    )
+                    .w_full()
+                    .h(px(26.))
+                    .px_2()
+                    .child(ui::name(name.to_owned(), 12., FG).flex_1())
+                    .child(Icon::Right.draw(DIM))
+                    .when(self.show_hints(), |v| {
+                        v.tooltip(ui::tooltip(name.to_owned()))
+                    }),
+                )
+            })
+            .child(tabs)
+            .when(!r.hub.interrupted.is_empty(), |v| {
+                let n = r.hub.interrupted.len();
+                let title = format!(
+                    "{}  ({n})",
+                    r.text("Interrupted takes", "录音中断，点击恢复")
+                );
                 v.child(
                     button(
                         "show-recovery",
-                        title,
-                        if n == 0 { DIM } else { GOLD },
+                        Icon::Right.after(title),
+                        GOLD,
                         Action::Hub(Command::Show(HubPanel::Recovery)),
                         cx,
                     )
-                    .h(px(26.))
-                    .w_full(),
+                    .h(px(28.))
+                    .px_2()
+                    .justify_between(),
                 )
             })
             .when(!takes && !files.items.is_empty(), |v| {

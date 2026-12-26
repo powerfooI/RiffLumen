@@ -17,6 +17,7 @@ impl Studio {
             .justify_between()
             .child(
                 row()
+                    .h(px(20.))
                     .justify_between()
                     .child(
                         row()
@@ -102,12 +103,17 @@ impl Studio {
                     .rounded_lg()
                     .gap_2()
                     .child(ui::emblem(Icon::Plus, tint))
-                    .child(label(
-                        r.text("Store current tone", "存入当前音色"),
-                        13.,
-                        DIM,
-                    ))
-                    .when(selected, |v| v.child(ui::keycap("W")))
+                    .child(
+                        row()
+                            .h(px(20.))
+                            .gap_2()
+                            .child(label(
+                                r.text("Store current tone", "存入当前音色"),
+                                13.,
+                                DIM,
+                            ))
+                            .when(selected, |v| v.child(ui::keycap("W"))),
+                    )
                     .id(("empty-store", i))
                     .when(!r.loading(), |v| {
                         v.cursor_pointer()
@@ -212,14 +218,16 @@ impl Studio {
                 MINT,
                 cx.listener(|s, _, _, cx| s.apply(Action::Stage(Cue::Trails), cx)),
             ))
-            .child(action_button(
-                "seed",
-                ui::shortcut(r.text("Create 3 scenes", "创建三场景"), "D"),
-                GOLD,
-                Action::Stage(Cue::Seed),
-                empty && !r.loading(),
-                cx,
-            ));
+            .when(empty, |h| {
+                h.child(action_button(
+                    "seed",
+                    ui::shortcut(r.text("Create 3 scenes", "创建三场景"), "D"),
+                    GOLD,
+                    Action::Stage(Cue::Seed),
+                    !r.loading(),
+                    cx,
+                ))
+            });
         let body = div().flex().flex_row().flex_1().min_h_0().gap_3().children(
             (0..SCENES)
                 .map(|i| self.scene_card(i, short, cx))
