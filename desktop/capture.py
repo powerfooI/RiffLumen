@@ -52,8 +52,11 @@ def instrument(gpui):
     # GPUI 0.2.2 has no public macOS offscreen readback. Change only a copy of
     # the locked crate and fail closed on drift. Never touch the Cargo registry.
     window = gpui / "src/window.rs"
-    window.write_text(replace(window.read_text(), "    fn present(&self) {", None,
-                              "    /// Present this review frame.\n    pub fn present(&self) {"))
+    code = replace(window.read_text(), "    fn present(&self) {", None,
+                   "    /// Present this review frame.\n    pub fn present(&self) {")
+    # Metal readback excludes AppKit's window buttons. Use the fullscreen
+    # layout at the requested capture size so neither header reserves their space.
+    window.write_text(replace(code, "self.platform_window.is_fullscreen()", None, "true"))
     metal = gpui / "src/platform/mac/metal_renderer.rs"
     code = replace(metal.read_text(), "let drawable = if let Some(drawable) = layer.next_drawable()",
                    "loop {", """
