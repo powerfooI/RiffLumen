@@ -10,7 +10,7 @@ use rifflumen::{
     tone_match::{self, Comparison, Distance, ListeningSet},
     Format, Result,
 };
-use rifflumen_lab::archive::{self, Manifest, Origin};
+use rifflumen_lab::archive::{self, Manifest, Origin, Pair};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
@@ -24,12 +24,20 @@ struct Case {
     offset_frames: Option<isize>,
 }
 
+pub(crate) struct Trial {
+    pub id: String,
+    pub pair: Pair,
+    pub original: Preset,
+    pub candidate: Preset,
+    pub offset_frames: Option<isize>,
+}
+
 #[derive(Serialize, Deserialize)]
-struct Row {
+pub(crate) struct Row {
     audio: Manifest,
-    fixed: Comparison,
+    pub fixed: Comparison,
     timing: [Timing; 2],
-    changes: Vec<String>,
+    pub changes: Vec<String>,
     prior: Option<Distance>,
 }
 #[derive(Serialize, Deserialize)]
@@ -127,7 +135,35 @@ pub fn run(input: &Path, out: &Path, options: &[String]) -> Result<()> {
     }
     let cases: Vec<Case> = serde_json::from_slice(&fs::read(input)?)?;
     let root = input.parent().ok_or("Missing bank directory")?;
-    if cases.is_empty() {
+    let trials = cases.into_iter().map(|case| {
+        Ok(Trial {
+            id: case.id,
+            pair: archive::load(&root.join(case.pair))?,
+            original: board(root, &case.original)?,
+            candidate: board(root, &case.candidate)?,
+            offset_frames: case.offset_frames,
+        })
+    });
+    evaluate(trials, out, audition, baseline).map(|_| ())
+}
+
+/// Review a frozen candidate in memory before deciding whether to save a preset.
+pub(crate) fn review(trial: Trial, out: &Path, listen: bool) -> Result<Row> {
+    let report = evaluate(std::iter::once(Ok(trial)), out, listen, None)?;
+    report
+        .rows
+        .into_values()
+        .next()
+        .ok_or_else(|| "Missing review result".into())
+}
+
+fn evaluate(
+    cases: impl ExactSizeIterator<Item = Result<Trial>>,
+    out: &Path,
+    audition: bool,
+    baseline: Option<Report>,
+) -> Result<Report> {
+    if cases.len() == 0 {
         return Err("Empty reference bank".into());
     }
     let mut result = Report {
@@ -143,11 +179,12 @@ pub fn run(input: &Path, out: &Path, options: &[String]) -> Result<()> {
     archive::create_dir(out)?;
     let mut html=String::from("<h1>Reference check</h1><p>Same DI and alignment for both renders. Smaller absolute errors are better. All units in dB except loudness (LU). A dash means insufficient evidence.</p>");
     let mut failed = false;
-    for (n, case) in cases.iter().enumerate() {
+    for (n, case) in cases.enumerate() {
+        let case = case?;
         if result.rows.contains_key(&case.id) || case.id.trim().is_empty() {
             return Err("Duplicate or empty reference ID".into());
         }
-        let pair = archive::load(&root.join(&case.pair))?;
+        let pair = case.pair;
         let format = Format {
             rate: pair.meta.rate,
             size: result.block,
@@ -170,8 +207,7 @@ pub fn run(input: &Path, out: &Path, options: &[String]) -> Result<()> {
         let len = dry.len();
         dry.resize(len.next_multiple_of(format.size), [0.; 2]);
         let budget = 1e6 * format.size as f64 / format.rate as f64;
-        let render =
-            |name: &str| bench::process(&case.id, &board(root, name)?, format, &dry, budget);
+        let render = |rig: &Preset| bench::process(&case.id, rig, format, &dry, budget);
         let (x, t0) = render(&case.original)?;
         let (y, t1) = render(&case.candidate)?;
         let anchor = earlier
@@ -261,7 +297,7 @@ pub fn run(input: &Path, out: &Path, options: &[String]) -> Result<()> {
     if failed && baseline.is_some() {
         return Err("Reference regression. Review report.json".into());
     }
-    Ok(())
+    Ok(result)
 }
 
 #[cfg(test)]

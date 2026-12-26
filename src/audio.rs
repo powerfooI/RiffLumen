@@ -313,8 +313,16 @@ impl Input {
         self.window.inspect(&ctl.calibration, samples, channels);
         let frames = samples.chunks_exact(channels);
         let len = frames.len() as f32;
+        let reamp = matches!(&ctl.probe, Some(TestOutput::Reamp(_)));
         for (i, frame) in frames.enumerate() {
-            self.block[self.filled] = [route.read(frame, (i + 1) as f32 / len); 2];
+            // Reamp uses a fixed route. Preserve invalid returns for the
+            // capture's overload stop instead of concealing them as silence.
+            let sample = if reamp {
+                frame.get(route.to).copied().unwrap_or(f32::NAN)
+            } else {
+                route.read(frame, (i + 1) as f32 / len)
+            };
+            self.block[self.filled] = [sample; 2];
             self.filled += 1;
             if self.filled == self.block.len() {
                 self.filled = 0;
@@ -386,6 +394,13 @@ trait Sink: Send + 'static {
 impl Sink for Output {
     fn play(&mut self, data: &mut [f32], channels: usize, route: Route, ctl: &Controls) {
         data.fill(0.);
+        // A stopped reamp must also silence any sends already in the FIFO.
+        if let Some(TestOutput::Reamp(p)) = &ctl.probe {
+            if p.stopped() || ctl.failed.load(Relaxed) || ctl.xruns.load(Relaxed) > 0 {
+                p.stop();
+                return;
+            }
+        }
         let Ok(block) = self.rx.read_chunk(data.len() / channels) else {
             if self.running {
                 ctl.underflows.fetch_add(1, Relaxed);
@@ -437,7 +452,12 @@ impl Status {
                 ctl.xruns.fetch_add(1, Relaxed);
             }
             cpal::ErrorKind::RealtimeDenied => {}
-            _ => status.failed.store(true, Relaxed),
+            _ => {
+                if let Some(TestOutput::Reamp(p)) = &ctl.probe {
+                    p.stop();
+                }
+                status.failed.store(true, Relaxed);
+            }
         }
     }
 

@@ -21,10 +21,41 @@ const HELP: &str = "RiffLumen Lab / DSP and capture tools
     BANK is an array of {id, pair, original, candidate, offset_frames?} relative to BANK.json.
     Choose preset.json, model.nam, strike, strike-amp, strike-drive or strike-picks.
     Without --listen, saves measurements only. A baseline enables strict regression checks.
+  modules-demo NEW_DIR
+    Create a synthetic serial rig, isolated fit/check pairs and a starter plan.json.
+  modules PLAN.json NEW_DIR [--python /absolute/venv/bin/python | --reuse PREVIOUS_DIR] [--epochs N] [--listen]
+    Plan paths are relative to the plan. Use one-based lane A slots and separate mono pairs.
+    Disable every other effect on isolated captures. Keep the complete stereo chain for chain_check.
+    Optional picking_check uses a separate soft/hard performance with the same measured offset.
+    With serial_fit and serial_check, refine the amp through the frozen drive and cabinet.
+    Match the amp fit duration. Use an independent serial check. Only fit probes go to Python.
+    Optional reamp {input_db, level_db} sets total gain into the drive and preset output in dB.
+    Set delay_frames to 0 for already aligned reamp takes. Cabinet-only plans need no Python.
+    --reuse rechecks previously accepted drive/amp models on the same fitting data without training.
+    The reviewed preset is saved only after independent stage and full-chain checks pass.
   demo NEW_DIR
-  reamp EXACT_INTERFACE SEND RETURN NEW_DIR --arm-isolated-send
+  capture preflight EXACT_INTERFACE SEND RETURN
+  capture diagnose EXACT_INTERFACE SEND RETURN --arm-isolated-send
+    Sends one 3 s bypass probe including silence. Prints measurements without writing any files.
+  capture session NEW_DIR EXACT_INTERFACE SEND RETURN --arm-isolated-send
+    Keeps a single stream open, silent between commands. Confirm each patch in a terminal.
+    Use bypass, drive, amp, cab, chain (the three together), verify (bypass again), then quit.
+  capture take NEW_DIR bypass EXACT_INTERFACE SEND RETURN --arm-isolated-send
+  capture take DIR drive|amp|cab EXACT_INTERFACE SEND RETURN --arm-isolated-send
+    STRIKE scene 1. Preflight only inspects device settings. Each armed take sends bounded
+    probes and measures one mono return. Requires --features reference and a dedicated 48 kHz
+    path (one-based, SEND >= 3). Disconnect speakers and headphones, disable monitoring.
+    Use a temporary patch. Bypass all effects first, then enable ONLY the requested stage.
+    Keep routing and levels fixed. Bypass stores measurements only. Stages save local WAV pairs.
+  capture status DIR
+  capture plan DIR CHAIN_PAIR [PICKING_PAIR] [--cab-only]
+    Offline. Use separate full-chain performances. Pass the resulting plan.json or cab-plan.json
+    to modules. No training, preset changes or playback during plan creation.
+  reamp EXACT_INTERFACE SEND RETURN NEW_DIR --arm-isolated-send [--transport-frames N] [--dynamic-probe]
     Requires the reference feature. Plays a test signal. Use only a dedicated 48 kHz reamp send
     with monitoring off. Channels start at 1. Records the selected mono return locally.
+    For isolated drives and amps, --dynamic-probe adds stepped sweeps at the same peak limit.
+    For cabinets, supply measured bypass latency to retain the direct arrival before the peak.
   train FIT_PAIR CHECK_PAIR ORIGINAL NEW_DIR --python /absolute/venv/bin/python [--epochs N] [--delay FRAMES] [--listen]
     Local mono training uses the left return. Install neural-amp-modeler==0.13.0 in the isolated environment.
     Use a different take for CHECK_PAIR. The model remains experimental until reviewed.
@@ -37,7 +68,7 @@ const HELP: &str = "RiffLumen Lab / DSP and capture tools
   compare REFERENCE.wav CANDIDATE.wav NEW_DIR [--offset FRAMES] [--tone HZ]
 
 Offset is positive when the candidate starts late. Use --tone only with a steady sine.
-Choose a new output directory. Only the explicitly armed reamp command opens devices.";
+Choose a new output directory. Only explicitly armed reamp, capture diagnose, session and take open audio streams.";
 
 fn write_wave(path: &Path, samples: impl IntoIterator<Item = Frame>, rate: u32) -> Result<()> {
     let mut out = hound::WavWriter::new(
@@ -74,12 +105,15 @@ fn probe(out: &Path) -> Result<()> {
 
 fn run(args: &[String]) -> Result<()> {
     match args {
+        [cmd, opts @ ..] if cmd == "capture" => excite::session::run(opts)?,
         #[cfg(feature = "reference")]
         [cmd, opts @ ..] if cmd == "reamp" => excite::device(opts)?,
         #[cfg(not(feature = "reference"))]
         [cmd, ..] if cmd == "reamp" => {
             return Err("Build rifflumen-lab with --features reference to enable device I/O".into())
         }
+        [cmd, out] if cmd == "modules-demo" => train::modules::demo(out.as_ref())?,
+        [cmd, opts @ ..] if cmd == "modules" => train::modules::run(opts)?,
         [cmd, out] if cmd == "demo" => excite::demo(out.as_ref())?,
         [cmd, options @ ..] if cmd == "train" => train::run(options)?,
         [] => println!("{HELP}"),

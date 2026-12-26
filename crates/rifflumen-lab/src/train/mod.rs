@@ -1,5 +1,6 @@
 //! Run an isolated local trainer. The Python process sees only the fit pair.
 //! Keep the independent test recording on the Rust side of this boundary.
+pub(crate) mod modules;
 use crate::verify;
 use rifflumen::{tone_match, Format, Frame, Rack, Result};
 use rifflumen_lab::archive::{self, Pair};
@@ -12,11 +13,67 @@ use std::{
 
 const WORKER: &str = include_str!("worker.py");
 
+// Reamp runs can apply different gain reductions to the exact same sweep.
+// An inverted or scaled copy is still the same input, even with a new hash.
+fn scaled_copy(x: &[Frame], y: &[Frame]) -> bool {
+    if x.len() != y.len() {
+        return false;
+    }
+    let (mut xx, mut yy, mut xy) = (0., 0., 0.);
+    for (a, b) in x.iter().zip(y) {
+        let (a, b) = (f64::from(a[0]), f64::from(b[0]));
+        xx += a * a;
+        yy += b * b;
+        xy += a * b;
+    }
+    xx * yy > 0. && xy * xy >= 0.999999 * xx * yy
+}
+
+// Re-exporting a take with a different lead-in or duration must not turn
+// it into independent material. Match active quarter-second passages at
+// local peaks, using a few samples to skip unrelated peaks cheaply.
+fn same_probe(x: &[Frame], y: &[Frame], rate: usize) -> bool {
+    if scaled_copy(x, y) {
+        return true;
+    }
+    fn passages(data: &[Frame], half: usize) -> Vec<&[Frame]> {
+        data.chunks_exact(half)
+            .enumerate()
+            .filter_map(|(i, chunk)| {
+                let (j, peak) = chunk
+                    .iter()
+                    .enumerate()
+                    .max_by(|a, b| a.1[0].abs().total_cmp(&b.1[0].abs()))?;
+                let pos = i * half + j;
+                if peak[0].abs() < 1e-4 || pos < half {
+                    return None;
+                }
+                data.get(pos - half..pos + half)
+            })
+            .collect()
+    }
+    let half = rate / 8;
+    let a = passages(x, half);
+    let b = passages(y, half);
+    a.iter().any(|p| {
+        b.iter().any(|q| {
+            let ratio = p[half][0] / q[half][0];
+            [half / 2, half - 5, half + 7, half + half / 2]
+                .iter()
+                .all(|&i| (p[i][0] - q[i][0] * ratio).abs() < p[half][0].abs() * 0.001)
+                && scaled_copy(p, q)
+        })
+    })
+}
+
 fn separate(a: &Pair, b: &Pair) -> Result<()> {
     if a.meta.rate != b.meta.rate {
         return Err("Use the same rate for both captures".into());
     }
-    if a.meta.sha256 == b.meta.sha256 || a.dry == b.dry || a.target == b.target {
+    if a.meta.sha256 == b.meta.sha256
+        || same_probe(&a.dry, &b.dry, a.meta.rate as usize)
+        || a.target == b.target
+    {
         return Err("Choose an independent validation performance".into());
     }
     Ok(())
@@ -103,7 +160,19 @@ fn review_anchor(fit: &Pair, board: &rifflumen::preset::Preset) -> Result<isize>
     Ok(offset)
 }
 
-fn python(executable: &Path, out: &Path, rate: u32, epochs: usize, data: Vec<Frame>) -> Result<()> {
+struct SerialFit {
+    driven: Vec<Frame>,
+    ir: Vec<f32>,
+}
+
+fn python(
+    executable: &Path,
+    out: &Path,
+    rate: u32,
+    epochs: usize,
+    data: Vec<Frame>,
+    serial: Option<SerialFit>,
+) -> Result<()> {
     let mut proc = Command::new(executable)
         .args([
             "-I",
@@ -112,6 +181,8 @@ fn python(executable: &Path, out: &Path, rate: u32, epochs: usize, data: Vec<Fra
             WORKER,
             &epochs.to_string(),
             &rate.to_string(),
+            &data.len().to_string(),
+            &serial.as_ref().map_or(0, |s| s.ir.len()).to_string(),
         ])
         .env("MPLBACKEND", "Agg")
         .env("HF_HUB_OFFLINE", "1")
@@ -120,8 +191,15 @@ fn python(executable: &Path, out: &Path, rate: u32, epochs: usize, data: Vec<Fra
         .spawn()?;
     let sent = (|| -> std::io::Result<()> {
         let mut w = BufWriter::new(proc.stdin.take().unwrap());
-        for frame in data {
-            for v in frame {
+        for v in data.into_iter().flatten() {
+            w.write_all(&v.to_le_bytes())?;
+        }
+        if let Some(serial) = serial {
+            for v in serial
+                .ir
+                .into_iter()
+                .chain(serial.driven.into_iter().flatten())
+            {
                 w.write_all(&v.to_le_bytes())?;
             }
         }
@@ -173,19 +251,22 @@ fn parity(out: &Path, rate: u32) -> Result<f32> {
     Ok(error)
 }
 
-// Error-to-signal energy on the held-out performance. Do not refit
-// gain, polarity, or latency against these samples.
-fn external_esr(pair: &Pair, model: &Path, lag: isize) -> Result<f64> {
-    let format = Format {
-        rate: pair.meta.rate,
-        size: 128,
-    };
-    let mut rack = Rack::prepare(&verify::board(model, "model.nam")?, format)?;
-    let mut actual = pair.dry.clone();
+fn render(board: &rifflumen::preset::Preset, rate: u32, dry: &[Frame]) -> Result<Vec<Frame>> {
+    let format = Format { rate, size: 128 };
+    let mut rack = Rack::prepare(board, format)?;
+    let mut actual = dry.to_vec();
     actual.resize(actual.len().next_multiple_of(format.size), [0.; 2]);
     for block in actual.chunks_exact_mut(format.size) {
         rack.process(block)
     }
+    actual.truncate(dry.len());
+    Ok(actual)
+}
+
+// Error-to-signal energy on the held-out performance. Do not refit
+// gain, polarity, or latency against these samples.
+fn external_esr(pair: &Pair, board: &rifflumen::preset::Preset, lag: isize) -> Result<f64> {
+    let actual = render(board, pair.meta.rate, &pair.dry)?;
     let mut residual = 0f64;
     let mut energy = 0f64;
     for (x, y) in actual[lag.min(0).unsigned_abs()..pair.dry.len()]
@@ -238,14 +319,15 @@ pub fn run(args: &[String]) -> Result<()> {
     archive::create_dir(root)?;
     let stage = root.join("work");
     archive::create_dir(&stage)?;
-    python(interpreter, &stage, fit.meta.rate, epochs, payload)?;
+    python(interpreter, &stage, fit.meta.rate, epochs, payload, None)?;
     let max_error = parity(&stage, fit.meta.rate)?;
     let mut details: serde_json::Value =
         serde_json::from_slice(&fs::read(stage.join("training.json"))?)?;
     details["max_export_error"] = max_error.into();
     details["latency_frames"] = lag.into();
     details["review_offset_frames"] = anchor.into();
-    details["independent_esr"] = external_esr(&check, &stage, lag)?.into();
+    details["independent_esr"] =
+        external_esr(&check, &verify::board(&stage, "model.nam")?, lag)?.into();
     details["train_sha256"] = fit.meta.sha256.into();
     details["test_sha256"] = check.meta.sha256.into();
     details["return_channel"] = "left".into();
@@ -281,6 +363,24 @@ pub fn run(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trimmed_shifted_and_partially_reused_probes_are_not_independent() {
+        let fit = crate::excite::signal(false);
+        let mut check = crate::excite::signal(true);
+        assert!(!same_probe(&fit, &check, 48000));
+        let mut excerpt = fit[5019..110321].to_vec();
+        excerpt.iter_mut().flatten().for_each(|x| *x *= -0.37);
+        assert!(same_probe(&fit, &excerpt, 48000));
+        check[30373..30373 + 48000].copy_from_slice(&excerpt[..48000]);
+        assert!(same_probe(&check, &fit, 48000));
+        assert!(same_probe(
+            &fit,
+            &crate::excite::dynamic_signal(false),
+            48000
+        ));
+        check[30373..30373 + 48000].fill([0.; 2]);
+        assert!(!same_probe(&fit, &check, 48000));
+    }
     #[test]
     fn delay_vote_rejects_ambiguous_and_ignores_one_loud_outlier() -> Result<()> {
         let x = crate::excite::signal(true);

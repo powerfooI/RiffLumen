@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{fs, io::BufWriter, path::Path};
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Origin {
     Device,
@@ -13,7 +13,7 @@ pub enum Origin {
     Synthetic,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Manifest {
     version: u8,
     pub origin: Origin,
@@ -39,14 +39,23 @@ pub fn create_dir(path: &Path) -> Result<()> {
 }
 
 pub fn write(path: &Path, rate: u32, signal: &[Frame]) -> Result<()> {
+    write_samples(path, rate, 2, signal.as_flattened())
+}
+
+pub fn write_ir(path: &Path, rate: u32, taps: &[f32]) -> Result<()> {
+    // Store one filter so the runtime can convolve both channels in one FFT.
+    write_samples(path, rate, 1, taps)
+}
+
+fn write_samples(path: &Path, rate: u32, channels: u16, samples: &[f32]) -> Result<()> {
     let spec = hound::WavSpec {
-        channels: 2,
+        channels,
         sample_rate: rate,
         bits_per_sample: 32,
         sample_format: hound::SampleFormat::Float,
     };
     let mut f = hound::WavWriter::new(BufWriter::new(fs::File::create_new(path)?), spec)?;
-    for &x in signal.as_flattened() {
+    for &x in samples {
         f.write_sample(x)?;
     }
     f.finalize()?;
