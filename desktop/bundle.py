@@ -41,6 +41,7 @@ def build(gallery=False, destination=None):
     name = "RiffLumen UI" if gallery else "RiffLumen"
     package = "rifflumen-ui" if gallery else "rifflumen-desktop"
     version = next(p["version"] for p in metadata["packages"] if p["name"] == package)
+    numeric_version = version.partition("-")[0].partition("+")[0]
     target = Path(metadata["target_directory"])
     command = ["cargo", "build", "--locked", "--release", "-p", package]
     if gallery:
@@ -56,8 +57,9 @@ def build(gallery=False, destination=None):
         "CFBundleName": name,
         "CFBundleIdentifier": "org.rifflumen.gallery" if gallery else "org.rifflumen.desktop",
         "CFBundleExecutable": executable.name,
-        "CFBundleVersion": version,
-        "CFBundleShortVersionString": version,
+        "CFBundleVersion": numeric_version,
+        "CFBundleShortVersionString": numeric_version,
+        "RiffLumenVersion": version,
         "CFBundlePackageType": "APPL",
         "CFBundleDevelopmentRegion": "en",
         "NSHighResolutionCapable": True,

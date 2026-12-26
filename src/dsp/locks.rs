@@ -168,6 +168,7 @@ impl Rack {
         self.input = self.targets[0];
         for fx in self.paths.iter_mut().flatten() {
             fx.mix = u8::from(fx.on) as f32;
+            fx.motion = super::automation::Motion::new(fx.values);
         }
     }
 }
@@ -207,14 +208,17 @@ impl GlobalFx {
         ] {
             let values = locks.get(key);
             if let Some(v) = values {
-                fx.values[..3].copy_from_slice(&v.map(f32::from));
-                if !fx.on {
+                let mut values = fx.values;
+                values[..3].copy_from_slice(&v.map(f32::from));
+                fx.update(values, rate);
+                if initial || !fx.on {
                     fx.reset(rate);
                 }
             }
             fx.on = values.is_some();
             if initial {
                 fx.mix = u8::from(fx.on) as f32;
+                fx.motion = super::automation::Motion::new(fx.values);
             }
         }
     }

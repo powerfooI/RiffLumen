@@ -379,3 +379,46 @@ fn continuous_strike_needs_a_pause_for_tone_changes_but_not_level() -> Result<()
     assert_ne!(dry_rack.candidate, board);
     Ok(())
 }
+
+#[test]
+fn pick_loops_use_only_aligned_validation_attacks_and_share_full_take_gain() -> Result<()> {
+    let board = Preset::empty("Dynamic check");
+    let rate = FORMAT.rate as usize;
+    let mut dry = vec![[0.; 2]; rate * 5];
+    for i in 0..16 {
+        let start = rate / 10 + i * rate * 3 / 10;
+        let level = if i >= 10 && i % 2 == 0 { 0.02 } else { 0.1 };
+        for (j, x) in dry[start..start + rate / 5].iter_mut().enumerate() {
+            *x = [level * (j as f32 * (0.027 + i as f32 * 0.003)).sin(); 2];
+        }
+    }
+    let mut target = vec![[0.; 2]; 137];
+    target.extend(dry.iter().map(|x| x.map(|s| s * 0.5)));
+    let (report, clips) = review_reference(&board, FORMAT, Locks::default(), &dry, &target)?;
+    let picks = report
+        .validation
+        .as_ref()
+        .unwrap()
+        .picking
+        .as_ref()
+        .unwrap();
+    assert_eq!(picks.picks_per_group, 2);
+    assert!(picks.attack_delta_db.iter().all(|v| v.abs() < 0.01));
+    assert_eq!(clips.region(0), Some(0..clips.frames()));
+    assert!(clips.region(3).is_none());
+    let [soft, hard] = [1, 2].map(|i| {
+        let range = clips.region(i).unwrap();
+        assert!(range.start >= rate * 3 && range.end <= clips.frames());
+        range
+            .map(|j| clips.sample(1, j)[0].abs())
+            .fold(0., f32::max)
+    });
+    assert!((hard / soft - 5.).abs() < 0.02);
+    assert!(report.measurements(FORMAT.rate)["validation"]["picking"]["input_span_db"].is_number());
+    // Even a varied training section cannot produce evidence in a flat holdout.
+    dry.reverse();
+    let (report, clips) = review_reference(&board, FORMAT, Locks::default(), &dry, &dry)?;
+    assert!(report.validation.unwrap().picking.is_none());
+    assert!(clips.region(1).is_none());
+    Ok(())
+}

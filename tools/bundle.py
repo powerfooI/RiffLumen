@@ -23,6 +23,9 @@ def copy_licenses(destination):
 
 
 def apple_bundle(folder, library, ext, version):
+    # Cargo includes prerelease and build identifiers. Audio Units pack
+    # three numeric components, and the bundle uses the same numeric core.
+    version = version.partition("-")[0].partition("+")[0]
     bundle = folder / f"{NAME}.{ext}"
     executable = bundle / "Contents/MacOS" / NAME
     executable.parent.mkdir(parents=True, exist_ok=True)

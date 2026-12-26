@@ -47,7 +47,7 @@ def app_version(app):
     exe = app / "Contents/MacOS" / info["CFBundleExecutable"]
     if read("lipo", "-archs", exe) != "arm64":
         raise RuntimeError("Expected an Apple Silicon executable")
-    return info["CFBundleShortVersionString"]
+    return info.get("RiffLumenVersion", info["CFBundleShortVersionString"])
 
 
 def diskutil_images():

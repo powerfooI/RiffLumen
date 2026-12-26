@@ -3,14 +3,31 @@ mod assets;
 mod bench;
 mod calibrate;
 mod compare;
+mod excite;
+mod quality;
 mod report;
 mod suite;
+mod train;
+mod verify;
 
 use rifflumen::{practice::loudness, Frame, Result};
 use rifflumen_lab::signals;
 use std::{fs, path::Path};
 
-const HELP: &str = "RiffLumen Lab • offline audio tools
+const HELP: &str = "RiffLumen Lab / DSP and capture tools
+  quality NEW_DIR [--baseline baseline.json | --capture]
+  import DI.wav REFERENCE.wav NEW_PAIR_DIR
+  verify BANK.json NEW_DIR [--baseline report.json] [--listen]
+    BANK is an array of {id, pair, original, candidate, offset_frames?} relative to BANK.json.
+    Choose preset.json, model.nam, strike, strike-amp, strike-drive or strike-picks.
+    Without --listen, saves measurements only. A baseline enables strict regression checks.
+  demo NEW_DIR
+  reamp EXACT_INTERFACE SEND RETURN NEW_DIR --arm-isolated-send
+    Requires the reference feature. Plays a test signal. Use only a dedicated 48 kHz reamp send
+    with monitoring off. Channels start at 1. Records the selected mono return locally.
+  train FIT_PAIR CHECK_PAIR ORIGINAL NEW_DIR --python /absolute/venv/bin/python [--epochs N] [--delay FRAMES] [--listen]
+    Local mono training uses the left return. Install neural-amp-modeler==0.13.0 in the isolated environment.
+    Use a different take for CHECK_PAIR. The model remains experimental until reviewed.
   probe NEW_DIR
   assets LIBRARY NEW_DIR
   blend A.wav B.wav OUTPUT.wav MIX_PERCENT OFFSET_FRAMES [--invert]
@@ -20,7 +37,7 @@ const HELP: &str = "RiffLumen Lab • offline audio tools
   compare REFERENCE.wav CANDIDATE.wav NEW_DIR [--offset FRAMES] [--tone HZ]
 
 Offset is positive when the candidate starts late. Use --tone only with a steady sine.
-Every command creates a new output directory. No device is opened.";
+Choose a new output directory. Only the explicitly armed reamp command opens devices.";
 
 fn write_wave(path: &Path, samples: impl IntoIterator<Item = Frame>, rate: u32) -> Result<()> {
     let mut out = hound::WavWriter::new(
@@ -57,8 +74,25 @@ fn probe(out: &Path) -> Result<()> {
 
 fn run(args: &[String]) -> Result<()> {
     match args {
+        #[cfg(feature = "reference")]
+        [cmd, opts @ ..] if cmd == "reamp" => excite::device(opts)?,
+        #[cfg(not(feature = "reference"))]
+        [cmd, ..] if cmd == "reamp" => {
+            return Err("Build rifflumen-lab with --features reference to enable device I/O".into())
+        }
+        [cmd, out] if cmd == "demo" => excite::demo(out.as_ref())?,
+        [cmd, options @ ..] if cmd == "train" => train::run(options)?,
         [] => println!("{HELP}"),
         [cmd] if matches!(cmd.as_str(), "-h" | "--help") => println!("{HELP}"),
+        [cmd, out, opts @ ..] if cmd == "quality" => quality::run(out.as_ref(), opts)?,
+        [cmd, bank, out, opts @ ..] if cmd == "verify" => {
+            verify::run(bank.as_ref(), out.as_ref(), opts)?
+        }
+        [cmd, di, wet, out] if cmd == "import" => {
+            use rifflumen_lab::archive::{self, Origin};
+            let (rate, dry, target) = archive::read_files(di.as_ref(), wet.as_ref())?;
+            archive::save(out.as_ref(), Origin::Imported, rate, &dry, &target)?;
+        }
         [cmd, bank, out, opts @ ..] if cmd == "bench" => bench::run(bank, Path::new(out), opts)?,
         [cmd, bank, out, opts @ ..] if cmd == "suite" => suite::run(bank, Path::new(out), opts)?,
         [cmd, dry, reference, preset, out] if cmd == "calibrate" => calibrate::run(

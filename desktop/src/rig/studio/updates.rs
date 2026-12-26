@@ -2,7 +2,14 @@
 //! a URL supplied by release metadata.
 use super::*;
 const REPO: &str = "powerfooI/RiffLumen";
-const CURRENT: &str = env!("CARGO_PKG_VERSION");
+// Cargo validates the local version. Remote tags stay strictly vMAJOR.MINOR.PATCH.
+const CURRENT: &str = concat!(
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_PATCH"),
+);
 fn version(input: &str) -> Option<[u32; 3]> {
     let mut numbers = input.split('.');
     let mut parts = [0; 3];
@@ -16,6 +23,17 @@ fn version(input: &str) -> Option<[u32; 3]> {
     numbers.next().is_none().then_some(parts)
 }
 fn parse(bytes: &[u8]) -> Result<(String, Option<String>)> {
+    parse_for(
+        bytes,
+        version(CURRENT).ok_or("Invalid app version")?,
+        !env!("CARGO_PKG_VERSION_PRE").is_empty(),
+    )
+}
+fn parse_for(
+    bytes: &[u8],
+    current: [u32; 3],
+    prerelease: bool,
+) -> Result<(String, Option<String>)> {
     let release: serde_json::Value = serde_json::from_slice(bytes)?;
     let tag = release["tag_name"]
         .as_str()
@@ -26,7 +44,7 @@ fn parse(bytes: &[u8]) -> Result<(String, Option<String>)> {
     let found = release["assets"]
         .as_array()
         .is_some_and(|list| list.iter().any(|v| v["name"] == asset));
-    let link = (latest > version(CURRENT).ok_or("Invalid app version")?).then(|| {
+    let link = (latest > current || (prerelease && latest == current)).then(|| {
         if found {
             format!("https://github.com/{REPO}/releases/download/v{tag}/{asset}")
         } else {
@@ -85,6 +103,14 @@ impl Rig {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stable_release_supersedes_its_preview_but_not_the_same_stable_build() {
+        let stable = br#"{"tag_name":"v0.7.0"}"#;
+        assert!(parse_for(stable, [0, 7, 0], true).unwrap().1.is_some());
+        assert!(parse_for(stable, [0, 7, 0], false).unwrap().1.is_none());
+        assert!(parse_for(stable, [0, 8, 0], true).unwrap().1.is_none());
+        assert!(parse(br#"{"tag_name":"v0.7.0-dev"}"#).is_err());
+    }
     #[test]
     fn only_open_known_assets_under_the_official_repo() {
         let (_,link)=parse(br#"{"tag_name":"v0.10.0","assets":[{"name":"RiffLumen-0.10.0-macOS-arm64.dmg","browser_download_url":"file:///bad"}]}"#).unwrap();

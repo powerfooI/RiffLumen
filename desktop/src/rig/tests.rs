@@ -1163,3 +1163,22 @@ fn model_audition_cycle_cancels_or_keeps_once() -> Result<()> {
 mod matching;
 
 mod studio;
+
+#[test]
+fn pick_response_is_local_to_the_selected_pedal_and_undoable() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    let stock = rig.session.board().clone();
+    let amp = Slot { lane: 0, index: 3 };
+    rig.act(Select(amp))?;
+    rig.act(PickResponse(amp, true))?;
+    let new = rig.session.board().clone();
+    assert!(new.lanes[0][3].pick_response && !new.lanes[0][2].pick_response);
+    rig.act(Reset)?;
+    assert!(!rig.session.board().lanes[0][3].pick_response);
+    rig.act(Undo)?;
+    assert_eq!(rig.session.board(), &new);
+    rig.act(Undo)?;
+    assert_eq!(rig.session.board(), &stock);
+    Ok(())
+}

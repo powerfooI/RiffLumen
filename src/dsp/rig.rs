@@ -46,8 +46,45 @@ impl Gate {
     }
 }
 
+// A fast detector on the unprocessed input controls only the drive into
+// the first nonlinear stage. A soft note backs off the drive. A hard pick
+// approaches the stock gain without exceeding it. No output expansion.
+#[derive(Clone)]
+pub(super) struct Pick {
+    level: f32,
+    attack: f32,
+    release: f32,
+}
+impl Pick {
+    pub(super) fn new(rate: u32) -> Self {
+        let rate = rate as f32;
+        Self {
+            level: 0.,
+            attack: 1. - (-1. / (0.0015 * rate)).exp(),
+            release: 1. - (-1. / (0.150 * rate)).exp(),
+        }
+    }
+
+    #[inline]
+    pub(super) fn drive(&mut self, x: f32) -> f32 {
+        let x = x.abs().min(1.);
+        let k = if x > self.level {
+            self.attack
+        } else {
+            self.release
+        };
+        self.level += k * (x - self.level);
+        if self.level < 1e-15 {
+            self.level = 0.;
+        }
+        let power = self.level * self.level;
+        0.42 + 0.58 * power / (power + 0.14 * 0.14)
+    }
+}
+
 #[derive(Clone)]
 struct Clip {
+    pick: Option<Pick>,
     up: Biquad,
     prev: f32,
     high: Low,
@@ -57,8 +94,9 @@ struct Clip {
 }
 pub(super) struct Green(DrivePair<Clip>);
 impl Green {
-    pub fn new(rate: u32) -> Self {
+    pub fn new(rate: u32, dynamic: bool) -> Self {
         Self(DrivePair::new(Clip {
+            pick: dynamic.then(|| Pick::new(rate)),
             up: oversampling::guard(rate),
             prev: 0.,
             high: Low::default(),
@@ -76,6 +114,8 @@ impl Green {
         let gain = 4.6 + 42. * (p[0] * 0.01).powi(2);
         let level = 0.009 * p[2];
         self.0.process(block, |c, v| {
+            // Keep the clean path intact as the feedback clipper cleans up.
+            let gain = gain * c.pick.as_mut().map_or(1., |pick| pick.drive(v));
             let step = (v - c.prev) / OS as f32;
             // The high-pass state advances in order and does not depend on the tone filter.
             let samples: [f32; OS] = std::array::from_fn(|i| {
@@ -94,6 +134,7 @@ impl Green {
 }
 
 pub(super) struct Head {
+    pick: Option<Pick>,
     up: Biquad,
     prev: f32,
     bright: Low,
@@ -108,9 +149,10 @@ pub(super) struct Head {
     down: Biquad,
 }
 impl Head {
-    pub fn new(rate: u32) -> Self {
+    pub fn new(rate: u32, dynamic: bool) -> Self {
         let fs = rate as f32 * OS as f32;
         Self {
+            pick: dynamic.then(|| Pick::new(rate)),
             up: oversampling::guard(rate),
             prev: 0.,
             bright: Low::default(),
@@ -164,13 +206,22 @@ impl Head {
         let plate = pole(fs, 24000.);
         let cold_bias = 0.42_f32.tanh();
         let pre_bias = 0.12_f32.tanh();
-        let follow = pole(fs, 4.);
+        let (attack, release) = if self.pick.is_some() {
+            (
+                1. - (-1. / (0.012 * fs)).exp(),
+                1. - (-1. / (0.105 * fs)).exp(),
+            )
+        } else {
+            let follow = pole(fs, 4.);
+            (follow, follow)
+        };
         let drive = 7.5 * db((p[0] - 50.) * 0.36) * (p[0] / 5.).min(1.) * input_gain;
         let master = p[2] * 0.024;
         let boost = (1.1 - 0.009 * p[0]) * bright_gain;
         oversampling::batches(block, |frames, phases| {
             for (out, frame) in phases.iter_mut().zip(frames.iter()) {
                 let input = (frame[0] + frame[1]) * 0.5;
+                let drive = drive * self.pick.as_mut().map_or(1., |pick| pick.drive(input));
                 let step = (input - self.prev) / OS as f32;
                 for (i, v) in out.iter_mut().enumerate() {
                     let x = self.up.tick(self.prev + step * (i + 1) as f32);
@@ -193,7 +244,8 @@ impl Head {
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
                 let pre = self.plate[2].tick(*v + pre_bias, plate);
-                self.sag += follow * (pre.abs() - self.sag);
+                let demand = pre.abs() - self.sag;
+                self.sag += if demand > 0. { attack } else { release } * demand;
                 *v = pre * master / (1. + 0.25 * self.sag);
             }
             oversampling::tanh(buf);

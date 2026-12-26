@@ -375,9 +375,26 @@ fn batch_edits_publish_once_and_fail_without_disturbing_redo_or_audio() -> Resul
     let edited = s.board().clone();
     assert_eq!(edited.lanes[0][0].values[0], -36);
     assert_eq!(edited.level_db, -6);
-    assert!((driver.block(&[0.1; 128])[127][0] - 0.1 * db(-42.)).abs() < 1e-6);
+    // The coalesced MIDI move spans 5 ms (240 frames). The intermediate
+    // +18 dB command must never reach the output, even for one sample.
+    let mut previous = 0.1;
+    for _ in 0..2 {
+        for &[left, right] in driver.block(&[0.1; 128]) {
+            assert_eq!(left, right);
+            assert!(left <= previous && previous - left < 0.003);
+            previous = left;
+        }
+    }
+    assert!((previous - 0.1 * db(-42.)).abs() < 1e-6);
     s.undo()?;
-    driver.block(&[0.1; 128]);
+    for _ in 0..2 {
+        for &[left, right] in driver.block(&[0.1; 128]) {
+            assert_eq!(left, right);
+            assert!(left >= previous && left - previous < 0.003);
+            previous = left;
+        }
+    }
+    assert_eq!(previous, 0.1);
     let dir = tempfile::tempdir()?;
     for (kind, file) in [(Kind::Nam, "bad.nam"), (Kind::Ir, "bad.wav")] {
         let path = dir.path().join(file);
