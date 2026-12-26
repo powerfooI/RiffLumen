@@ -10,7 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> &emsp;
+  <a href="https://powerfooi.github.io/RiffLumen/#listen">Listen to 10 presets</a> &emsp;
+  <a href="#quick-start">Get the app</a> &emsp;
   <a href="docs/desktop-guide.md">English guide</a> &emsp;
   <a href="docs/desktop-guide.zh-CN.md">中文指南</a>
 </p>
@@ -21,21 +22,31 @@
 
 ## Quick start
 
-RiffLumen runs locally and includes ten factory presets. Install [Rust via rustup](https://rustup.rs/), Python 3 and the Xcode Command Line Tools on your Mac. Run these commands from the repository root to build and open the app.
+**Apple Silicon preview** · [Download the DMG](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0-pre.1/RiffLumen-0.4.0-pre.1-macOS-arm64.dmg) or see [v0.4.0-pre.1 release notes and checksums](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.1). Quit RiffLumen and drag the app to Applications. Back up your library before upgrading.
+
+**Build the latest source** · Build from `main` to use the full-panel tuner and simplified toolbar added since v0.4.0-pre.1. Install [Rust via rustup](https://rustup.rs/), Python 3 and Xcode Command Line Tools, then run these commands from the repository root.
 
 ```sh
 cd desktop
 open "$(python3 bundle.py)"
 ```
 
+### Play your first note
+
 1. Plug your instrument into an audio interface. Turn down your headphones or speakers. Monitoring starts off.
 2. Click **IN** to [select your instrument channel](docs/desktop-guide.md#03-select-an-input-and-an-output) and **OUT** to select your listening pair.
 3. Choose **Factory → CLEAN** and press <kbd>Space</kbd> to start monitoring. Allow microphone access when prompted. Play a note, check the **IN** meter and bring the volume up gradually.
-4. Press <kbd>T</kbd> to [tune silently](docs/desktop-guide.md#05-tune-one-string-at-a-time). Press it again to return to your previous mute setting.
-
-![The chromatic tuner detects an in-tune A2 at 110 Hz with Mute output enabled](docs/screenshots/readme/tuner.webp)
+4. Select **STRIKE → Brit 2204**, turn on **Pick dynamics** and alternate light and heavy strokes to hear how the amp responds.
 
 [No sound? Check the signal path](docs/desktop-guide.md#22-trace-a-missing-or-unexpected-sound) &emsp; [Keyboard shortcuts](desktop/README.md#shortcuts) &emsp; <kbd>F6</kbd> English / 简体中文
+
+## Tune a guitar or bass
+
+Press <kbd>T</kbd> to [open the tuner](docs/desktop-guide.md#05-tune-one-string-at-a-time). It reads the dry input before the effects and mutes the app output. Press <kbd>T</kbd> again to return to the pedalboard with your previous mute setting.
+
+![Full-panel tuner locked to the fifth string in Standard tuning, reading A2 at 110 Hz with the output muted](docs/screenshots/readme/tuner.webp)
+
+On `main`, **Auto** follows the nearest note. Choose **Standard**, **Drop D**, **DADGAD** or **Bass** and click a string to lock it. For Drop D, press <kbd>6</kbd> to target D2 and <kbd>0</kbd> to return to Auto. Adjust A4 from 430 to 450 Hz or click its value to reset to 440 Hz.
 
 ## Practice and record
 
@@ -43,7 +54,7 @@ Press <kbd>J</kbd> and drop a backing track into **Practice**. Drag the playhead
 
 ![Practice looping from 6 to 18 seconds at 75% speed, with dry and wet playback controls for Take 01](docs/screenshots/readme/practice.webp)
 
-With monitoring on, press <kbd>R</kbd> to start recording and again to finish. Each take saves two WAV files without the backing track or metronome. Open **Recordings** to listen back.
+With monitoring on, press <kbd>R</kbd> to start recording and again to finish. **Guitar only** saves dry and wet WAVs. Choose **4 tracks** to include backing and rhythm as separate tracks. Open **Recordings** to listen back or choose **Mix** to balance the tracks and export a WAV.
 
 - **Dry** plays the unprocessed mono input.
 - **Wet** plays the stereo sound with the effects you used while recording.
@@ -53,17 +64,25 @@ You can play **Dry** and **Wet** with monitoring off. Turn it on to run a take t
 
 ## Compare two tones
 
-With monitoring on, open [**A/B**](docs/desktop-guide.md#15-compare-two-sounds-at-equal-level) on the pedalboard. Keep your sound on **A**, select **B** and load another preset. Press <kbd>Y</kbd> to replay the latest dry take from this session. Turn on **Level match** with <kbd>N</kbd> and press <kbd>F7</kbd> to switch between rigs.
+From the pedalboard, press <kbd>A</kbd> to [compare two rigs](docs/desktop-guide.md#15-compare-two-sounds-at-equal-level). A keeps your first sound. Select B and load another preset. Press <kbd>N</kbd> for **Level match** and <kbd>F7</kbd> to switch sides.
 
-![A/B comparison of the edited STRIKE preset and CLEAN using the same dry take, with Level match enabled](docs/screenshots/readme/compare.webp)
+![A/B comparison of STRIKE and CLEAN using reference plucks, with Level match enabled](docs/screenshots/readme/compare.webp)
 
-Here, RiffLumen turns down STRIKE by **8.1 dB** to match the estimated loudness of CLEAN. This only changes what you hear during the comparison. Your recording and saved presets stay unchanged.
+Level match turns down the louder side for monitoring. Your recordings and saved presets stay unchanged. To compare your own playing, start monitoring, press <kbd>Y</kbd> to load the latest dry take from this session and press Return to play or pause.
 
-_Screenshots use an offline test signal and an example audio interface._
+### Match a reference recording
+
+In **Compare → Tone Match**, load a dry WAV and the same performance played through the target rig. Choose **EQ only** to [match frequency balance and level](docs/studio.md#match-a-reference-tone). Review the proposed changes before applying them to the selected side.
+
+![Tone Match comparing a dry performance with a reference and proposing four EQ adjustments on B](docs/screenshots/readme/tone-match.webp)
+
+**WAV calibration** also adjusts drive. With a compatible interface, **USB capture** can record the dry and processed signals together. Use the blind listening test to judge a calibration by ear before applying it.
+
+_Screenshots show the desktop app rendered offline with test signals. [Listen to real guitar and bass recordings](https://powerfooi.github.io/RiffLumen/#listen) on the project site._
 
 ## Explore RiffLumen
 
-- **Tone** &ensp; [Save settings for each instrument](docs/studio.md#instrument-profiles), [load a NAM model or cabinet IR](docs/desktop-guide.md#17-try-a-nam-model-or-cabinet-ir) or [match a reference tone](docs/studio.md#match-a-reference-tone).
+- **Tone** &ensp; [Save settings for each instrument](docs/studio.md#instrument-profiles) or [load a NAM model or cabinet IR](docs/desktop-guide.md#17-try-a-nam-model-or-cabinet-ir).
 - **Performance** &ensp; [Loop a phrase with drums](docs/desktop-guide.md#14-loop-a-phrase-with-drums), [switch scenes](docs/desktop-guide.md#18-switch-scenes-within-a-song), [build a setlist](docs/desktop-guide.md#19-build-a-setlist-for-a-performance) or [map a MIDI pedal](docs/desktop-guide.md#21-control-an-effect-with-a-midi-pedal).
 - **Apps** &ensp; [Desktop reference](desktop/README.md), [CLAP, VST3 and AUv2 plug-ins](docs/plugins.md), [terminal app and CLI](docs/tui.md).
 - **Tools** &ensp; [Compare WAV files and measure performance](docs/lab.md) or [convert local Ampero II Stomp presets](docs/ampero-conversion.md#factory-bank).
