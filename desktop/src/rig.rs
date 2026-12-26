@@ -123,6 +123,7 @@ pub enum Action {
     ListenBand,
     EqPoint(Slot, usize, [i16; 2]),
     Reset,
+    RestorePedal(Slot),
     Blend(i16),
     Undo,
     Redo,
@@ -221,14 +222,14 @@ impl Rig {
     }
 
     pub fn open(home: PathBuf, language: Option<Language>, preset: Option<usize>) -> Self {
-        let board = factory(preset.unwrap_or(4));
+        let first = preset.is_none()
+            && !home.join("session.json").exists()
+            && !home.join("recovery.json").exists();
+        let board = factory(preset.unwrap_or(if first { 0 } else { 4 }));
         let (session, error) = match Session::discover(board.clone(), FORMAT, 0) {
             Ok(s) => (s, None),
             Err(e) => (Session::new(board, FORMAT, 0, vec![], vec![]), Some(e)),
         };
-        let first = preset.is_none()
-            && !home.join("session.json").exists()
-            && !home.join("recovery.json").exists();
         let mut rig = Self::attach(session, home, language, preset.is_some());
         if first && !rig.needs_recovery() {
             rig.set_page(Page::Hub(Panel::Setup));
@@ -365,6 +366,7 @@ impl Rig {
     }
 
     pub fn finish(&mut self) -> Result<()> {
+        self.hub.render_progress = None;
         let stopped = self.session.stop();
         let saved = self.flush_mix(true);
         if let Some(store) = self.store.take() {
@@ -398,6 +400,9 @@ impl Rig {
     }
 
     fn set_page(&mut self, page: Page) {
+        if page != Page::Practice {
+            self.hub.ladder = None;
+        }
         self.hub.armed = false;
         self.hub.confirm = false;
         let tuning = page == Page::Tuner;
@@ -424,6 +429,25 @@ impl Rig {
             self.matching.clear_review();
         }
         self.page = page;
+    }
+
+    /// Only compare the same position and source. Never restore a different
+    /// model, change a scene snapshot or replace controller bindings.
+    pub fn saved_pedal(&self, slot: Slot) -> Option<&rifflumen::preset::Pedal> {
+        let fx = slot.pedal(self.session.board())?;
+        let saved = slot.pedal(self.session.saved())?;
+        (saved.kind == fx.kind && saved.file == fx.file && saved.capture == fx.capture)
+            .then_some(saved)
+    }
+    pub fn pedal_changed(&self, slot: Slot) -> bool {
+        slot.pedal(self.session.board())
+            .zip(self.saved_pedal(slot))
+            .is_some_and(|(fx, p)| {
+                fx.values != p.values
+                    || fx.enabled != p.enabled
+                    || fx.voicing != p.voicing
+                    || fx.pick_response != p.pick_response
+            })
     }
 
     pub fn set_exact(&mut self, index: usize, text: &str) -> Result<()> {
@@ -1054,6 +1078,39 @@ impl Rig {
             }
             Blend(steps) => {
                 session.edit(Edit::Global(Global::Blend, Change::Steps(steps)))?;
+            }
+            RestorePedal(slot) => {
+                if !self.pedal_changed(slot) {
+                    return Ok(());
+                }
+                let saved = self.saved_pedal(slot).ok_or("No saved pedal")?;
+                let fx = slot.pedal(self.session.board()).ok_or("Missing effect")?;
+                let mut edits = Vec::new();
+                for (parameter, (&value, &original)) in fx
+                    .values
+                    .iter()
+                    .zip(&saved.values)
+                    .take(fx.kind.parameters().len())
+                    .enumerate()
+                {
+                    if value != original {
+                        edits.push(Edit::Parameter {
+                            slot,
+                            parameter,
+                            change: Change::Set(original),
+                        });
+                    }
+                }
+                if fx.enabled != saved.enabled {
+                    edits.push(Edit::Toggle(slot));
+                }
+                if fx.pick_response != saved.pick_response {
+                    edits.push(Edit::PickResponse(slot, saved.pick_response));
+                }
+                if fx.voicing != saved.voicing {
+                    edits.push(Edit::Voicing(slot, saved.voicing));
+                }
+                self.alter_chain(edits, slot)?;
             }
             Reset => {
                 if let Some(slot) = self.selected {

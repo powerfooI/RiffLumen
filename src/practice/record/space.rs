@@ -12,7 +12,12 @@ fn available(_: &Path) -> Result<u64> {
     Ok(u64::MAX)
 }
 
-pub(super) fn check(folder: &Path, rate: u32, layers: bool, frames: usize) -> Result<()> {
+pub(in crate::practice) fn check(
+    folder: &Path,
+    rate: u32,
+    layers: bool,
+    frames: usize,
+) -> Result<()> {
     budget(available(folder)?, rate, layers, frames as u64)
 }
 

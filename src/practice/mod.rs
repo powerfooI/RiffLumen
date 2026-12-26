@@ -60,6 +60,28 @@ pub struct Track {
     reamp: bool,
 }
 impl Track {
+    #[cfg(feature = "audio-devices")]
+    pub(crate) fn channel_check(rate: u32, stereo: bool) -> Result<Self> {
+        let mut decoder = stream::Decoder::default();
+        // Hann-shaped bursts separated by silence, with a short lead-in for startup.
+        let span = rate / 2;
+        for i in 0..span * if stereo { 2 } else { 1 } {
+            let phase = (i % span) as f32 / span as f32;
+            let window = ((phase - 0.15) / 0.65).clamp(0., 1.);
+            let value = 0.015
+                * (std::f32::consts::PI * window).sin().powi(2)
+                * (std::f32::consts::TAU * 220. * phase).sin();
+            decoder.push(if !stereo {
+                [value; 2]
+            } else if i < span {
+                [value, 0.]
+            } else {
+                [0., value]
+            })?;
+        }
+        decoder.finish(rate, false)
+    }
+
     pub fn load(path: &Path, reamp: bool) -> Result<Self> {
         #[cfg(feature = "media")]
         if !path
@@ -128,6 +150,7 @@ struct Shared {
     playing: AtomicBool,
     read_failed: AtomicBool,
     cursor: AtomicU32,
+    passes: AtomicU32,
     beat: AtomicU8,
     drums: AtomicU8,
     seek: AtomicU32,
@@ -215,6 +238,10 @@ impl Practice {
     }
     pub fn update(&self, mix: Mix) {
         self.state.mix.store(mix);
+    }
+    /// Completed repeats on this player. Seeking and cueing never count.
+    pub fn loop_passes(&self) -> u32 {
+        self.state.passes.load(Relaxed)
     }
     pub fn playing(&self) -> bool {
         self.state.playing.load(Acquire)
@@ -420,6 +447,11 @@ impl Player {
                         }
                         self.pos += speed;
                         i += 1;
+                    }
+                    // Count here so a pass ending exactly on the block boundary
+                    // is observed even if the next callback starts with a seek.
+                    if mix.repeat && self.pos >= end {
+                        self.state.passes.fetch_add(1, Relaxed);
                     }
                 }
                 if !mix.repeat && self.pos >= end {

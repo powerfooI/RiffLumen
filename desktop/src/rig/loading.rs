@@ -18,6 +18,7 @@ impl Rig {
     }
     pub(super) fn cancel_load(&mut self) {
         self.matching.stop_capture();
+        self.hub.render_progress = None;
         if let Some(job) = &mut self.job {
             job.stale = true;
         }
@@ -46,13 +47,14 @@ impl Rig {
     }
     pub fn poll_library(&mut self) -> Result<bool> {
         let scanned = self.poll_index()?;
-        let progress = self.matching.poll_capture() || self.poll_listening()?;
+        let progress = self.matching.poll_capture() || self.poll_listening()? || self.poll_render();
         if !self.job.as_ref().is_some_and(|job| job.task.is_finished()) {
             return Ok(scanned || progress);
         }
         let job = self.job.take().unwrap();
         self.matching.stop_capture();
         self.hub.probing = false;
+        self.hub.render_progress = None;
         let result = job
             .task
             .join()

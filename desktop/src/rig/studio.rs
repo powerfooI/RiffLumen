@@ -2,6 +2,7 @@
 //! to the existing preparation worker and never runs inside the callback.
 mod archive;
 mod devices;
+mod passages;
 mod projects;
 mod sound;
 pub use sound::Sound;
@@ -11,6 +12,10 @@ use devices::{Delay, Watch};
 use projects::Project;
 use rifflumen::practice::mixdown::{wet_path, Faders, LiveMix, Mixdown};
 use serde::{Deserialize, Serialize};
+use std::sync::{
+    atomic::{AtomicU8, Ordering},
+    Arc,
+};
 use std::{collections::BTreeMap, fs, path::Path, process::Command as Process};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -27,6 +32,7 @@ pub enum Panel {
 pub enum Command {
     Show(Panel),
     Scan,
+    TestOutput,
     Arm,
     Probe,
     Unplugged,
@@ -37,6 +43,9 @@ pub enum Command {
     Download,
     Reveal(bool),
     Export(bool),
+    Reamp,
+    Passage(usize, bool),
+    Ladder,
     Preview,
     Level(usize, i16),
     Mute(usize),
@@ -61,6 +70,7 @@ pub struct Take {
     pub name: String,
     pub star: bool,
     pub offset: f32,
+    performance_frames: Option<u32>,
     pub mix: Option<Mixdown>,
     pub project: Option<String>,
 }
@@ -74,11 +84,15 @@ pub struct Preferences {
     #[serde(default)]
     removed: BTreeMap<String, Take>,
     pub projects: Vec<Project>,
+    passages: BTreeMap<PathBuf, [Option<passages::Passage>; 3]>,
 }
 
 #[derive(Default)]
 pub struct Hub {
     pub prefs: Preferences,
+    pub ladder: Option<u32>,
+    pub(super) render_progress: Option<Arc<AtomicU8>>,
+    pub rendered: u8,
     protected: bool,
     pub selected: Option<PathBuf>,
     pub mix: Mixdown,
@@ -290,6 +304,104 @@ impl Rig {
             .into();
         Ok(())
     }
+    pub fn rendering(&self) -> bool {
+        self.hub.render_progress.is_some()
+    }
+    pub(super) fn poll_render(&mut self) -> bool {
+        let Some(progress) = &self.hub.render_progress else {
+            return false;
+        };
+        let pct = progress.load(Ordering::Relaxed);
+        std::mem::replace(&mut self.hub.rendered, pct) != pct
+    }
+    fn render_version(&mut self) -> Result<()> {
+        self.writable_studio()?;
+        if self.page != Page::Hub(Panel::Mixer)
+            || self.recording()
+            || self.session.transport().decoding()
+        {
+            return Err(self
+                .text("Select a finished take first", "请先选中一条已完成的录音")
+                .into());
+        }
+        self.stop_sample()?;
+        self.flush_mix(true)?;
+        let source = self.hub.selected.clone().ok_or("No take selected")?;
+        let path = source.clone();
+        let board = self.session.board().clone();
+        let locks = self.session.locks();
+        let mut meta = self.hub.take(&source).cloned().unwrap_or_default();
+        meta.name = format!(
+            "{} · {}",
+            self.hub.title(&source).chars().take(30).collect::<String>(),
+            board.name.chars().take(31).collect::<String>()
+        );
+        meta.star = false;
+        let frames = meta.performance_frames;
+        let mut mix = self.hub.mix.clone();
+        mix.mute[0] = true;
+        mix.mute[1] = false;
+        mix.solo.fill(false);
+        meta.mix = Some(mix);
+        let progress = Arc::new(AtomicU8::new(0));
+        let worker = Arc::downgrade(&progress);
+        self.prepare(
+            move |format| {
+                rifflumen::practice::mixdown::reamp(
+                    &path,
+                    frames,
+                    &board,
+                    locks,
+                    format.size,
+                    |pct| {
+                        worker.upgrade().is_some_and(|p| {
+                            p.store(pct, Ordering::Relaxed);
+                            true
+                        })
+                    },
+                )
+            },
+            move |r, version| {
+                if r.page != Page::Hub(Panel::Mixer)
+                    || r.hub.selected.as_ref() != Some(&source)
+                    || r.recording()
+                {
+                    return Ok(());
+                }
+                let folder = r.home.join("takes");
+                let id = key(&version.dry)?;
+                let dest = folder.join(&id);
+                if r.hub.prefs.takes.contains_key(&id) {
+                    return Err("Take name already exists".into());
+                }
+                meta.performance_frames = Some(version.performance_frames);
+                archive::transfer(&version.dry, &folder, || {
+                    r.save_studio(|prefs| {
+                        prefs.takes.insert(id, meta);
+                    })
+                })?;
+                r.select_take(dest.clone())?;
+                r.hub.compare = [Some(source), Some(dest)];
+                r.message = if version.peak > 1. {
+                    r.text(
+                        "New wet take exceeds 0 dBFS. Lower Wet before mixing.",
+                        "新湿声超过 0 dBFS，请调低湿声推子。",
+                    )
+                } else {
+                    r.text(
+                        "A is the original. B is your new wet take.",
+                        "A 为原录音，B 为新音色版本。",
+                    )
+                }
+                .into();
+                Ok(())
+            },
+        )?;
+        self.hub.rendered = 0;
+        self.hub.render_progress = Some(progress);
+        Ok(())
+    }
+
     fn mix_take(&mut self, stems: bool, preview: bool) -> Result<()> {
         let path = self.hub.selected.clone().ok_or("No take selected")?;
         let mix = self.hub.mix.clone();
@@ -369,6 +481,7 @@ impl Rig {
             Restore(i) => self.restore_take(i)?,
             Show(panel) => self.set_page(Page::Hub(panel)),
             Scan => self.scan_devices()?,
+            TestOutput => self.check_output()?,
             Arm => {
                 self.hub.armed = true;
                 self.hub.loop_connected = true;
@@ -433,6 +546,9 @@ impl Rig {
                     ..Default::default()
                 };
             }
+            Reamp => self.render_version()?,
+            Passage(i, remove) => self.passage(i, remove)?,
+            Ladder => self.toggle_ladder()?,
             Export(stems) => self.mix_take(stems, false)?,
             Preview => {
                 if self.hub.listening.is_some() {

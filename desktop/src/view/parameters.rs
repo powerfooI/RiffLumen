@@ -14,6 +14,18 @@ impl Studio {
     ) -> gpui::AnyElement {
         let spec = kind.parameters()[i];
         let choices = kind.choices(i);
+        let saved = self
+            .rig
+            .selected
+            .and_then(|slot| self.rig.saved_pedal(slot))
+            .and_then(|p| p.values.get(i))
+            .copied()
+            .filter(|&v| v != current);
+        let title = if saved.is_some() {
+            format!("{} •", spec.name)
+        } else {
+            spec.name.to_owned()
+        };
         let discrete = || {
             col()
                 .min_w(px(if compact { 133. } else { 144. }))
@@ -22,7 +34,11 @@ impl Studio {
                 .items_center()
                 .justify_center()
                 .gap_3()
-                .child(strong(spec.name, BODY, FG))
+                .child(strong(
+                    title.clone(),
+                    BODY,
+                    if saved.is_some() { GOLD } else { FG },
+                ))
         };
         if choices == ["Off", "On"] {
             return discrete()
@@ -70,7 +86,7 @@ impl Studio {
         };
         let control = knob(("dial", i))
             .compact(compact)
-            .label(spec.name)
+            .label(title)
             .range(spec.min..=spec.max)
             .step(spec.step)
             .value(current)
@@ -78,10 +94,23 @@ impl Studio {
             .display(value)
             .accent(tint);
         let control = if self.show_hints() {
-            control.hint(self.rig.text(
+            let tip=self.rig.text(
                 "Turn the rim or drag the center vertically | Shift for fine control | Double-click to reset | Click value to type",
                 "沿外圈旋转，或按住中心上下拖动。按住 Shift 微调，双击重置，点击数值输入",
-            ))
+            );
+            if let Some(v) = saved {
+                let unit = if kind == Kind::Peq && spec.unit == "×0.1" {
+                    format!("{:.1}", v as f32 / 10.)
+                } else {
+                    format!("{v} {}", spec.unit)
+                };
+                control.hint(format!(
+                    "{}  {unit}    ·    {tip}",
+                    self.rig.text("Saved", "已保存")
+                ))
+            } else {
+                control.hint(tip)
+            }
         } else {
             control
         };
@@ -318,6 +347,11 @@ impl Studio {
                             )
                     })
                     .when(peq, |v| v.child(div().flex_1()))
+                    .when(r.pedal_changed(slot),|v|v.child(button(
+                        "restore-pedal", if narrow || peq || fx.capture.is_some(){Icon::Undo.into()}else{Icon::Undo.before(r.text("Revert","还原"))}, GOLD,Action::RestorePedal(slot),cx
+                    ).h(px(27.)).px_2().bg(rgb(WARM)).tooltip(ui::tooltip(r.text(
+                        "Restore this slot’s saved settings and bypass state. Undo with ⌘Z.",
+                        "还原此位置已保存的参数与开关状态，可按 ⌘Z 撤销。")))))
                     .child(
                         ui::button(
                             "actions",

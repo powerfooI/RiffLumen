@@ -13,6 +13,8 @@ pub enum Sound {
     Ready,
     Muted,
     Quiet,
+    Hot,
+    Weak,
     Blocked,
     Limiting,
     Bypass,
@@ -22,6 +24,8 @@ pub enum Sound {
 #[derive(Default)]
 pub(super) struct Signals {
     input: Option<Instant>,
+    hot: Option<Instant>,
+    healthy: Option<Instant>,
     output: Option<Instant>,
     limiting: Option<Instant>,
 }
@@ -33,10 +37,14 @@ impl Signals {
         let recent = |t: Option<Instant>| {
             t.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(2))
         };
-        if recent(self.limiting) {
+        if recent(self.hot) {
+            Sound::Hot
+        } else if recent(self.limiting) {
             Sound::Limiting
         } else if !recent(self.input) {
             Sound::Quiet
+        } else if !recent(self.healthy) {
+            Sound::Weak
         } else if !recent(self.output) {
             Sound::Blocked
         } else {
@@ -45,6 +53,12 @@ impl Signals {
     }
 
     fn observe(&mut self, levels: Levels, now: Instant) {
+        if levels.input >= 0.98 {
+            self.hot = Some(now);
+        }
+        if levels.input >= 0.01 {
+            self.healthy = Some(now);
+        }
         if levels.input >= 0.001 {
             self.input = Some(now);
         }
@@ -135,6 +149,15 @@ mod tests {
         peaks.limiting = true;
         meter.observe(peaks, t);
         assert_eq!(meter.at(t), Sound::Limiting);
+        let t = t + Duration::from_secs(2);
+        assert_eq!(meter.at(t), Sound::Quiet);
+        peaks.limiting = false;
+        peaks.input = 0.005;
+        meter.observe(peaks, t);
+        assert_eq!(meter.at(t), Sound::Weak);
+        peaks.input = 0.99;
+        meter.observe(peaks, t);
+        assert_eq!(meter.at(t), Sound::Hot);
         assert_eq!(meter.at(t + Duration::from_secs(2)), Sound::Quiet);
     }
 }

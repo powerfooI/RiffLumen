@@ -239,6 +239,22 @@ impl Studio {
                 ),
                 GOLD,
             ),
+            Sound::Hot => (
+                r.text("Near clipping", "接近削波"),
+                r.text(
+                    "Lower the interface input gain, then play your hardest note again.",
+                    "调低声卡输入增益，再用最大力度拨弦。",
+                ),
+                RED,
+            ),
+            Sound::Weak => (
+                r.text("Low input", "输入偏弱"),
+                r.text(
+                    "Check the guitar volume and Hi-Z switch. Measure three seconds below.",
+                    "检查琴的音量和 Hi-Z 开关，再测量三秒。",
+                ),
+                GOLD,
+            ),
             Sound::Quiet => (
                 r.text("Waiting for input", "等待输入信号"),
                 r.text(
@@ -349,7 +365,13 @@ impl Studio {
                 .into(),
             Calibration::Measuring => r.text("Listening for peaks…", "正在测量输入峰值…").into(),
             Calibration::Ready(report) => {
-                if let Some(g) = report.input_db() {
+                if report.dry_peak >= -0.2 {
+                    r.text(
+                        "Lower the interface gain and measure again.",
+                        "请调低声卡输入增益，再次测量。",
+                    )
+                    .into()
+                } else if let Some(g) = report.input_db() {
                     format!(
                         "{:.1} dBFS   /   {} {g:+} dB",
                         report.dry_peak,
@@ -385,6 +407,7 @@ impl Studio {
                     .py_2()
                     .rounded_lg()
                     .bg(rgb(match tint {
+                        RED => 0x412a2e,
                         GOLD => 0x332b21,
                         MINT => 0x19332e,
                         _ => 0x1b2938,
@@ -415,6 +438,8 @@ impl Studio {
                         FG,
                     ))
                     .child(div().flex_1())
+                    .when_some(r.recommended_format(), |v,f|v.child(ui::name(
+                        format!("{}  {} Hz / {}", r.text("Suggested", "推荐"), f.rate, f.size),12.,DIM)))
                     .child(button(
                         "audio-format",
                         format!("{} Hz  /  {}", s.format().rate, s.format().size),
@@ -435,14 +460,17 @@ impl Studio {
             .child(
                 group(
                     Icon::Speaker,
-                    r.text("02   Monitor", "02   监听"),
-                    r.text(
-                        "IN shows your instrument. POST shows the protected output.",
-                        "拨弦时观察底部电平，IN 是输入，POST 是限幅后的输出。",
-                    ),
+                    r.text("02   Check output", "02   试听与监听"),
+                    if live { r.text("Play a note. IN is your instrument, POST is the final output.", "拨弦时观察底部电平，IN 是输入，POST 是限幅后的输出。") }
+                    else if s.outputs().get(s.output().index).is_some_and(|d|s.output().channel*2+1==d.channels) {
+                        r.text("Lower the volume. Test plays one soft tone.", "调低音量，测试时会听到一声轻响。")
+                    } else {r.text("Lower the volume. Test plays left, then right.", "调低音量，测试音先左后右。")},
                     MINT,
                 )
                 .when(short, |v| v.py_2())
+                .when(!live, |v|v.child(action_button(
+                    "setup-test-output",r.text("Test output","测试输出"),BLUE,Action::Hub(TestOutput),r.can_check_output(),cx,
+                )))
                 .child(action_button(
                     "setup-listen",
                     ui::shortcut(
@@ -469,20 +497,23 @@ impl Studio {
                 .when(short, |v| v.py_2())
                 .child(action_button(
                     "test-input",
-                    r.text("Measure", "测量"),
+                    r.text("Measure 3 s", "测量 3 秒"),
                     GOLD,
                     Action::Calibrate,
                     live && !matches!(r.calibration, Calibration::Measuring),
                     cx,
                 ))
-                .child(action_button(
+                .when_some(r.detected_input(), |v,ch|v.child(button(
+                    "detected-in", format!("{} CH {:02}",r.text("Use","使用"),ch+1), MINT, Action::Route(true,s.input().index,ch),cx,
+                )))
+                .when(r.detected_input().is_none(), |v|v.child(action_button(
                     "use-trim",
                     r.text("Apply trim", "应用增益"),
                     MINT,
                     Action::ApplyGain(Global::Input),
-                    live && r.suggested_gain(Global::Input).is_some(),
+                    live && r.suggested_gain(Global::Input).is_some() && !matches!(r.calibration,Calibration::Ready(report) if report.dry_peak>=-0.2),
                     cx,
-                )),
+                ))),
             )
             .child(
                 group(
@@ -512,7 +543,7 @@ impl Studio {
                 ))
                 .child(button(
                     "finish",
-                    r.text("Done", "完成"),
+                    r.text("Pedalboard", "进入效果链"),
                     MINT,
                     Action::Back,
                     cx,

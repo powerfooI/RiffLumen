@@ -10,7 +10,7 @@ New to RiffLumen? Follow the illustrated desktop guide in [English](../docs/desk
 
 ## Launch
 
-For Apple Silicon, [download the signed and notarized v0.4.0-pre.1 preview](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.1). Back up your library before upgrading. Build from `main` for the full-panel tuner, string targets and updated toolbar layout.
+For Apple Silicon, [download the signed and notarized v0.4.0-pre.2 preview](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.2). Back up your library before upgrading.
 
 To build from source on macOS, install the Rust toolchain specified in the repository, Python 3 and Xcode Command Line Tools. Run these commands from the repository root.
 
@@ -27,11 +27,13 @@ To try a separate library without changing your usual session, launch the same a
 open -n desktop/target/bundles/RiffLumen.app --args --home "$(mktemp -d)" --lang en --factory 5
 ```
 
-Use `--lang zh` for Simplified Chinese. Factory numbers run from 1 to 10. A fresh library opens on STRIKE. On subsequent launches the app restores the last session. Both clients use the same library by default. Close one before switching to the other so the next client can save the session.
+Use `--lang zh` for Simplified Chinese. Factory numbers run from 1 to 10. A fresh library opens Sound check with CLEAN selected. On subsequent launches the app restores the last session. Both clients use the same library by default. Close one before switching to the other so the next client can save the session.
 
 ## Play and tune
 
 ![Audio input with the selected device and CH 01 highlighted](../docs/screenshots/desktop/en-io.webp)
+
+**F4 → Sound check** shows a suggested device format and checks your input. With monitoring stopped, turn down your headphones and click **Test output**. Two quiet signals play in order, left then right. An unpaired channel gets one. Start monitoring and choose **Measure 3 s**. If the current channel is silent, you can select a detected channel and measure again. Reduce interface gain if the input approaches clipping.
 
 Each device appears once. Click a channel to select it immediately. From the keyboard, use **↑ ↓** for the device and **← →** for the channel. **Return** applies the selection. **Esc** or a click outside cancels it. Input channels appear individually in green. Output pairs appear in blue, with an unpaired last channel shown on its own.
 
@@ -63,11 +65,17 @@ See the illustrated walkthrough in [English](../docs/desktop-guide.md#09-save-in
 4. Press **K** to turn the metronome on or off. Tap **H** in time or click the BPM number to enter a tempo from 30 to 300. Set 1 to 16 beats per bar. The click remembers its last nonzero volume. Start monitoring and unmute to hear it.
 5. Press **J** to edit the sound, or **T** to tune. Switching panels or presets keeps playback and tempo settings. **F9** opens diagnostics even during practice.
 
+### Save a passage or build speed
+
+Set A and B on a backing track. Each empty **＋** slot remembers the region, speed and pitch for that file path. Recall any of three passages with its number button. **×** removes the bookmark. When looping at least half a second below full speed, click **＋5% / 3 loops** to cue A. Every three passes adds five percentage points up to 100%. Seeking, editing the loop or speed, leaving Practice or starting a recording ends the exercise.
+
 ## Record and reamp
 
 Press **R** while monitoring to record. A red **REC** control remains visible across panels. Press **R** again to finish. Stopping monitoring also ends the take. In **Practice**, **Guitar only** saves the mono dry input and stereo processed sound as separate WAV files in the library’s `takes` folder. Choose **4 tracks** before recording to include backing and rhythm. Open **Recordings → Mix** to balance the tracks and export the mix or individual tracks. Master volume does not affect the recording.
 
 In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take, open **Recordings** and choose **Dry through current rig**. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Choose **Dry** or **Wet** to play the original input or recorded effects without reamping. Use **Refresh** after adding files outside the app.
+
+In **Recordings → Mix**, **Render new take** uses the take’s sample rate and current rig, including global locks and instrument EQ. Master, bypass and A/B volume compensation are excluded. The new stereo wet recording includes the effects tail. The dry and optional guide tracks are copied and padded with silence to match its length. Allow disk space for a complete copy. Press Esc during rendering to cancel. Use **Play A** for the source wet track and **Play B** for the new one. The mixer opens the new version with Wet enabled and Dry muted. Check the Wet fader before export. Stems preserve pre-fader levels.
 
 ## Loop a phrase with drums
 

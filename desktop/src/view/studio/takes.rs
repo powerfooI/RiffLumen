@@ -41,6 +41,7 @@ impl Studio {
                     .min_w_0()
                     .p_3()
                     .gap_2()
+                    .when(short, |v| v.py_2().gap_1())
                     .child(
                         row()
                             .gap_2()
@@ -52,7 +53,7 @@ impl Studio {
                             )
                             .child(strong(title, 15., if active { tint } else { FG })),
                     )
-                    .child(label(detail, 12., DIM))
+                    .when(!short, |v| v.child(label(detail, 12., DIM)))
                     .child(
                         ui::slider(("level", i))
                             .label(r.text("Level", "音量"))
@@ -246,6 +247,7 @@ impl Studio {
             ),
             BLUE,
         )
+        .when(short, |v| v.py_2())
         .child(action_button(
             "export-stems",
             r.text("Stems", "导出分轨"),
@@ -267,14 +269,42 @@ impl Studio {
             "这条录音只有吉他。录音前选择四轨，即可同时录入伴奏和节拍。",
         );
         col()
-            .gap(px(if short { 8. } else { 12. }))
+            .gap(px(if short { 6. } else { 12. }))
             .flex_shrink_0()
             .child(name)
             .child(preview)
             .child(strips)
-            .when(!h.layered, |v| v.child(label(note, 12., DIM)))
+            .when(!h.layered && !short, |v| v.child(label(note, 12., DIM)))
             .child(offset)
             .child(div().h(px(1.)).bg(rgb(EDGE)))
+            .child(
+                group(
+                    Icon::Wave,
+                    &format!(
+                        "{}   ·   {}",
+                        r.text("Reamp", "离线换音色"),
+                        r.session.board().name
+                    ),
+                    r.text(
+                        "Keep the original and compare a new wet take with A/B.",
+                        "保留原录音，用当前效果链生成新湿声，自动设为 A/B。",
+                    ),
+                    GOLD,
+                )
+                .when(short, |v| v.py_2())
+                .child(action_button(
+                    "reamp-version",
+                    if r.rendering() {
+                        format!("{}%   ·   Esc", h.rendered)
+                    } else {
+                        r.text("Render new take", "生成新版本").to_owned()
+                    },
+                    GOLD,
+                    Action::Hub(Reamp),
+                    idle && r.studio_writable(),
+                    cx,
+                )),
+            )
             .child(compare)
             .child(export)
             .when_some(h.exported.as_ref(), |v, p| {

@@ -35,7 +35,9 @@ pub fn wet_path(dry: &Path) -> Result<PathBuf> {
     Ok(dry.with_file_name(format!("{stem}-wet.wav")))
 }
 mod live;
+mod reamp;
 pub use live::{Faders, LiveMix};
+pub use reamp::{reamp, Version};
 
 type Reader = WavReader<BufReader<File>>;
 // Check the last declared frame before starting playback. Otherwise a

@@ -2,7 +2,7 @@
 
 # RiffLumen Desktop User Guide
 
-**English** / [简体中文](desktop-guide.zh-CN.md) / macOS / GPUI / 0.2.0
+**English** / [简体中文](desktop-guide.zh-CN.md) / macOS / GPUI / 0.4.0-pre.2
 
 Start with chapters 01–08 to connect, tune and save your first sound. For a second guitar, see chapters 09–10. For missing sound, go to chapter 22.
 
@@ -69,13 +69,15 @@ The first command builds and locally signs the app. The first build downloads de
 
 > **Ready to continue**　Look for Monitor at the top right and STOPPED at the bottom left. You will hear the processed instrument once you select the channels and start monitoring.
 
+**First launch**　A new library opens **Sound check** on CLEAN. Skip with **Pedalboard** and return with F4 → Sound check. Choose both devices and check the suggested format. Lower the volume and click **Test output** to hear left then right, or a single tone for a mono channel. Start monitoring and play during **Measure 3 s**. If your channel is quiet, click **Use CH** to try the detected channel and measure again. Reduce the interface gain if the input is near clipping.
+
 [Back to contents](#contents)
 
 ## 02 Find your way around
 
-![A fresh library opens on STRIKE. Start monitoring at the top right and adjust listening volume at the bottom right.](screenshots/desktop/en-home.webp)
+![The pedalboard with STRIKE loaded. Start monitoring at the top right and adjust listening volume at the bottom right.](screenshots/desktop/en-home.webp)
 
-_A fresh library opens on STRIKE. Start monitoring at the top right and adjust listening volume at the bottom right._
+_The pedalboard with STRIKE loaded. Start monitoring at the top right and adjust listening volume at the bottom right._
 
 **Learn four areas first.** Choose **••• → English** at the bottom of the sidebar if the interface is in Chinese, or press `F6`. Your Mac may require the `fn` key with the function keys.
 
@@ -105,7 +107,7 @@ _The checkmark shows the selected device. The green button shows its input chann
 3. Click **Monitor** at the upper right or press Space. Allow audio input if prompted. Look for **LIVE** at the bottom left and **Stop** at the upper right.
 4. Pluck one string. The green **IN** meter should move with each note. If it stays still, check the channel, instrument volume and interface input gain.
 
-> **Missing interface**　Check that the Mac sees the device, reconnect it and reopen the app. The default is 48 kHz and 128 frames. Check **F4 → Audio format** and input permissions if monitoring fails.
+> **Missing interface**　Check that the Mac sees the device, reconnect it and click Rescan. The default is 48 kHz and 128 frames. Check **F4 → Audio format** and input permissions if monitoring fails.
 
 [Back to contents](#contents)
 
@@ -254,6 +256,8 @@ _The plus button opens the effect bank for that row. Here it is ready to add an 
 
 > **Listen to the order**　Move Room before Twin Echo and play the same short notes again. Undo the move or save another version to compare later.
 
+**Revert one pedal**　A gold bar marks an edited pedal. A dot marks each changed parameter. Choose **Revert** or the curved arrow to restore the saved settings and bypass state for this slot. Other pedals stay unchanged. Press ⌘Z to undo. **Reset** in the menu restores the pedal defaults.
+
 [Back to contents](#contents)
 
 ## 12 Slow down a difficult passage
@@ -269,6 +273,10 @@ _The blue and purple markers enclose the passage. Speed is 60% and Pitch stays a
 
 > **No backing track**　Press K in Practice to turn on the metronome. Click the BPM value, enter 80 and set four beats per bar. Play one note per beat. Tap H to set the tempo by ear. The click has its own tempo, so switch it off or line it up manually for a track.
 
+**Remember a passage**　Set A and B and click **＋ 1** to save the loop, speed and pitch. Each backing file path has three slots. Click the number to cue the passage or × to remove the bookmark.
+
+**Build speed**　Loop at least half a second below 100% speed. Click **＋5% / 3 loops** to cue A. Every three passes adds five percentage points until you reach 100%. Seeking, changing speed or loop points, recording or leaving Practice ends automatic acceleration.
+
 [Back to contents](#contents)
 
 ## 13 Record once and try other sounds
@@ -282,7 +290,11 @@ _Takes lists the dry and wet versions of one performance. Playing a dry file cha
 3. Choose the dry file or press **Y** in Practice to load the last dry take recorded this session. Press Return if paused. Switch between CLEAN and STRIKE while listening to the same performance through each chain.
 4. Dry playback replaces the live instrument. To play again, pause with Return in Practice and pluck a string. Use **Refresh** if the file list is out of date.
 
-> **Where is the backing track?**　The two files capture the instrument. They exclude the click, backing track and monitor volume. Share `-wet.wav` from `takes` for the processed performance. Combine it with backing audio in a recording app for a full mix.
+> **Where is the backing track?**　The two files capture the instrument. They exclude the click, backing track and monitor volume. Share `-wet.wav` from `takes` for the processed performance. Choose **4 tracks** before recording to include separate backing and rhythm tracks in the mixer.
+
+**Reamp offline**　Choose your new tone, open **Practice → Recordings → Mix** and click **Render new take**. Monitoring can stay off. Rendering uses the recording’s sample rate, global locks and instrument EQ. Master, bypass and A/B compensation are excluded. Press Esc during rendering to cancel.
+
+The original stays intact. Allow space for another complete take. The new wet track includes effect tails, with matching silence added to the dry and guide tracks. Use **Play A** for the original and **Play B** for the new version. Check Wet, then export **Mix** or **Stems**. Stems use pre-fader levels.
 
 [Back to contents](#contents)
 

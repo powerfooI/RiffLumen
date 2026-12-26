@@ -77,6 +77,18 @@ impl Studio {
             narrow,
             cx.listener(move |s, _, _, cx| s.apply(Action::Toggle(slot), cx)),
         )
+        .when(r.pedal_changed(slot), |v| {
+            v.child(
+                div()
+                    .absolute()
+                    .left(px(7.))
+                    .top(px(7.))
+                    .w(px(3.))
+                    .h(px(if short { 10. } else { 18. }))
+                    .rounded_full()
+                    .bg(rgb(GOLD)),
+            )
+        })
         .on_click(cx.listener(move |s, _, _, cx| s.apply(Action::Select(slot), cx)))
         .on_mouse_down(
             gpui::MouseButton::Right,
@@ -86,9 +98,14 @@ impl Studio {
             }),
         )
         .when(self.show_hints(), |s| {
-            s.tooltip(ui::tooltip(
-                r.text("Right-click for effect actions", "右键打开效果器菜单"),
-            ))
+            s.tooltip(ui::tooltip(if r.pedal_changed(slot) {
+                r.text(
+                    "Edited. Revert in the inspector or right-click for actions.",
+                    "已调整。可在参数栏还原，或右键打开菜单。",
+                )
+            } else {
+                r.text("Right-click for effect actions", "右键打开效果器菜单")
+            }))
         })
         .on_drag(Drag::Pedal(slot, k), |info, _, _, cx| cx.new(|_| *info));
         destination(tile, slot, cx)

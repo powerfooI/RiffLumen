@@ -37,7 +37,7 @@ fn scan(home: &Path) -> Result<Vec<PathBuf>> {
 
 // Stage hard links on the same volume. No destination is ever overwritten,
 // and no source is unlinked until all parts and metadata are committed.
-fn transfer(dry: &Path, to: &Path, commit: impl FnOnce() -> Result<()>) -> Result<()> {
+pub(super) fn transfer(dry: &Path, to: &Path, commit: impl FnOnce() -> Result<()>) -> Result<()> {
     if !to.symlink_metadata()?.is_dir()
         || !dry
             .parent()
