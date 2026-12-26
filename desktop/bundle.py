@@ -32,7 +32,7 @@ def build_icon(destination):
         subprocess.run(["iconutil", "-c", "icns", iconset, "-o", destination], check=True)
 
 
-def build(gallery=False, destination=None):
+def build(gallery=False, destination=None, *, build_env=None):
     if sys.platform != "darwin":
         sys.exit("Build the app on macOS.")
     metadata = json.loads(subprocess.check_output(
@@ -46,7 +46,7 @@ def build(gallery=False, destination=None):
     command = ["cargo", "build", "--locked", "--release", "-p", package]
     if gallery:
         command.extend(["--example", "gallery"])
-    subprocess.run(command, cwd=ROOT, check=True)
+    subprocess.run(command, cwd=ROOT, env=build_env, check=True)
 
     bundle = (destination or target / "bundles") / f"{name}.app"
     contents = bundle / "Contents"
