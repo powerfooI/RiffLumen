@@ -2,6 +2,33 @@ use super::*;
 use crate::rig::Command as Cmd;
 use std::fs;
 
+#[test]
+fn practice_panels_go_back_one_level_and_keep_settings_separate() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut r = open(dir.path());
+    r.act(Practice)?;
+    for panel in [Panel::Projects, Panel::Recovery] {
+        r.act(Action::Hub(Cmd::Show(panel)))?;
+        settle(&mut r)?;
+        assert!(r.page == Page::Hub(panel));
+        r.act(Back)?;
+        assert!(r.page == Page::Practice);
+    }
+    r.act(Back)?;
+    assert!(r.page == Page::Parameters);
+    r.act(Practice)?;
+    r.act(Action::Hub(Cmd::Show(Panel::Recovery)))?;
+    r.act(Back)?;
+    settle(&mut r)?;
+    assert!(r.page == Page::Practice);
+    r.act(Action::Hub(Cmd::Show(Panel::Projects)))?;
+    r.act(StudioSettings)?;
+    assert!(r.page == Page::Hub(Panel::Settings));
+    r.act(StudioSettings)?;
+    assert!(r.page == Page::Parameters);
+    Ok(())
+}
+
 #[cfg(feature = "profiling")]
 #[test]
 fn setup_follows_monitor_mute_bypass_and_stop() -> Result<()> {
@@ -194,12 +221,26 @@ fn four_tracks_preview_compare_export_and_reopen_project() -> Result<()> {
     assert_eq!(r.session.transport().semitones(), 3);
     assert_eq!(r.session.transport().region(), (0.05, 0.25));
     assert_eq!(r.session.transport().path(), Some(path.as_path()));
+    assert!(r.page == Page::Practice);
+    r.act(Action::Hub(Cmd::Show(Panel::Projects)))?;
+    r.act(Action::Hub(Cmd::Related(0)))?;
+    assert!(r.page == Page::Hub(Panel::Mixer));
+    r.select_take(dry.clone())?;
+    r.act(Back)?;
+    assert!(r.page == Page::Hub(Panel::Projects));
+    r.act(Back)?;
+    assert!(r.page == Page::Practice);
+    r.select_take(dry.clone())?;
+    r.act(Back)?;
+    assert!(r.page == Page::Practice);
+    r.act(Action::Hub(Cmd::Show(Panel::Projects)))?;
     r.select_take(dry.clone())?;
     assert_eq!(r.hub.mix, saved);
     r.copy_project(0, "Solo")?;
     assert!(r.rename_project(0, "Solo").is_err());
     r.act(Action::Hub(Cmd::Trash))?;
     r.act(Action::Hub(Cmd::Trash))?;
+    assert!(r.page == Page::Hub(Panel::Projects));
     r.rename_project(0, "Verse")?;
     r.act(Action::Hub(Cmd::Show(Panel::Recovery)))?;
     settle(&mut r)?;

@@ -350,7 +350,7 @@ impl Studio {
         let header = group(Icon::Library, title, guide, MINT)
             .child(ui::button(
                 "new-project",
-                r.text("Save new", "另存项目"),
+                r.text("Save new", "新建存档"),
                 MINT,
                 idle,
                 cx.listener(|s, _, w, cx| s.open_prompt(Form::ProjectName, w, cx)),
@@ -366,7 +366,7 @@ impl Studio {
                 ))
                 .child(action_button(
                     "leave-project",
-                    r.text("Leave", "退出项目"),
+                    r.text("Leave", "退出存档"),
                     DIM,
                     Action::Hub(Detach),
                     idle,
@@ -436,7 +436,7 @@ impl Studio {
                             if active { GOLD } else { BLUE },
                         )
                         .when(active, |v| {
-                            v.child(label(r.text("Active", "当前项目"), 12., GOLD))
+                            v.child(label(r.text("Active", "当前存档"), 12., GOLD))
                         })
                         .child(action_button(
                             ("open-project", i),
@@ -454,7 +454,7 @@ impl Studio {
             list = list.child(label(
                 r.text(
                     "New takes are linked to the active project.",
-                    "新录音会自动关联到当前项目。",
+                    "新录音会自动关联到当前存档。",
                 ),
                 12.,
                 DIM,

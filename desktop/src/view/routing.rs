@@ -272,7 +272,11 @@ impl Studio {
         let gap = if short { 8. } else { 12. };
         let title = row()
             .gap_3()
-            .child(strong(r.text("Parallel routing", "并联路由"), 18., FG))
+            .child(ui::heading(
+                Icon::Double,
+                r.text("Parallel routing", "并联路由"),
+                LILAC,
+            ))
             .child(div().flex_1())
             .when(active, |v| {
                 v.child(label(r.text("Move merge", "移动合流点"), 12., DIM))

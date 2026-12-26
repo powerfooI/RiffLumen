@@ -4,6 +4,7 @@ use super::*;
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::view) enum More {
     Tools,
+    Practice,
     Preset,
     Sidebar,
     Audio,
@@ -19,12 +20,26 @@ impl More {
             Self::Tools => vec![(
                 if r.page == Page::Practice {
                     r.text("Close practice", "关闭练习")
+                } else if matches!(r.page, Page::Hub(panel) if panel.is_practice()) {
+                    r.text("Back to practice", "返回练习室")
                 } else {
                     r.text("Practice", "练习")
                 },
                 "J",
                 Action::Practice,
             )],
+            Self::Practice => vec![
+                (
+                    r.text("Practice projects", "练习存档"),
+                    "",
+                    Action::Hub(Command::Show(HubPanel::Projects)),
+                ),
+                (
+                    r.text("Recording recovery & trash", "录音恢复与回收站"),
+                    "",
+                    Action::Hub(Command::Show(HubPanel::Recovery)),
+                ),
+            ],
             Self::Preset => vec![
                 (
                     if r.page == Page::Compare {
@@ -101,7 +116,13 @@ impl Studio {
             More::Tools => (
                 "tools",
                 r.text("Practice and backing tracks", "练习与伴奏"),
-                r.page == Page::Practice,
+                r.page == Page::Practice
+                    || matches!(r.page, Page::Hub(panel) if panel.is_practice()),
+            ),
+            More::Practice => (
+                "practice-actions",
+                r.text("Projects and recording recovery", "练习存档与录音恢复"),
+                false,
             ),
             More::Preset => (
                 "preset-actions",
@@ -139,6 +160,8 @@ impl Studio {
             MINT
         } else if expanded || active {
             GOLD
+        } else if group == More::Practice {
+            DIM
         } else {
             FG
         };
@@ -158,6 +181,9 @@ impl Studio {
             }),
         )
         .when(group == More::Tools, |v| v.h(px(36.)))
+        .when(group == More::Practice, |v| {
+            v.size(px(28.)).bg(gpui::transparent_black())
+        })
         .when(expanded || active, |v| v.bg(rgb(WARM)))
         .when(self.show_hints(), |v| v.tooltip(ui::tooltip(hint)));
         row()

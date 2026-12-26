@@ -53,6 +53,10 @@ impl Page {
     }
 }
 
+fn toolbar_divider() -> Div {
+    div().w(px(1.)).h(px(14.)).bg(rgb(EDGE))
+}
+
 fn status_label(text: &'static str, tint: u32) -> Div {
     row()
         .gap_1()
@@ -88,12 +92,31 @@ fn action_button(
 }
 
 impl Studio {
+    fn toolbar_button(
+        &self,
+        id: &'static str,
+        icon: Icon,
+        action: Action,
+        title: &'static str,
+        key: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        button(id, icon, DIM, action, cx)
+            .size(px(28.))
+            .bg(gpui::transparent_black())
+            .when(self.show_hints(), |v| match key {
+                Some(key) => v.tooltip(ui::shortcut_tooltip(title, key)),
+                None => v.tooltip(ui::tooltip(title)),
+            })
+    }
+
     fn close_button(&self, id: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
-        button(
+        self.toolbar_button(
             id,
-            ui::shortcut(self.rig.text("Close", "关闭"), "Esc"),
-            DIM,
+            Icon::Close,
             Action::Back,
+            self.rig.text("Close", "关闭"),
+            Some("Esc"),
             cx,
         )
     }

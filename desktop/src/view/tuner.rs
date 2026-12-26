@@ -55,11 +55,12 @@ impl Studio {
                             "退出调音器后恢复原来的静音状态",
                         ))),
                     )
-                    .child(button(
+                    .child(self.toolbar_button(
                         "close-tuner",
-                        ui::shortcut(r.text("Close tuner", "关闭调音器"), "T"),
-                        DIM,
+                        Icon::Close,
                         Action::Tuner,
+                        r.text("Close tuner", "关闭调音器"),
+                        Some("T"),
                         cx,
                     )),
             )

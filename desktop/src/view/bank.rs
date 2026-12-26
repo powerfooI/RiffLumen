@@ -206,11 +206,7 @@ impl Studio {
                             .size(px(25.)),
                         )
                     })
-                    .child(
-                        self.close_button("close-bank", cx)
-                            .h(px(26.))
-                            .bg(gpui::transparent_black()),
-                    ),
+                    .child(self.close_button("close-bank", cx)),
             )
             .child(tabs)
             .child(grid)
