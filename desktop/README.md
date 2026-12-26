@@ -6,11 +6,13 @@ The GPUI desktop client shares its Rust audio engine, session and preset library
 
 New to RiffLumen? Follow the illustrated desktop guide in [English](../docs/desktop-guide.md) or [简体中文](../docs/desktop-guide.zh-CN.md) to connect an instrument, check levels, save a sound and record a first take.
 
-[![The STRIKE preset in the GPUI desktop app](../docs/screenshots/desktop/en-board.webp)](../docs/desktop-guide.md#02-find-your-way-around)
+[![STRIKE with a parallel amp and chorus in the GPUI desktop app](../docs/screenshots/readme/pedalboard.webp)](../docs/desktop-guide.md#02-find-your-way-around)
 
 ## Launch
 
-From the repository root on macOS, build the local app with the Rust toolchain specified in the repository and Xcode Command Line Tools.
+For Apple Silicon, [download the signed and notarized v0.4.0-pre.1 preview](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.1). Back up your library before upgrading. Build from `main` for the full-panel tuner, string targets and updated toolbar layout.
+
+To build from source on macOS, install the Rust toolchain specified in the repository, Python 3 and Xcode Command Line Tools. Run these commands from the repository root.
 
 ```sh
 python3 desktop/bundle.py
@@ -55,7 +57,7 @@ See the illustrated walkthrough in [English](../docs/desktop-guide.md#09-save-in
 
 ## Practice with a track
 
-1. Choose **Tools → Practice** or press **J**. Select **Tracks** to browse the library’s `tracks` folder or press **L** to open a file in place. WAV, MP3, FLAC, Ogg, M4A and AAC are supported. Loading a track while monitoring starts playback when decoding finishes. A failed load leaves the previous track and its loop in place.
+1. Choose **Tools → Practice** or press **J**. Select **Backing** to browse the library’s `tracks` folder or press **L** to open a file in place. WAV, MP3, FLAC, Ogg, M4A and AAC are supported. Loading a track while monitoring starts playback when decoding finishes. A failed load leaves the previous track and its loop in place.
 2. Click the waveform to cue a passage. Press **A**, move to a later point and press **B**. This enables repeat. **O** switches repeat on or off. **C** clears the boundaries and repeat. You can prepare a passage with monitoring off, then press **Space** and **Return** to play.
 3. Drag **Speed** from 25% to 200% and adjust **Pitch** up or down by up to 12 semitones. **Backing** adjusts the track volume.
 4. Press **K** to turn the metronome on or off. Tap **H** in time or click the BPM number to enter a tempo from 30 to 300. Set 1 to 16 beats per bar. The click remembers its last nonzero volume. Start monitoring and unmute to hear it.
@@ -63,9 +65,9 @@ See the illustrated walkthrough in [English](../docs/desktop-guide.md#09-save-in
 
 ## Record and reamp
 
-Press **R** while monitoring to record. A red **REC** control remains visible across panels. Press **R** again to finish. Stopping the monitor also closes both WAV files. Each take in the library’s `takes` folder contains a mono dry recording and a stereo processed recording. The click, backing track and monitor volume are outside the recording path.
+Press **R** while monitoring to record. A red **REC** control remains visible across panels. Press **R** again to finish. Stopping monitoring also ends the take. In **Practice**, **Guitar only** saves the mono dry input and stereo processed sound as separate WAV files in the library’s `takes` folder. Choose **4 tracks** before recording to include backing and rhythm. Open **Recordings → Mix** to balance the tracks and export the mix or individual tracks. Master volume does not affect the recording.
 
-In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take, open **Takes** and choose a `-dry.wav` file. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Selecting a `-wet.wav` file plays the recorded sound as backing audio. Use **Refresh** after adding files outside the app.
+In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take, open **Recordings** and choose **Dry through current rig**. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Choose **Dry** or **Wet** to play the original input or recorded effects without reamping. Use **Refresh** after adding files outside the app.
 
 ## Loop a phrase with drums
 
@@ -127,8 +129,8 @@ The diagram follows your edits. Press **Apply** to hear the entire change and **
 1. Select your first preset, then choose **••• → Compare A/B** beside Save copy or press **A** from the pedalboard. A keeps the current sound. B starts as an editable copy. Each side has a complete pedalboard, its own parallel paths, save point and undo history.
 2. Choose a second preset from the library while B is selected. Click either card, use the left and right arrows or press Tab to switch. Press Esc to edit the selected side. **F7** switches sides from the pedalboard or during practice without restarting playback.
 3. To hear both sounds on the same performance, click **Dry takes** and choose a `-dry.wav` recording. **Y** loads the last dry take recorded during this session. Start monitoring, press Return to play or pause and use **O** to loop. A wet recording opens in Practice as a backing track.
-4. Turn on **Match loudness** with **N**. The two estimates use the same two-second reference plucks, or up to the first six seconds of a loaded dry take at its original speed and pitch. A short or silent passage can leave the estimate blank. Analysis runs in the background and the previous trim stays in place until the new results arrive.
-5. Use **Keep selected…** or **C** to end the comparison. Confirming discards the other side and any unsaved edits on it. Save any sounds you want to keep before closing the app. Only the active side is restored at the next launch.
+4. Turn on **Level match** with **N**. The two estimates use the same two-second reference plucks, or up to the first six seconds of a loaded dry take at its original speed and pitch. A short or silent passage can leave the estimate blank. Analysis runs in the background and the previous trim stays in place until the new results arrive.
+5. Use **End A/B** or **C** to end the comparison. Confirming discards the other side and any unsaved edits on it. Save any sounds you want to keep before closing the app. Only the active side is restored at the next launch.
 
 Matching attenuates the louder side toward the quieter one. If matching remains on after a comparison, a single sound above −21 LUFS is attenuated toward that reference. Attenuation is limited to 60 dB. This affects the monitored instrument and leaves saved settings, recordings, backing audio and offline renders unchanged. Bypass suspends the correction.
 
