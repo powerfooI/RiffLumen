@@ -23,7 +23,7 @@ const HELP: &str = "RiffLumen Lab / DSP and capture tools
     Without --listen, saves measurements only. A baseline enables strict regression checks.
   modules-demo NEW_DIR
     Create a synthetic serial rig, isolated fit/check pairs and a starter plan.json.
-  modules PLAN.json NEW_DIR [--python /absolute/venv/bin/python | --reuse PREVIOUS_DIR] [--epochs N] [--listen]
+  modules PLAN.json NEW_DIR [--python /absolute/venv/bin/python | --reuse PREVIOUS_DIR] [--epochs N] [--playable-strike] [--listen]
     Plan paths are relative to the plan. Use one-based lane A slots and separate mono pairs.
     Disable every other effect on isolated captures. Keep the complete stereo chain for chain_check.
     Optional picking_check uses a separate soft/hard performance with the same measured offset.

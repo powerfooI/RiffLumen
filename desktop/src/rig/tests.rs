@@ -1182,3 +1182,44 @@ fn pick_response_is_local_to_the_selected_pedal_and_undoable() -> Result<()> {
     assert_eq!(rig.session.board(), &stock);
     Ok(())
 }
+
+#[test]
+fn captured_amp_stays_selected_and_calibrated_across_edits_and_restart() -> Result<()> {
+    use rifflumen::preset::{Pedal, Preset};
+    let tmp = tempfile::tempdir()?;
+    let mut rig = open(tmp.path());
+    let mut board = Preset::empty("Measured");
+    for (kind, name, trim) in [
+        (Kind::GreenDrive, "drive.nam", -6),
+        (Kind::Brit2204, "head.nam", 0),
+    ] {
+        let file = tmp.path().join(name);
+        std::fs::write(&file, LINEAR)?;
+        board.lanes[0].push(Pedal::captured(kind, file, trim));
+    }
+    let path = tmp.path().join("presets/measured.json");
+    library::save(&board, &path, false)?;
+    rig.load_preset(path)?;
+    settle(&mut rig)?;
+    let amp = Slot { lane: 0, index: 1 };
+    assert_eq!(rig.selected, Some(amp));
+    let original = rig.session.board().clone();
+    rig.act(SetValue(0, 65))?;
+    assert!(!rig.loading());
+    rig.act(PickResponse(amp, true))?;
+    settle(&mut rig)?;
+    let adjusted = rig.session.board().clone();
+    assert_eq!(adjusted.lanes[0][1].values[0], 65);
+    assert!(adjusted.lanes[0][1].pick_response);
+    rig.act(Reset)?;
+    settle(&mut rig)?;
+    assert_eq!(rig.session.board(), &original);
+    rig.act(Undo)?;
+    settle(&mut rig)?;
+    assert_eq!(rig.session.board(), &adjusted);
+    rig.finish()?;
+    let restored = open(tmp.path());
+    assert_eq!(restored.session.board(), &adjusted);
+    assert_eq!(restored.selected, Some(amp));
+    Ok(())
+}

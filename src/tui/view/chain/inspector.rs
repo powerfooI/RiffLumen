@@ -115,7 +115,7 @@ impl Screen<'_> {
                     format!("CC {} {heel}→{toe}", cc(fx.cc(k)))
                 } else if fx.cc(k).is_some() || fx.midi[3].is_some() {
                     format!("CC {}  /  ON {}", cc(fx.cc(k)), cc(fx.midi[3]))
-                } else if let Some(f) = &fx.file {
+                } else if let Some(f) = fx.display_file() {
                     label(Some(f))
                 } else {
                     format!("{}  |  {} / {num}", group(fx.kind).0, k + 1)

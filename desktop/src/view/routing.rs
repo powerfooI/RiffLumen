@@ -14,8 +14,7 @@ fn chain_text(chain: &[Pedal]) -> String {
     chain
         .iter()
         .map(|p| {
-            p.file
-                .as_ref()
+            p.display_file()
                 .and_then(|path| path.file_stem())
                 .and_then(|name| name.to_str())
                 .unwrap_or(p.kind.name())

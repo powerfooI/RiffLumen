@@ -449,7 +449,7 @@ impl Screen<'_> {
                 self.lang.moving().to_string()
             } else if !fx.enabled {
                 "BYPASS".into()
-            } else if let Some(path) = &fx.file {
+            } else if let Some(path) = fx.display_file() {
                 super::label(Some(path))
             } else {
                 let param = fx.kind.parameters()[0];

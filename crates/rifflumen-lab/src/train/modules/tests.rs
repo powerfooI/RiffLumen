@@ -32,9 +32,14 @@ fn reamp_compensation_applies_after_gate_and_excludes_serial_check() -> Result<(
         (Stage::Amp, 4, Kind::Nam),
         (Stage::Cab, 5, Kind::Ir),
     ] {
-        assembly.install(stage, slot, Pedal::asset(kind, "asset".into()));
+        let path = if kind == Kind::Ir {
+            "cab.wav"
+        } else {
+            "model.nam"
+        };
+        assembly.install(stage, slot, Pedal::asset(kind, path.into()));
     }
-    let candidate = assembly.candidate;
+    let candidate = &assembly.candidate;
     candidate.validate()?;
     assert_eq!(candidate.input_db, 18);
     assert_eq!(candidate.level_db, -18);
@@ -46,6 +51,19 @@ fn reamp_compensation_applies_after_gate_and_excludes_serial_check() -> Result<(
     assert_eq!(assembly.stack.level_db, 0);
     assert_eq!(assembly.stack.lanes[0].len(), 3);
     assert!(assembly.stack.pedals().all(|p| p.values[0] == 0));
+    assembly.playable_strike(&preset, [3, 4, 5])?;
+    for (i, role) in [Kind::GreenDrive, Kind::Brit2204, Kind::V30]
+        .into_iter()
+        .enumerate()
+    {
+        let live = &assembly.candidate.lanes[0][2 + i];
+        let isolated = &assembly.stack.lanes[0][i];
+        assert_eq!(live.kind, role);
+        assert_eq!(live.values, Pedal::new(role).values);
+        assert_eq!(live.capture.unwrap().input_db, if i == 0 { -6 } else { 0 });
+        assert_eq!(isolated.capture.unwrap().input_db, 0);
+    }
+    assert_eq!(assembly.candidate.lanes[2], preset.lanes[2]);
     let mut missing = plan.clone();
     missing["serial_check"] = serde_json::Value::Null;
     assert!(parse(&missing).is_err());
