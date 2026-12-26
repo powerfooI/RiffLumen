@@ -196,7 +196,7 @@ impl Studio {
                     .child(
                         button(
                             "toggle",
-                            Icon::Power.shortcut(state, "↵"),
+                            Icon::Power.before(state),
                             glow,
                             Action::Toggle(slot),
                             cx,
@@ -318,30 +318,6 @@ impl Studio {
                             )
                     })
                     .when(peq, |v| v.child(div().flex_1()))
-                    .when(!peq, |v| {
-                        v.child(
-                            button(
-                                "replace",
-                                Icon::Swap.before(r.text("Replace", "替换")),
-                                SILVER,
-                                Action::PickReplacement(slot),
-                                cx,
-                            )
-                            .px_2()
-                            .bg(gpui::transparent_black()),
-                        )
-                    })
-                    .child(
-                        button(
-                            "reset",
-                            Icon::Refresh.before(r.text("Reset", "重置")),
-                            DIM,
-                            Action::Reset,
-                            cx,
-                        )
-                        .px_2()
-                        .bg(gpui::transparent_black()),
-                    )
                     .child(
                         ui::button(
                             "actions",
@@ -355,7 +331,7 @@ impl Studio {
                         .bg(gpui::transparent_black())
                         .when(self.show_hints(), |s| {
                             s.tooltip(ui::tooltip(
-                                r.text("Duplicate, replace or remove", "复制、替换或移除"),
+                                r.text("Effect actions", "效果器操作"),
                             ))
                         }),
                     ),

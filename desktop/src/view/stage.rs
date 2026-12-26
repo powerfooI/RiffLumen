@@ -137,107 +137,38 @@ impl Studio {
         let title = r.text("End A/B", "结束对比");
         ui::button(
             "end-comparison",
-            if in_panel {
-                ui::shortcut(title, "C")
-            } else {
-                title.into()
-            },
+            title,
             if in_panel { GOLD } else { FG },
             r.can_save(),
             cx.listener(|s, _, w, cx| s.finish_compare(w, cx)),
         )
         .when(!in_panel, |v| v.h(px(27.)).px_2())
         .when(self.show_hints(), |v| {
-            v.tooltip(ui::tooltip(if r.session.side_b() {
+            let hint = if r.session.side_b() {
                 r.text("End comparison and keep B", "结束对比，保留 B 音色")
             } else {
                 r.text("End comparison and keep A", "结束对比，保留 A 音色")
-            }))
+            };
+            if in_panel {
+                v.tooltip(ui::shortcut_tooltip(hint, "C"))
+            } else {
+                v.tooltip(ui::tooltip(hint))
+            }
         })
     }
 
-    pub(super) fn stage_nav(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
+    pub(super) fn comparison_status(&self, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
-        let pair = r.session.alternate().is_some();
         let side_b = r.session.side_b();
-        let ab = if pair {
-            if side_b {
-                Icon::Dot.after("A / B")
-            } else {
-                Icon::Dot.before("A / B")
-            }
-        } else {
-            "A / B".into()
-        };
-        // Keep the A/B tab under the pointer when switching between the
-        // comparison and the board. Never replace its hit target with End.
-        let mut tools = ui::segments()
-            .flex_shrink_0()
-            .when(pair && r.page == Page::Parameters, |v| {
+        row()
+            .gap_2()
+            .child(status_label(
+                if side_b { "B" } else { "A" },
+                if side_b { BLUE } else { GOLD },
+            ))
+            .when(r.page == Page::Parameters, |v| {
                 v.child(self.end_compare_button(cx))
-            });
-        for (i, (page, cue, title, hint, key)) in [
-            (
-                Page::Compare,
-                Cue::Compare,
-                ab,
-                if !pair {
-                    r.text("Compare two versions of a preset", "对比两套完整音色")
-                } else if r.page == Page::Compare {
-                    r.text(
-                        "Hide this panel and keep both tones",
-                        "收起对比面板，保留两套音色",
-                    )
-                } else {
-                    r.text("Resume comparison", "继续对比音色")
-                },
-                (r.page != Page::Practice).then_some("A"),
-            ),
-            (
-                Page::Scenes,
-                Cue::Scenes,
-                r.text("Scenes", "场景").into(),
-                r.text("Three scenes", "三个场景"),
-                Some("V"),
-            ),
-            (
-                Page::Setlist,
-                Cue::Setlist,
-                r.text("Setlist", "曲目").into(),
-                r.text("Manage the setlist", "演出曲目管理"),
-                (!matches!(r.page, Page::Scenes | Page::Looper)).then_some("D"),
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let selected = page == r.page || (page == Page::Compare && r.page == Page::ToneMatch);
-            let tint = if page == Page::Compare && pair && side_b {
-                BLUE
-            } else {
-                GOLD
-            };
-            tools = tools.child(
-                action_button(
-                    ("stage", i),
-                    title,
-                    if selected { tint } else { DIM },
-                    Action::Stage(cue),
-                    r.can_save(),
-                    cx,
-                )
-                .px(px(if narrow { 5. } else { 8. }))
-                .gap_1()
-                .when_some(key, |v, k| v.child(ui::keycap(k).bg(rgb(EDGE))))
-                .h(px(27.))
-                .bg(rgb(if selected { EDGE } else { WELL }))
-                .when(self.show_hints(), |v| match key {
-                    Some(k) => v.tooltip(ui::shortcut_tooltip(hint, k)),
-                    None => v.tooltip(ui::tooltip(hint)),
-                }),
-            );
-        }
-        tools
+            })
     }
 
     pub(super) fn stage_page(&self, short: bool, cx: &mut Context<Self>) -> Div {
@@ -267,6 +198,11 @@ impl Studio {
             Page::Scenes => self.scenes_page(head, short, cx),
             _ => self.setlist_page(head, short, cx),
         };
+        let back = match r.page {
+            Page::Compare => r.text("Hide", "收起"),
+            Page::ToneMatch => r.text("Back", "返回"),
+            _ => r.text("Close", "关闭"),
+        };
         col()
             .mx_5()
             .mb_4()
@@ -274,28 +210,20 @@ impl Studio {
             .flex_1()
             .gap(px(if short { 10. } else { 15. }))
             .child(
-                head.child(
-                    button(
-                        "stage-back",
-                        ui::shortcut(
-                            match r.page {
-                                Page::Compare => r.text("Hide", "收起"),
-                                Page::ToneMatch => r.text("Back", "返回"),
-                                _ => r.text("Close", "关闭"),
-                            },
-                            "Esc",
-                        ),
-                        DIM,
-                        Action::Back,
-                        cx,
-                    )
-                    .when(r.page == Page::Compare && self.show_hints(), |v| {
-                        v.tooltip(ui::tooltip(r.text(
-                            "Keep both tones and return to editing",
-                            "回到编辑界面，保留两套音色",
-                        )))
-                    }),
-                ),
+                head.child(button("stage-back", back, DIM, Action::Back, cx).when(
+                    self.show_hints(),
+                    |v| {
+                        let hint = if r.page == Page::Compare {
+                            r.text(
+                                "Keep both tones and return to editing",
+                                "回到编辑界面，保留两套音色",
+                            )
+                        } else {
+                            back
+                        };
+                        v.tooltip(ui::shortcut_tooltip(hint, "Esc"))
+                    },
+                )),
             )
             .child(body)
             .child(label(hint, 12., DIM).truncate())

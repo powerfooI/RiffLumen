@@ -90,6 +90,15 @@ pub fn context_menu(
         Some(point) => anchored().position(point),
         None => anchored().anchor(gpui::Corner::TopRight),
     };
+    anchored_menu(popup, content, dismiss)
+}
+
+/// Share the same surface and dismissal behavior for menus above and below a button.
+pub fn anchored_menu(
+    popup: gpui::Anchored,
+    content: Div,
+    dismiss: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     deferred(
         popup.snap_to_window_with_margin(px(GAP)).child(
             surface()

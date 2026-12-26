@@ -7,7 +7,7 @@ mod view;
 
 use gpui::{
     prelude::*, px, size, App, Application, Bounds, Context, Entity, FocusHandle, KeyDownEvent,
-    Timer, Window, WindowBounds, WindowOptions,
+    Timer, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use rifflumen::{i18n::Language, library, practice::Note, session::Levels, Result};
 use rig::{Action, Jam, LoopCommand, MidiCommand, Page, Rig};
@@ -509,14 +509,16 @@ fn open_studio(cx: &mut App, rig: Rig, show: bool) -> gpui::WindowHandle<Studio>
         WindowOptions {
             show,
             focus: show,
+            titlebar: Some(TitlebarOptions {
+                title: Some("RiffLumen".into()),
+                appears_transparent: true,
+                traffic_light_position: Some(view::traffic_light_position()),
+            }),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(1000.), px(680.))),
             ..Default::default()
         },
-        move |window, cx| {
-            window.set_window_title("RiffLumen");
-            cx.new(|cx| Studio::new(rig, window, cx))
-        },
+        move |window, cx| cx.new(|cx| Studio::new(rig, window, cx)),
     )
     .expect("Open RiffLumen window")
 }

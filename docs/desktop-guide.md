@@ -77,11 +77,11 @@ The first command builds and locally signs the app. The first build downloads de
 
 _A fresh library opens on STRIKE. Start monitoring at the top right and adjust listening volume at the bottom right._
 
-**Learn four areas first.** Click English at the lower left if the interface is in Chinese, or press `F6`. Your Mac may require the `fn` key with the function keys.
+**Learn four areas first.** Choose **••• → English** at the bottom of the sidebar if the interface is in Chinese, or press `F6`. Your Mac may require the `fn` key with the function keys.
 
 | Area | What to use it for |
 | --- | --- |
-| Top bar | **IN** selects the instrument input. **OUT** selects where to listen. Practice, Tuner and Monitor sit to the right. |
+| Top bar | **IN** selects the instrument input. **OUT** selects where to listen. Choose **Tools → Practice** beside Tuner and Monitor. |
 | Library on the left | Choose **Presets → Factory** for complete sounds. **Local** holds your own. A star only changes favorite status. |
 | Signal chain | Each card is an effect. Select the card to see its controls below. Click the small light at the top right of the card to switch it on or off. |
 | Footer | Check LIVE at the left, meters in the middle and Master at the right. Press **F4** for studio settings and instrument profiles. |
@@ -247,7 +247,7 @@ _The plus button opens the effect bank for that row. Here it is ready to add an 
 1. Load your saved clean sound and click **+** at the end of **POST**. Click **Room** in the bank to append it after Twin Echo. Play short notes and listen to the space around the repeats.
 2. Drag the card between two effects and release over the highlighted gap. To move it to another row, drop it on that row’s **+**. Scroll sideways to see the rest of a long chain.
 3. Right-click a card or click **…** below it. **Replace** keeps the position and bypass state but starts the new pedal at its defaults. **Duplicate** adds a copy immediately after it with no MIDI assignments.
-4. With a pedal selected, Return toggles it and Delete removes it. **Reset** restores its parameters. Use `⌘Z` to undo and `⇧⌘Z` to redo.
+4. With a pedal selected, Return toggles it and Delete removes it. **••• → Reset** restores its parameters. Use `⌘Z` to undo and `⇧⌘Z` to redo.
 
 > **Listen to the order**　Move Room before Twin Echo and play the same short notes again. Undo the move or save another version to compare later.
 
@@ -259,7 +259,7 @@ _The plus button opens the effect bank for that row. Here it is ready to add an 
 
 _The blue and purple markers enclose the passage. Speed is 60% and Pitch stays at zero. Press Play to resume._
 
-1. Click **Practice** or press **J**. Click **Open…** or press **L** to choose a WAV, MP3, FLAC, Ogg, M4A or AAC file. Lower the volume first. With LIVE on, playback starts after loading.
+1. Choose **Tools → Practice** or press **J**. Click **Open audio** or press **L** to choose a WAV, MP3, FLAC, Ogg, M4A or AAC file. Lower the volume first. With LIVE on, playback starts after loading.
 2. Press Return to pause. Click the waveform just before the phrase and press **A**. Click a later point and press **B**. When Loop lights up, press Return. Use `[` and `]` to jump five seconds.
 3. Drag **Speed** to 60%. Leave **Pitch** at zero. After three clean passes, increase the speed. The range is 25–200% and pitch goes up or down 12 semitones. Lower **Backing** if the track covers your instrument.
 4. **O** toggles repeat and **C** clears the region. Press **J** to edit your sound during playback. Return pauses the track in Practice. Space stops monitoring altogether.
@@ -306,7 +306,7 @@ _A phrase is playing with the Rock pattern. Press P to stop the phrase before ex
 
 _A holds CLEAN. The blue outline shows that B is selected and now contains CRUNCH._
 
-**Play the same part.** Save any work you need, choose CLEAN, then click **A / B** or press **A** on the pedalboard.
+**Play the same part.** Save any work you need, choose CLEAN, then choose **••• → Compare A/B** beside Save copy or press **A** on the pedalboard.
 
 1. A holds the current preset. B begins as a copy. Select B and load **CRUNCH** from the Library. Each side has its own complete chain. Click a card or press Tab to switch.
 2. Choose **Dry takes** for the file from chapter 13 or press **Y** for the latest dry take recorded this session. Start monitoring. Return plays or pauses, **O** loops and **F7** switches sides.
@@ -359,7 +359,7 @@ _Clean, Rhythm and Lead share one set of effects. The colored segments indicate 
 
 A **preset** defines the effects. A **scene** recalls settings and switches for those effects. You can cover a verse, chorus and solo with one preset.
 
-1. Load CLEAN and click **Scenes** or press **V**. When all three slots are empty, choose **Create trio** or press **D**.
+1. Load CLEAN and choose **••• → Scenes** beside Save copy or press **V**. When all three slots are empty, choose **Create trio** or press **D**.
 2. On this page use **1 / 2 / 3** to hear Clean, Rhythm and Lead. Clean bypasses drive and time effects. Rhythm keeps the current settings. Lead enables existing time effects. A locked input overrides scene trim.
 3. To give the solo more echo, recall scene 3. Press **V** to return to the board and raise Twin Echo’s Mix. Press **V** again. Select slot 3 with the arrows, press **W** and confirm the replacement. Save the **entire preset**.
 4. During a song, recall scenes with **F10 / F11 / F12**. In Scenes, **P** toggles **Effect trails** so an outgoing delay or reverb can decay naturally. Comparison keeps both sounds isolated.
@@ -376,7 +376,7 @@ _The running order is on the left and the selected chain is on the right. A gree
 
 A **setlist** holds snapshots of complete sounds, including scenes and unsaved adjustments. Prepare the sequence so you can change songs without searching.
 
-1. Select **CLEAN** in the Library. Click **Setlist** or press **D** on the board. Choose **Add current** or press **W**. The first entry appears.
+1. Select **CLEAN** in the Library. Choose **••• → Setlist** beside Save copy or press **D** on the board. Choose **Add current** or press **W**. The first entry appears.
 2. Load **CRUNCH** from the Library and add it. Repeat for **LEAD**. You should see three entries and a summary of the selected A, B and POST paths.
 3. Click a row or use the up and down arrows to inspect it. Choose **Up / Down** or use left and right to reorder it. Selection and reordering let you keep playing the current sound.
 4. Press Return or click **Load** to recall the snapshot. Page Up and Page Down move through the sequence and wrap at the ends. Delete asks for confirmation and only removes the entry.
@@ -414,7 +414,7 @@ _Select a target on the left. Set its CC number and pedal travel on the right. Y
 
 **MIDI sends control messages.** Leave your instrument connected to the audio interface. A CC message carries a control number and a value. Skip this chapter if you have no controller.
 
-1. Connect the controller. Click **MIDI** or press **F5**. Click the refresh arrow and choose the port under MIDI input. The app listens on all channels.
+1. Connect the controller. Choose **••• → MIDI** beside Looper or press **F5**. Click the refresh arrow and choose the port under MIDI input. The app listens on all channels.
 2. Try a footswitch first. Select Twin Echo → **Effect on / off**. Press **Z** to learn and operate the switch. Look for a CC number. Press and release the switch, checking the pedal light. Esc cancels learning.
 3. For an expression pedal choose **Mix** and learn its control. Set the **Current value** slider to the lower end and click **Heel**. Set the upper end and click **Toe**. Test the travel and save the preset.
 4. **Set CC…** accepts numbers from 0 to 119. **Unassign** removes a mapping. If nothing happens, confirm the port, close dialogs and check that the controller sends CC messages.
@@ -449,7 +449,7 @@ _Select a target on the left. Set its CC number and pedal travel on the right. Y
 
 ## 23 Shortcut reference and first practice session
 
-**Check which page is open.** Click Keys at the lower left or press `F1` for help. If a shortcut does nothing, leave the search box, menu or dialog with Esc. Try holding `fn` with a function key on Mac.
+**Check which page is open.** Choose **••• → Keyboard shortcuts** beside Looper or press `F1` for help. If a shortcut does nothing, leave the search box, menu or dialog with Esc. Try holding `fn` with a function key on Mac.
 
 | Page | Controls |
 | --- | --- |

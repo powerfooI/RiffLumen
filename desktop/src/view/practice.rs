@@ -312,17 +312,19 @@ impl Studio {
                                 13.,
                                 if tapping { BG } else { GOLD },
                             ))
-                            .child(ui::keycap("H"))
                             .on_mouse_down(
                                 gpui::MouseButton::Left,
                                 cx.listener(|s, _, _, cx| {
                                     s.apply(Action::PracticeCommand(Jam::Tap), cx)
                                 }),
                             )
-                            .tooltip(ui::tooltip(r.text(
-                                "Press on each beat. Averages up to 6 intervals.",
-                                "跟着节拍连续按，取最近最多 6 个间隔的平均值。",
-                            ))),
+                            .tooltip(ui::shortcut_tooltip(
+                                r.text(
+                                    "Press on each beat. Averages up to 6 intervals.",
+                                    "跟着节拍连续按，取最近最多 6 个间隔的平均值。",
+                                ),
+                                "H",
+                            )),
                     ),
             )
             .child(self.practice.beats.clone())
