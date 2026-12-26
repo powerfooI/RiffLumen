@@ -138,7 +138,8 @@ async function check(width, height, locale) {
     await page.click('#links a[href="#features"]');
     assert.equal(await page.getAttribute('#menu', 'aria-expanded'), 'false');
   }
-  for (const name of ['region', 'ab', 'tuner', 'home']) {
+  assert.match(await page.getAttribute('.primary', 'href'), /\/releases\/download\/.*-macOS-arm64\.dmg$/);
+  for (const name of ['region', 'ab', 'match', 'tuner', 'home']) {
     await page.click('[data-view="' + name + '"]');
     assert(await page.isVisible('#' + name));
     await page.locator('#screen').evaluate(img => img.decode());

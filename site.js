@@ -42,7 +42,7 @@ zoom.addEventListener('click', () => zoom.close());
 function changeLanguage(lang) {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   document.title = text('RiffLumen · macOS 吉他与贝斯效果器', 'RiffLumen · Guitar & Bass Effects for macOS');
-  description.content = text(originalDescription, 'Preview ten presets, blend two amps, loop a passage and reamp the same take on your Mac.');
+  description.content = text(originalDescription, 'Hear ten presets and download the Apple Silicon preview. Blend two amps, loop a passage and match a reference recording on your Mac.');
   for (const node of languages) node.textContent = text(node.dataset.zh, node.dataset.en);
   for (const node of labels) node.setAttribute('aria-label', text(node.dataset.zhLabel, node.dataset.label));
   for (const link of document.querySelectorAll('.guide')) link.href = guide + text('.zh-CN.md', '.md');

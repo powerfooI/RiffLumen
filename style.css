@@ -51,7 +51,7 @@ nav a:hover, #language:hover, footer a:hover { color: var(--gold) }
   background-size: cover;
   mask-image: linear-gradient(#000 79%, transparent 100%);
 }
-.intro { padding-block: clamp(84px, 7.5vw, 128px) clamp(88px, 7.9vw, 132px) }
+.intro { padding-block: clamp(84px, 7.5vw, 128px) clamp(58px, 5vw, 92px) }
 .eyebrow { display: flex; align-items: center; gap: 12px; color: var(--gold); text-transform: uppercase; font: 600 13px/1 var(--mono); letter-spacing: 2px }
 .eyebrow svg { width: 39px; height: 25px; stroke-width: 2.5 }
 h1 { font: 750 clamp(80px, 8.35vw, 125px)/1.05 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.045em; margin: 17px 0 24px -.055em; color: #fff }
@@ -66,6 +66,11 @@ h1 span { margin-left: .025em; color: var(--gold); background: linear-gradient(1
 .primary svg { width: 22px; height: 22px; margin-top: -2px }
 .secondary { border: 1px solid #ffffff38; background: #151516 }
 .secondary .arrow { margin-left: 5px; color: #cecdca }
+
+.release { margin-top: 15px; font-size: 13px; color: #b6b4b1; letter-spacing: .015em }
+.release a { gap: 5px; color: #ddd9d4 }
+.release a:hover { color: var(--gold) }
+.release .arrow { width: 12px; height: 12px }
 
 /* Tone preview */
 .player {
@@ -199,6 +204,8 @@ body:has(dialog[open]) { overflow: hidden }
 #start { background: #101011; border-block: 1px solid var(--line) }
 .setup { display: grid; grid-template-columns: 1fr 1.18fr; gap: 8%; padding-block: 86px; align-items: center }
 .setup p { margin-block: 18px }
+.source { min-width: 0 }
+.source h3 { font-size: 22px; margin: 0 }
 .setup a { color: var(--gold); font-weight: 550 }
 .setup a:hover { color: #ffd69c }
 .terminal { border-radius: 14px; border: 1px solid #ffffff25; background: #080809; min-width: 0; overflow: hidden }
@@ -250,6 +257,7 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .transport { padding-left: 16px }
   .time { font-size: 12px }
   .showcase { margin-block: 70px }
+  .section-head { flex-wrap: wrap; row-gap: 16px }
   .choices { gap: 4px }
   .choices button { font-size: 15px; padding-inline: 10px; gap: 6px }
   .setup { grid-template-columns: 1fr; gap: 32px; padding-block: 64px }
@@ -300,7 +308,7 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .note { text-align: left; margin-top: 15px }
   #preview { border-radius: 10px }
   .setup { padding-block: 54px }
-  pre { padding: 18px; line-height: 1.8; overflow-x: auto; white-space: pre }
+  pre { padding: 18px; line-height: 1.8 }
   .terminal > div { padding-inline: 18px; min-height: 50px }
   footer { flex-wrap: wrap; gap: 22px; padding-block: 30px }
   footer .brand { width: 100%; justify-content: start }
@@ -321,7 +329,7 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   .player { --inset: 15px; border-radius: 15px }
   .takes button { font-size: 13px }
   .controls { gap: 10px; padding-block: 16px 10px }
-  .choices button { font-size: 14px; min-height: 40px; padding-inline: 7px }
+  .choices button { font-size: 14px; min-height: 40px; padding-inline: 5px }
   .choices svg { display: none }
   #preview span { opacity: 1; width: 32px; height: 32px; bottom: 8px; right: 8px; border-radius: 7px }
   #preview span svg { width: 16px; height: 16px }
@@ -344,11 +352,16 @@ footer .brand { margin-right: auto; color: var(--text); font-size: 20px }
   #preset-name { font-size: 14px }
   #preset-options li { grid-template-columns: 17px 63px 1fr 13px; column-gap: 6px; padding-inline: 7px; font-size: 13px }
   #preset-options span { font-size: 12px }
-  .choices button { font-size: 13px; padding-inline: 6px }
+  .choices button { font-size: 13px; padding-inline: 3px }
   .button { font-size: 14px }
   .lede:lang(zh-CN) { font-size: 4.35vw }
   .secondary .arrow { display: none }
   footer { gap: 15px; font-size: 13px }
+}
+@media (max-width: 355px) {
+  .choices { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px }
+  .choices button { grid-column: span 2 }
+  .choices button:nth-last-child(-n+2) { grid-column: span 3 }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }

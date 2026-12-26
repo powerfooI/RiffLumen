@@ -8,6 +8,8 @@ Use `?lang=en` or `?lang=zh` to share a specific language. Otherwise the page us
 
 Choose a performance, then open the preset picker to compare the ten factory sounds. Use the arrow keys or type a name to highlight a preset, Enter or Space to apply it and Escape to cancel. Switching between Dry and Wet or selecting a preset keeps the position. Selecting a different performance starts at zero, keeping the selected preset, Dry/Wet state and play/pause state.
 
+The main download button links to the [v0.4.0-pre.1 Apple Silicon DMG](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.1). The feature gallery shows the newer source build. When publishing a new preview, update the DMG, release links and the build instructions in both languages.
+
 ## Recordings
 
 Each Dry clip is a direct recording. The four original performances are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They remain separate from the site code's [license](LICENSE).
@@ -35,4 +37,4 @@ Each file receives a constant gain targeting −21 LUFS with a −2 dBTP ceiling
 
 ## Visual assets
 
-The logo and bilingual desktop screenshots come from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The screenshots use test signals. The cover photograph is an AI-generated illustration.
+The logo comes from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The bilingual screenshots show [desktop revision 016c943](https://github.com/powerfooI/RiffLumen/tree/016c9431878994194f906b029de32923fd1bf1aa) rendered offline with test signals. The Tone Match example uses a known EQ and level change on the same source recording. The cover photograph is an AI-generated illustration.
