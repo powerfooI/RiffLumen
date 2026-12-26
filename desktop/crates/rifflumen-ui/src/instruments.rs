@@ -175,7 +175,10 @@ pub fn waveform(peaks: Arc<[f32]>, position: f32, tint: u32) -> impl IntoElement
                 );
             }
             if columns > 0 {
-                p.rect([pos * (w - 1.).max(0.), 0., 1., h], 0., rgb(FG));
+                // Match GPUI's device-pixel rounding for the seek thumb.
+                let scale = p.w.scale_factor();
+                let x = (pos * w * scale).round() / scale;
+                p.rect([x - 0.5, 0., 1., h], 0., rgb(FG));
             }
         },
     )
