@@ -554,9 +554,9 @@ pub fn factory(index: usize) -> Preset {
             // Compensation measured with the same DI, independent of master gain.
             let (drive, tone, echo, on, trim) = [
                 (-30, 60, 32, false, 9),
-                (0, 50, 55, false, 1),
-                (10, 42, 24, true, 0),
-                (-20, 38, 64, true, 1),
+                (-1, 52, 55, false, 1),
+                (7, 44, 21, true, -2),
+                (-20, 41, 55, true, 1),
             ][index];
             p.level_db = trim;
             a.push(pedal(Crunch).with(&[drive]));
@@ -590,7 +590,7 @@ pub fn factory(index: usize) -> Preset {
             p.level_db = STRIKE_LEVEL_DB;
         }
         5 => {
-            a.extend([pedal(Compressor), pedal(Eq).with(&[3, -2, 2])]);
+            a.extend([pedal(Compressor), pedal(Eq).with(&[2, -1, 2])]);
             p.lanes[1] = vec![
                 pedal(Overdrive).with(&[14, 35, -6]),
                 pedal(Crunch).with(&[-13]),
@@ -602,34 +602,35 @@ pub fn factory(index: usize) -> Preset {
             a.extend([
                 pedal(Compressor),
                 pedal(Crunch).with(&[-32]),
-                pedal(Tilt).with(&[66]),
+                pedal(Tilt).with(&[63]),
             ]);
             p.lanes[2] = vec![pedal(Chorus), pedal(Reverb).with(&[72, 35, 28])];
-            p.level_db = 17;
+            p.level_db = 14;
         }
         7 => {
             a.extend([
                 pedal(Gate).with(&[-46]),
-                pedal(Overdrive).with(&[11, 65, -5]),
+                pedal(Overdrive).with(&[11, 60, -5]),
                 pedal(Strike).with(&[5]),
-                pedal(Eq).with(&[2, -4, 2]),
+                pedal(Eq).with(&[1, -3, 1]),
             ]);
             p.lanes[2] = vec![pedal(Doubler)];
+            p.level_db = -1;
         }
         8 => {
             a.extend([
                 pedal(Crunch).with(&[-24]),
-                pedal(Tremolo).with(&[2200, 70, 85]),
+                pedal(Tremolo).with(&[2200, 62, 78]),
             ]);
             p.lanes[2] = vec![
-                pedal(Delay).with(&[480, 55, 42]),
-                pedal(Reverb).with(&[82, 58, 40]),
+                pedal(Delay).with(&[480, 48, 38]),
+                pedal(Reverb).with(&[82, 55, 34]),
             ];
-            p.level_db = 6;
+            p.level_db = 4;
         }
         _ => {
-            a.extend([pedal(Crunch).with(&[-10]), pedal(Pan).with(&[-85])]);
-            p.lanes[1] = vec![pedal(Strike), pedal(Pan).with(&[85])];
+            a.extend([pedal(Crunch).with(&[-10]), pedal(Pan).with(&[-78])]);
+            p.lanes[1] = vec![pedal(Strike), pedal(Pan).with(&[78])];
             p.lanes[2] = vec![pedal(Delay).with(&[320, 20, 14]), pedal(Reverb)];
             p.level_db = 5;
         }

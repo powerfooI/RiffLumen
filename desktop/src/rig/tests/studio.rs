@@ -263,3 +263,127 @@ fn disconnect_finalizes_and_recovery_page_restores_stale_recordings() -> Result<
     r.select_take(dry)?;
     Ok(())
 }
+
+#[cfg(feature = "profiling")]
+#[test]
+fn reamp_preserves_guides_source_and_tail_across_versions() -> Result<()> {
+    use rifflumen::practice::{mixdown::wet_path, Track};
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let mut driver = r.session.start_offline()?;
+    r.act(Action::Hub(Cmd::Layers))?;
+    r.act(PracticeCommand(Jam::Click))?;
+    r.act(PracticeCommand(Jam::Record))?;
+    for _ in 0..96 {
+        driver.block(&[0.04; 128]);
+    }
+    r.act(PracticeCommand(Jam::Record))?;
+    let dry = r.session.transport().last_take().unwrap().to_path_buf();
+    r.session.stop()?;
+    let wet = wet_path(&dry)?;
+    let untouched = fs::read(&wet)?;
+    r.session.recall(factory(3))?;
+    r.select_take(dry.clone())?;
+    r.act(Action::Hub(Cmd::Reamp))?;
+    r.act(Back)?;
+    settle(&mut r)?;
+    assert_eq!(fs::read_dir(tmp.path().join("takes"))?.count(), 3);
+    r.select_take(dry.clone())?;
+    r.act(Action::Hub(Cmd::Reamp))?;
+    settle(&mut r)?;
+    let v = r.hub.selected.clone().unwrap();
+    assert_eq!(r.hub.compare, [Some(dry.clone()), Some(v.clone())]);
+    assert_eq!(fs::read(wet)?, untouched);
+    assert_ne!(fs::read(wet_path(&v)?)?, untouched);
+    assert!(r.hub.layered);
+    assert!(r.hub.title(&v).contains("SPACE"));
+    let duration = |p: &std::path::Path| -> Result<f32> { Ok(Track::load(p, false)?.duration()) };
+    assert!(duration(&v)? > duration(&dry)?);
+    assert_eq!(duration(&v)?, duration(&wet_path(&v)?)?);
+    for layers in [false, true] {
+        let samples = |path: &std::path::Path| {
+            fs::read(if layers {
+                path.with_extension("rlback")
+            } else {
+                path.to_owned()
+            })
+        };
+        let a = samples(&dry)?;
+        let b = samples(&v)?;
+        assert_eq!(&a[68..], &b[68..a.len()]);
+        assert!(b[a.len()..].iter().all(|&x| x == 0));
+    }
+    r.act(Action::Hub(Cmd::Reamp))?;
+    settle(&mut r)?;
+    assert_eq!(duration(&v)?, duration(r.hub.selected.as_ref().unwrap())?);
+    for stems in [true, false] {
+        r.act(Action::Hub(Cmd::Export(stems)))?;
+        settle(&mut r)?;
+        let root = r.hub.exported.as_ref().unwrap();
+        assert_eq!(
+            duration(&root.join(if stems { "Wet.wav" } else { "Mix.wav" }))?,
+            duration(&v)?
+        );
+        if stems {
+            assert_eq!(duration(&root.join("Rhythm.wav"))?, duration(&v)?);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "profiling")]
+#[test]
+fn bookmarks_reopen_paused_and_train_in_complete_passes_only() -> Result<()> {
+    use rifflumen::{practice::Track, session::PracticeControl as C};
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("tracks/bridge.wav");
+    let mut r = open(tmp.path());
+    let mut driver = r.session.start_offline()?;
+    r.act(PracticeCommand(Jam::Record))?;
+    for _ in 0..450 {
+        driver.block(&[0.04; 128]);
+    }
+    r.act(PracticeCommand(Jam::Record))?;
+    fs::copy(r.session.transport().last_take().unwrap(), &path)?;
+    r.session.stop()?;
+    drop(driver);
+    let load = |r: &mut Rig| -> Result<()> {
+        r.session
+            .cue_project(path.clone(), Track::load(&path, false)?)?;
+        r.act(Action::Practice)
+    };
+    load(&mut r)?;
+    assert!(r.act(Action::Hub(Cmd::Passage(0, false))).is_err());
+    r.session.set_region(0.125, 0.625)?;
+    r.session.set_practice(C::Speed, 90);
+    r.session.set_practice(C::Pitch, -2);
+    r.act(Action::Hub(Cmd::Passage(0, false)))?;
+    r.session.set_region(0.5, 1.)?;
+    r.act(Action::Hub(Cmd::Passage(2, false)))?;
+    drop(r);
+    let mut r = open(tmp.path());
+    load(&mut r)?;
+    r.act(Action::Hub(Cmd::Passage(0, false)))?;
+    assert_eq!(r.session.transport().region(), (0.125, 0.625));
+    assert_eq!(r.session.playback_position(), 0.125);
+    assert_eq!(r.session.transport().semitones(), -2);
+    assert!(!r.playing() && !r.session.has_audio_output());
+    r.act(Action::Hub(Cmd::Ladder))?;
+    let mut out = r.session.start_preview_offline()?;
+    for _ in 0..1400 {
+        out.render(&mut [[0.; 2]; 128]);
+        r.poll_ladder();
+        let passes = r.session.loop_passes();
+        let expected = 90 + 5 * (passes / 3).min(2) as u8;
+        assert_eq!(r.session.transport().mix().speed, expected);
+    }
+    assert!(r.session.loop_passes() >= 6);
+    assert!(r.hub.ladder.is_none());
+    r.act(Action::Hub(Cmd::Passage(0, true)))?;
+    assert!(r.passages()[0].is_none() && r.passages()[2].is_some());
+    r.act(Action::Hub(Cmd::Passage(2, false)))?;
+    r.act(Action::Hub(Cmd::Ladder))?;
+    r.act(PracticeCommand(Jam::Seek(0.7)))?;
+    assert!(r.hub.ladder.is_none());
+    Ok(())
+}

@@ -22,9 +22,9 @@
 
 ## Quick start
 
-**Apple Silicon preview** · [Download the DMG](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0-pre.1/RiffLumen-0.4.0-pre.1-macOS-arm64.dmg) or see [v0.4.0-pre.1 release notes and checksums](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.1). Quit RiffLumen and drag the app to Applications. Back up your library before upgrading.
+**Apple Silicon preview** · [Download the DMG](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0-pre.2/RiffLumen-0.4.0-pre.2-macOS-arm64.dmg) or see [v0.4.0-pre.2 release notes and checksums](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.2). Quit RiffLumen and drag the app to Applications. Back up your library before upgrading.
 
-**Build the latest source** · Build from `main` to use the full-panel tuner and simplified toolbar added since v0.4.0-pre.1. Install [Rust via rustup](https://rustup.rs/), Python 3 and Xcode Command Line Tools, then run these commands from the repository root.
+**Build the latest source** · Install [Rust via rustup](https://rustup.rs/), Python 3 and Xcode Command Line Tools, then run these commands from the repository root.
 
 ```sh
 cd desktop
@@ -34,7 +34,7 @@ open "$(python3 bundle.py)"
 ### Play your first note
 
 1. Plug your instrument into an audio interface. Turn down your headphones or speakers. Monitoring starts off.
-2. Click **IN** to [select your instrument channel](docs/desktop-guide.md#03-select-an-input-and-an-output) and **OUT** to select your listening pair.
+2. On first launch, **Sound check** opens with CLEAN selected. Click **IN** to [select your instrument channel](docs/desktop-guide.md#03-select-an-input-and-an-output) and **OUT** to select your listening pair. Click **Test output** to hear a quiet tone on the left, then the right.
 3. Choose **Factory → CLEAN** and press <kbd>Space</kbd> to start monitoring. Allow microphone access when prompted. Play a note, check the **IN** meter and bring the volume up gradually.
 4. Select **STRIKE → Brit 2204**, turn on **Pick dynamics** and alternate light and heavy strokes to hear how the amp responds.
 
@@ -46,11 +46,11 @@ Press <kbd>T</kbd> to [open the tuner](docs/desktop-guide.md#05-tune-one-string-
 
 ![Full-panel tuner locked to the fifth string in Standard tuning, reading A2 at 110 Hz with the output muted](docs/screenshots/readme/tuner.webp)
 
-On `main`, **Auto** follows the nearest note. Choose **Standard**, **Drop D**, **DADGAD** or **Bass** and click a string to lock it. For Drop D, press <kbd>6</kbd> to target D2 and <kbd>0</kbd> to return to Auto. Adjust A4 from 430 to 450 Hz or click its value to reset to 440 Hz.
+**Auto** follows the nearest note. Choose **Standard**, **Drop D**, **DADGAD** or **Bass** and click a string to lock it. For Drop D, press <kbd>6</kbd> to target D2 and <kbd>0</kbd> to return to Auto. Adjust A4 from 430 to 450 Hz or click its value to reset to 440 Hz.
 
 ## Practice and record
 
-Press <kbd>J</kbd> and drop a backing track into **Practice**. Drag the playhead to any position or use <kbd>←</kbd> and <kbd>→</kbd> to jump five seconds. Mark the start with <kbd>A</kbd> and the end with <kbd>B</kbd>. Try [looping the passage](docs/desktop-guide.md#12-slow-down-a-difficult-passage) at **75%** speed without changing pitch.
+Press <kbd>J</kbd> and drop a backing track into **Practice**. Drag the playhead to any position or use <kbd>←</kbd> and <kbd>→</kbd> to jump five seconds. Mark the start with <kbd>A</kbd> and the end with <kbd>B</kbd>. Try [looping the passage](docs/desktop-guide.md#12-slow-down-a-difficult-passage) at **75%** speed without changing pitch. Save it in **＋ 1** and enable **＋5% / 3 loops** to work back up to full speed.
 
 ![Practice looping from 6 to 18 seconds at 75% speed, with dry and wet playback controls for Take 01](docs/screenshots/readme/practice.webp)
 
@@ -61,6 +61,10 @@ With monitoring on, press <kbd>R</kbd> to start recording and again to finish. *
 - **Dry through current rig** lets you change amps or pedals as the original performance plays.
 
 You can play **Dry** and **Wet** with monitoring off. Turn it on to run a take through the current rig.
+
+### Turn a new sound into a recording
+
+Choose a sound, then open **Practice → Recordings → Mix** for a take. Click **Render new take** to process the dry performance through your current rig offline. Play **A** for the original and **B** for the new version. Export the mix or separate WAVs. Both versions stay in your library.
 
 ## Compare two tones
 

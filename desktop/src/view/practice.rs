@@ -189,6 +189,88 @@ impl Studio {
             }))
     }
 
+    fn passages(&self, narrow: bool, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let active = r.current_passage();
+        let idle = !r.recording() && !r.session.transport().decoding();
+        let mut bar = row().mt_2().gap_1p5().flex_shrink_0().child(label(
+            r.text("Passages", "片段"),
+            12.,
+            DIM,
+        ));
+        for (i, slot) in r.passages().into_iter().enumerate() {
+            let selected = slot.is_some() && slot == active;
+            let title = if let Some(p) = slot {
+                format!(
+                    "{}   {} – {}   ·   {}%   {:+} st",
+                    r.text("Recall", "载入"),
+                    timeline::clock(p.region.0),
+                    timeline::clock(p.region.1),
+                    p.speed,
+                    p.pitch
+                )
+            } else {
+                r.text(
+                    "Mark A and B, then save this passage",
+                    "标记 A、B 后保存此片段",
+                )
+                .into()
+            };
+            let text = match slot {
+                Some(p) if !narrow => format!("{}   {}%", i + 1, p.speed),
+                Some(_) => (i + 1).to_string(),
+                None => format!("＋ {}", i + 1),
+            };
+            bar = bar.child(
+                action_button(
+                    ("passage", i),
+                    text,
+                    if selected { MINT } else { FG },
+                    Action::Hub(Command::Passage(i, false)),
+                    idle && (slot.is_some() || (active.is_some() && r.studio_writable())),
+                    cx,
+                )
+                .h(px(25.))
+                .px_2()
+                .when(selected, |v| v.bg(rgb(0x183c34)))
+                .tooltip(ui::tooltip(title)),
+            );
+            if slot.is_some() {
+                bar = bar.child(
+                    action_button(
+                        ("forget-passage", i),
+                        "×",
+                        DIM,
+                        Action::Hub(Command::Passage(i, true)),
+                        idle && r.studio_writable(),
+                        cx,
+                    )
+                    .h(px(25.))
+                    .px_1()
+                    .tooltip(ui::tooltip(r.text("Remove bookmark", "移除片段标记"))),
+                );
+            }
+        }
+        let on = r.hub.ladder.is_some();
+        bar.child(div().flex_1()).child(
+            action_button(
+                "ladder",
+                r.text("＋5% / 3 loops", "每 3 遍提速 5%"),
+                if on { GOLD } else { DIM },
+                Action::Hub(Command::Ladder),
+                on || r.can_accelerate(),
+                cx,
+            )
+            .h(px(25.))
+            .px_2()
+            .when(on, |v| v.bg(rgb(WARM)))
+            .tooltip(ui::tooltip(r.text(
+                "Loop at least 0.5 s below 100%. After three passes, add five points up to 100%.",
+                "选中至少半秒的循环并降到原速以下。每三遍加五个百分点，到原速停止。",
+            ))),
+        )
+    }
+
     fn practice_slider(&self, control: PracticeControl, cx: &mut Context<Self>) -> Div {
         use PracticeControl::*;
         let r = &self.rig;
@@ -535,10 +617,13 @@ impl Studio {
                         cx,
                     )),
             )
+            .when(loaded && take.is_none() && !t.reamp(), |v| {
+                v.child(self.passages(narrow, cx))
+            })
             .child(
                 row()
                     .gap_4()
-                    .pt(px(if short { 8. } else { 15. }))
+                    .pt(px(if short { 6. } else { 10. }))
                     .mt(px(if short { 8. } else { 14. }))
                     .border_t_1()
                     .border_color(rgb(LINE))

@@ -48,7 +48,7 @@ impl Timeline {
     }
 }
 
-fn clock(seconds: f32) -> String {
+pub(super) fn clock(seconds: f32) -> String {
     let ticks = (seconds * 10.).round() as u32;
     format!("{:02}:{:02}.{}", ticks / 600, ticks / 10 % 60, ticks % 10)
 }

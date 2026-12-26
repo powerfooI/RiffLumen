@@ -60,6 +60,79 @@ impl Hub {
     }
 }
 impl Rig {
+    pub fn can_check_output(&self) -> bool {
+        let s = &self.session;
+        self.page == Page::Hub(Panel::Setup)
+            && !self.loading()
+            && !s.has_audio_output()
+            && !s.muted()
+            && !self.hub.loop_connected
+            && !self.hub.recovering()
+            && !s.transport().decoding()
+            && s.outputs()
+                .get(s.output().index)
+                .is_some_and(|d| d.supports(s.format()) != Some(false))
+    }
+    pub(super) fn check_output(&mut self) -> Result<()> {
+        if !self.can_check_output() {
+            return Err(self
+                .text(
+                    "Stop playback and check the output first.",
+                    "请先停止播放并检查输出。",
+                )
+                .into());
+        }
+        let s = &self.session;
+        let out = s.outputs()[s.output().index].clone();
+        let pair = s.output().channel;
+        let master = s.master_db();
+        self.prepare(
+            move |format| rifflumen::audio::check_output(&out, pair, format, master),
+            |r, ()| {
+                r.message = r
+                    .text(
+                        "Test finished. If silent, check the output pair and interface volume.",
+                        "测试结束。若无声，请检查输出通道和声卡音量。",
+                    )
+                    .into();
+                Ok(())
+            },
+        )?;
+        self.hub.probing = true;
+        Ok(())
+    }
+
+    pub fn recommended_format(&self) -> Option<Format> {
+        let s = &self.session;
+        let a = s.inputs().get(s.input().index)?;
+        let b = s.outputs().get(s.output().index)?;
+        let rate = if a.discovered_rate == b.discovered_rate
+            && format::RATES.contains(&a.discovered_rate)
+        {
+            a.discovered_rate
+        } else {
+            48_000
+        };
+        [rate, 48_000, 44_100, 96_000]
+            .into_iter()
+            .flat_map(|rate| [128, 256, 512, 64].map(|size| Format { rate, size }))
+            .find(|&f| a.supports(f) != Some(false) && b.supports(f) != Some(false))
+    }
+
+    pub fn detected_input(&self) -> Option<usize> {
+        let Calibration::Ready(report) = self.calibration else {
+            return None;
+        };
+        let s = &self.session;
+        let input = s.inputs().get(s.input().index)?;
+        let ch = (report.detected? as usize).checked_sub(1)?;
+        (s.is_monitoring()
+            && report.dry_peak < -50.
+            && ch != s.input().channel
+            && ch < input.channels)
+            .then_some(ch)
+    }
+
     fn route_id(&self) -> Option<Route> {
         let s = &self.session;
         let a = s.inputs().get(s.input().index)?;

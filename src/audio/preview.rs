@@ -142,3 +142,72 @@ impl PreviewDriver {
             .play(block.as_flattened_mut(), 2, &self.controls);
     }
 }
+
+/// User-triggered output-only channel identification. Never opens an input,
+/// changes the transport, or boosts the test signal above -36 dBFS.
+pub fn check_output(device: &Endpoint, pair: usize, format: Format, master_db: i32) -> Result<()> {
+    let first = pair
+        .checked_mul(2)
+        .filter(|i| *i < device.channels)
+        .ok_or(crate::Diagnostic::InvalidOutput)?;
+    format.validate()?;
+    let track = practice::Track::channel_check(format.rate, first + 1 < device.channels)?;
+    let controls = Controls::default();
+    controls.update(crate::dsp::db(master_db.clamp(-60, 0) as f32), false);
+    let mut stream = Preview::open(device, first, format, controls)?;
+    stream.practice.load(track)?;
+    stream.practice.update(practice::Mix {
+        track: 100,
+        ..Default::default()
+    });
+    stream.practice.play(true);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !stream.finished()? {
+        if Instant::now() > deadline {
+            return Err(crate::Diagnostic::StreamFailed.into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod channel_check_tests {
+    use super::*;
+    #[test]
+    fn test_tone_is_quiet_sequential_and_stops_without_an_input() -> Result<()> {
+        for rate in [44100, 48000, 96000] {
+            let format = Format { rate, size: 128 };
+            for stereo in [true, false] {
+                let controls = Controls::default();
+                controls.update(1., false);
+                let (mut preview, mut driver) = PreviewDriver::open(format, controls);
+                preview
+                    .practice
+                    .load(practice::Track::channel_check(rate, stereo)?)?;
+                preview.practice.update(practice::Mix {
+                    track: 100,
+                    ..Default::default()
+                });
+                preview.practice.play(true);
+                let mut buf = vec![[0.; 2]; (rate as usize + 128).next_multiple_of(128)];
+                for block in buf.as_chunks_mut::<128>().0 {
+                    driver.render(block);
+                }
+                let (left, right) = buf.split_at(rate as usize / 2);
+                assert!(left.iter().any(|f| f[0].abs() > 0.014));
+                assert!(buf.iter().flatten().all(|s| s.abs() <= 0.0151));
+                if stereo {
+                    assert!(right.iter().any(|f| f[1].abs() > 0.014));
+                    assert!(left.iter().all(|f| f[1] == 0.) && right.iter().all(|f| f[0] == 0.));
+                } else {
+                    assert!(
+                        left.iter().all(|f| f[0] == f[1]) && right.iter().all(|f| *f == [0.; 2])
+                    );
+                }
+                assert!(preview.finished()?);
+            }
+        }
+        Ok(())
+    }
+}

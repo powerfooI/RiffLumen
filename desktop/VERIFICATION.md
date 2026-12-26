@@ -36,6 +36,18 @@ shasum -a 256 -c *.sha256
 
 Choose a new destination for each build. The script builds the regular app in a clean staging directory, signs it locally and archives it. It extracts the ZIP, checks the signature and localized microphone permission text, and launches the extracted app twice in a temporary library. The second launch should restore CLEAN and Simplified Chinese. The verified app, ZIP and SHA-256 file remain together. This command does not install the app or publish anything. A public download still needs distribution signing, notarization and validation on a separate Mac.
 
+## Run a muted device soak
+
+Set the interface to 48 kHz and use its exact name as both the input and output. Supply a dry WAV and optionally one or more local preset files. Keep private recordings and logs outside Git.
+
+```sh
+cargo run --release --locked --example soak -- "Interface name" /path/to/dry.wav /path/to/local.json
+```
+
+The test runs for 30 minutes at 128 frames, loops the DI, switches between CLEAN, STRIKE, DUAL and any supplied presets every 30 seconds, and mutes software output. Set `RIFFLUMEN_SOAK_MINUTES=2` for a short smoke test. Check the input and output counts, callback timings and XRUN counters in the ten-second samples. A stopped stream, stalled playback or nonzero XRUN count fails the run. Check audible playback and physical reconnection separately.
+
+For a preset comparison, render the same DI through all ten factory boards on both revisions. Check integrated loudness and true peak before level matching for listening. Repeat with hotter copies of the DI and keep the input peaks below full scale.
+
 ## Test with an instrument and controller
 
 Record the build, interface model, input channel, output pair, controller and monitoring setup. Start with a low listening level and disable the interface's direct monitor for the listening checks. Use a disposable library. Mark each row **pass**, **fail** or **untested** and record the actual result.

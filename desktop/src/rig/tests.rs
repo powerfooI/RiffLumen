@@ -1223,3 +1223,25 @@ fn captured_amp_stays_selected_and_calibrated_across_edits_and_restart() -> Resu
     assert_eq!(restored.selected, Some(amp));
     Ok(())
 }
+
+#[test]
+fn restoring_an_edited_pedal_keeps_other_edits_and_undo_restores_the_group() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let amp = r.selected.unwrap();
+    let other = Slot { lane: 0, index: 0 };
+    r.act(Toggle(other))?;
+    let reference = r.session.board().clone();
+    r.act(SetValue(0, 74))?;
+    r.act(SetValue(1, 22))?;
+    r.act(PickResponse(amp, true))?;
+    r.act(Toggle(amp))?;
+    assert!(r.pedal_changed(amp));
+    let edited = r.session.board().clone();
+    r.act(RestorePedal(amp))?;
+    assert_eq!(r.session.board(), &reference);
+    assert!(r.pedal_changed(other) && !r.pedal_changed(amp));
+    r.act(Undo)?;
+    assert_eq!(r.session.board(), &edited);
+    Ok(())
+}

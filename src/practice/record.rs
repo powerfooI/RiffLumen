@@ -2,7 +2,7 @@
 //! The writer owns both WAV handles. Stopping drains the final block and
 //! explicitly finalizes both headers, including on device shutdown.
 pub mod recovery;
-mod space;
+pub(super) mod space;
 use crate::{wav::float_spec, Frame, Result};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
@@ -88,7 +88,7 @@ impl Capture {
 }
 
 type Writer = hound::WavWriter<BufWriter<File>>;
-fn writer(path: &Path, rate: u32, channels: u16) -> Result<Writer> {
+pub(super) fn writer(path: &Path, rate: u32, channels: u16) -> Result<Writer> {
     Ok(hound::WavWriter::new(
         BufWriter::new(File::create_new(path)?),
         float_spec(rate, channels),

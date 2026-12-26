@@ -89,6 +89,21 @@ impl Rig {
 
     pub(super) fn jam(&mut self, cmd: Jam) -> Result<()> {
         use Jam::*;
+        if matches!(
+            cmd,
+            Play(
+                Playback::MarkStart
+                    | Playback::MarkEnd
+                    | Playback::ClearRegion
+                    | Playback::SeekBy(_)
+            ) | Set(PracticeControl::Speed, _)
+                | Seek(_)
+                | Repeat
+                | Record
+                | Reamp
+        ) {
+            self.hub.ladder = None;
+        }
         let session = &mut self.session;
         match cmd {
             Click => session.toggle_metronome(),

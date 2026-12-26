@@ -15,6 +15,7 @@ pub fn run() -> Result<()> {
     };
     let board = match std::env::var_os("RL_PRESET") {
         Some(path) => library::load(&PathBuf::from(path))?,
+        None if std::env::var("RL_PAGE")?.as_str() == "setup" => factory(0),
         None => factory(4),
     };
     let mut session = Session::new(board, rig::FORMAT, 0, vec![], vec![]);
@@ -35,6 +36,52 @@ pub fn run() -> Result<()> {
         "settings" => rig.act(Action::Hub(Show(Panel::Settings)))?,
         "recovery" => rig.act(Action::Hub(Show(Panel::Recovery)))?,
         "practice" => rig.act(Action::Practice)?,
+        "edited" => {
+            rig.act(Action::SetValue(0, 67))?;
+            rig.act(Action::SetValue(2, 56))?;
+        }
+        page @ ("mixer" | "passages") => {
+            use rifflumen::session::PracticeControl;
+            use rig::{Command, Jam};
+            let mut driver = rig.session.start_offline()?;
+            rig.act(Action::Hub(Command::Layers))?;
+            rig.act(Action::PracticeCommand(Jam::Record))?;
+            for n in 0..4500 {
+                let signal = std::array::from_fn::<_, 128, _>(|i| {
+                    let t = (128 * n + i) as f32 / 48000.;
+                    0.06 * (t * 110. * std::f32::consts::TAU).sin() * (-7. * (t % 0.5)).exp()
+                });
+                driver.block(&signal);
+            }
+            rig.act(Action::PracticeCommand(Jam::Record))?;
+            rig.session.stop()?;
+            let dry = rig.session.transport().last_take().unwrap().to_owned();
+            if page == "passages" {
+                let path = rig.practice_home().join("tracks/Studio DI.wav");
+                std::fs::copy(&dry, &path)?;
+                let track = Track::load(&path, false)?;
+                rig.session.cue_project(path, track)?;
+                rig.act(Action::Practice)?;
+                for (i, speed) in [65, 80].into_iter().enumerate() {
+                    let a = 1. + 4. * i as f32;
+                    rig.session.set_region(a, a + 3.)?;
+                    rig.session.set_practice(PracticeControl::Speed, speed);
+                    rig.act(Action::Hub(Command::Passage(i, false)))?;
+                }
+                rig.act(Action::Hub(Command::Ladder))?;
+            } else {
+                rig.select_take(dry)?;
+                rig.rename_take("Studio DI")?;
+                rig.session.recall(factory(1))?;
+                rig.act(Action::Hub(Command::Reamp))?;
+                while rig.loading() {
+                    rig.poll_library()?;
+                    std::thread::sleep(std::time::Duration::from_millis(8));
+                }
+                // Capture the steady state after the success toast.
+                rig.message.clear();
+            }
+        }
         "tuner" => rig.act(Action::Tuner)?,
         page @ ("match" | "usb" | "listen" | "blind") => {
             use rig::{Cue, MatchMode};

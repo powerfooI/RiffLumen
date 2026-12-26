@@ -225,6 +225,9 @@ impl Studio {
         if let Err(e) = monitor_status {
             self.report(e.as_ref(), cx);
         }
+        if self.rig.poll_ladder() {
+            cx.notify();
+        }
         if self.rig.poll_analyzer() {
             cx.notify();
         }

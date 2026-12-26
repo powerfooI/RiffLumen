@@ -60,6 +60,10 @@ impl Session {
             .or_else(|| self.preview.as_ref().map(|p| &p.practice))
     }
 
+    pub fn loop_passes(&self) -> u32 {
+        self.player().map_or(0, Practice::loop_passes)
+    }
+
     pub fn is_playing(&self) -> bool {
         self.player().is_some_and(Practice::playing)
     }
