@@ -9,7 +9,9 @@ on:
         type: boolean
         default: false
   push:
-    tags: ['v*']
+    # Preview tags are created when the verified draft is published.
+    # Keep workflow_dispatch available to build a preview from main.
+    tags: ['v*', '!v*-pre.*']
 
 permissions:
   contents: read

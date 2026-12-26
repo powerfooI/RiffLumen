@@ -13,11 +13,33 @@ import signing
 
 
 class DistributionTests(unittest.TestCase):
+    def test_distribution_remaps_home_and_preserves_compiler_flags(self):
+        with patch.dict(os.environ, {"RUSTFLAGS": "-C opt-level=3"}, clear=True), \
+                patch.object(Path, "home", return_value=Path("/Users/Example Builder")):
+            flags = distribute.distribution_env()["CARGO_ENCODED_RUSTFLAGS"]
+            self.assertEqual(flags.split("\x1f"), [
+                "-C", "opt-level=3", "--remap-path-prefix=/Users/Example Builder=/build",
+            ])
+            self.assertNotIn("CARGO_ENCODED_RUSTFLAGS", os.environ)
+            os.environ["CARGO_ENCODED_RUSTFLAGS"] = "-C\x1fstrip=symbols"
+            self.assertTrue(distribute.distribution_env()["CARGO_ENCODED_RUSTFLAGS"].startswith(
+                "-C\x1fstrip=symbols\x1f--remap-path-prefix="))
+
     def test_tag_matches_the_bundle(self):
         self.assertEqual(distribute.version_tag("0.2.0", "refs/heads/main"), "v0.2.0")
         self.assertEqual(distribute.version_tag("0.2.0", "refs/tags/v0.2.0"), "v0.2.0")
         with self.assertRaises(ValueError):
             distribute.version_tag("0.2.0", "refs/tags/v0.2.1")
+
+    def test_preview_versions_are_explicit_and_match_the_tag(self):
+        for version in ("0.4.0-pre.1", "0.4.0-pre.12"):
+            self.assertEqual(distribute.version_tag(version, "refs/tags/v" + version), "v" + version)
+        for version in ("0.7.0-dev", "0.4.0-pre", "0.4.0-pre.0", "0.4.0-pre.01",
+                        "0.4.0-pre.1+dev", "0.4.0-pre.1/other"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                distribute.version_tag(version, "refs/heads/main")
+        with self.assertRaises(ValueError):
+            distribute.version_tag("0.4.0-pre.1", "refs/tags/v0.4.0")
 
     def test_development_certificate_cannot_sign_distribution(self):
         line = '  1) ' + 'A' * 40 + ' "Apple Development: Example"'
@@ -133,8 +155,16 @@ class DistributionTests(unittest.TestCase):
         draft()
         args = run.call_args.args[0]
         self.assertIn("--draft", args)
+        self.assertNotIn("--prerelease", args)
         self.assertEqual(args[args.index("--target") + 1], "abc")
         self.assertEqual([p.suffix for p in args[-3:]], [".zip", ".dmg", ""])
+        distribute.draft(Path("output"), "v0.4.0-pre.1", "abc", "test-token")
+        args = run.call_args.args[0]
+        for flag in ("--draft", "--prerelease", "--latest=false"):
+            self.assertIn(flag, args)
+        self.assertEqual([p.name for p in args[-3:]], [
+            "RiffLumen-0.4.0-pre.1-macOS-arm64.zip", "RiffLumen-0.4.0-pre.1-macOS-arm64.dmg", "SHA256SUMS",
+        ])
         run.reset_mock()
         query.return_value = "v0.2.0\n"
         with self.assertRaisesRegex(RuntimeError, "already exists"):

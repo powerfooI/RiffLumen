@@ -31,11 +31,23 @@ def read(*args):
 
 def version_tag(version, ref):
     tag = "v" + version
-    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
-        raise ValueError("Expected a numeric desktop version such as 0.2.0")
+    number = r"(?:0|[1-9][0-9]*)"
+    if not re.fullmatch(rf"v{number}\.{number}\.{number}(?:-pre\.[1-9][0-9]*)?", tag):
+        raise ValueError("Expected a release version such as 0.4.0 or 0.4.0-pre.1")
     if ref.startswith("refs/tags/") and ref != "refs/tags/" + tag:
         raise ValueError(f"Tag {ref} does not match desktop version {tag}")
     return tag
+
+
+def distribution_env():
+    """Keep local source paths out of panic locations in the shipped executable."""
+    env = os.environ.copy()
+    flags = env.get("CARGO_ENCODED_RUSTFLAGS")
+    if flags is None:
+        flags = "\x1f".join(env.get("RUSTFLAGS", "").split())
+    remap = f"--remap-path-prefix={Path.home()}=/build"
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(filter(None, [flags, remap]))
+    return env
 
 
 def archive(app, path):
@@ -158,8 +170,9 @@ def draft(output, tag, revision, token):
         raise RuntimeError(f"Remote tag {tag} points to a different commit")
     stem = f"RiffLumen-{tag[1:]}-macOS-arm64"
     assets = [output / f"{stem}.zip", output / f"{stem}.dmg", output / "SHA256SUMS"]
+    preview = ["--prerelease", "--latest=false"] if "-pre." in tag else []
     subprocess.run([
-        "gh", "release", "create", tag, "--draft", "--repo", repo, "--target", revision,
+        "gh", "release", "create", tag, "--draft", *preview, "--repo", repo, "--target", revision,
         "--title", f"RiffLumen {tag} for Apple Silicon", "--generate-notes", *assets,
     ], env=env, check=True)
 
@@ -215,7 +228,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         work = Path(temp)
         run("bash", ROOT / "check-release.sh")
-        app = bundle.build(destination=work / "stage")
+        app = bundle.build(destination=work / "stage", build_env=distribution_env())
         if app_version(app) != version:
             raise RuntimeError("Bundle version differs from the desktop manifest")
         notices.write(app, work)
