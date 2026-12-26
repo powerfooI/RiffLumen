@@ -267,30 +267,16 @@ impl Studio {
                             }),
                     ),
             );
-        let mut pedals = col()
-            .id("stage-pedals")
-            .flex_1()
-            .min_h_0()
-            .gap_3()
-            .overflow_y_scroll();
-        let slots: Vec<_> = board
-            .lanes
-            .iter()
-            .enumerate()
-            .flat_map(|(lane, fx)| {
-                fx.iter()
-                    .enumerate()
-                    .map(move |(index, p)| (Slot { lane, index }, p))
-            })
-            .collect();
         let cols = if window.viewport_size().width < px(1120.) {
             5
         } else {
             6
         };
-        for chunk in slots.chunks(cols) {
-            let mut line = row().gap_3().flex_shrink_0();
-            for &(slot, p) in chunk {
+        // All rows share column tracks, even when the last one is incomplete.
+        let mut grid = div().grid().grid_cols(cols).gap_3().flex_shrink_0();
+        for (lane, effects) in board.lanes.iter().enumerate() {
+            for (index, p) in effects.iter().enumerate() {
+                let slot = Slot { lane, index };
                 let active = p.enabled && !s.bypassed();
                 let tint = if active { art::family(p.kind).1 } else { SOFT };
                 let cc = p.midi[3].map(|cc| format!("CC {cc}")).unwrap_or_else(|| {
@@ -300,10 +286,9 @@ impl Studio {
                         "OFF".into()
                     }
                 });
-                line = line.child(
+                grid = grid.child(
                     col()
                         .id(("live-fx", slot.lane * 64 + slot.index))
-                        .flex_1()
                         .min_w_0()
                         .rounded_lg()
                         .p_3()
@@ -339,11 +324,13 @@ impl Studio {
                         ),
                 );
             }
-            for _ in chunk.len()..cols {
-                line = line.child(div().flex_1());
-            }
-            pedals = pedals.child(line);
         }
+        let pedals = col()
+            .id("stage-pedals")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(grid);
         let bottom = row()
             .gap_3()
             .px_5()
