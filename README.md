@@ -37,4 +37,4 @@ Each file receives a constant gain targeting −21 LUFS with a −2 dBTP ceiling
 
 ## Visual assets
 
-The logo comes from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The bilingual screenshots show [desktop revision 016c943](https://github.com/powerfooI/RiffLumen/tree/016c9431878994194f906b029de32923fd1bf1aa) rendered offline with test signals. The Tone Match example uses a known EQ and level change on the same source recording. The cover photograph is an AI-generated illustration.
+The logo comes from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The bilingual screenshots show [desktop revision 3acc5db](https://github.com/powerfooI/RiffLumen/tree/3acc5db6e58714ce060d8ac53b808e2144e3c38c) rendered offline with test signals. The Tone Match example uses a known EQ and level change on the same source recording. The cover photograph is an AI-generated illustration.
