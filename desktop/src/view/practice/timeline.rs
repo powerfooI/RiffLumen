@@ -53,6 +53,8 @@ pub(super) fn clock(seconds: f32) -> String {
     format!("{:02}:{:02}.{}", ticks / 600, ticks / 10 % 60, ticks % 10)
 }
 
+const THUMB_RADIUS: f32 = 6.;
+
 // A small end target makes zero and the exact duration easy to hit even
 // on long recordings. Continue tracking outside the waveform while held.
 fn fraction(bounds: Bounds<Pixels>, x: Pixels) -> f32 {
@@ -101,13 +103,10 @@ impl Render for Timeline {
                 cx.notify();
             }
         });
+        // Measure and draw on the same axis, leaving room for the thumb at both ends.
         let mut wave = col()
-            .id("seek")
             .relative()
-            .cursor_pointer()
-            .overflow_hidden()
-            .bg(rgb(WELL))
-            .rounded_md()
+            .mx(px(THUMB_RADIUS))
             .child(ui::waveform(peaks, current, MINT))
             .child(
                 div()
@@ -136,8 +135,8 @@ impl Render for Timeline {
                             .absolute()
                             .top(px(1.))
                             .left(gpui::relative(current))
-                            .ml(px(-12. * current))
-                            .size(px(12.))
+                            .ml(px(-THUMB_RADIUS))
+                            .size(px(2. * THUMB_RADIUS))
                             .rounded_full()
                             .bg(rgb(MINT)),
                     ),
@@ -160,7 +159,62 @@ impl Render for Timeline {
                 )
                 .absolute()
                 .inset_0(),
-            )
+            );
+        let marked = a > 0. || b > 0.;
+        if b > a {
+            wave = wave.child(
+                div()
+                    .absolute()
+                    .left(gpui::relative(a / duration))
+                    .w(gpui::relative((b - a) / duration))
+                    .h_full()
+                    .bg(gpui::rgba(0xffb45615)),
+            );
+        }
+        for (show, seconds, color) in [(marked, a, BLUE), (b > a, b, LILAC)] {
+            if show {
+                wave = wave.child(
+                    div()
+                        .absolute()
+                        .left(gpui::relative((seconds / duration).min(1.)))
+                        .ml(px(-1.))
+                        .w(px(2.))
+                        .h_full()
+                        .bg(rgb(color)),
+                );
+            }
+        }
+        if let Some(x) = self.dragging.or(self.hover) {
+            wave = wave
+                .child(
+                    div()
+                        .absolute()
+                        .left(gpui::relative(x))
+                        .ml(px(-0.5))
+                        .w(px(1.))
+                        .h_full()
+                        .bg(rgb(FG)),
+                )
+                .child(
+                    mono(clock(x * duration), 11., FG)
+                        .absolute()
+                        .top(px(2.))
+                        .left(gpui::relative(if x > 0.5 { x - 0.01 } else { x + 0.01 }))
+                        .when(x > 0.5, |v| v.ml(px(-68.)))
+                        .w(px(68.))
+                        .text_center()
+                        .rounded_sm()
+                        .py_1()
+                        .bg(rgb(EDGE)),
+                );
+        }
+        let seek = col()
+            .id("seek")
+            .cursor_pointer()
+            .overflow_hidden()
+            .bg(rgb(WELL))
+            .rounded_md()
+            .child(wave)
             .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
                 let x = fraction(preview.get(), e.position.x);
                 if s.dragging.is_none() && s.hover != Some(x) {
@@ -181,53 +235,7 @@ impl Render for Timeline {
                     cx.notify();
                 }),
             );
-        let marked = a > 0. || b > 0.;
-        if b > a {
-            wave = wave.child(
-                div()
-                    .absolute()
-                    .left(gpui::relative(a / duration))
-                    .w(gpui::relative((b - a) / duration))
-                    .h_full()
-                    .bg(gpui::rgba(0xffb45615)),
-            );
-        }
-        for (show, seconds, color) in [(marked, a, BLUE), (b > a, b, LILAC)] {
-            if show {
-                wave = wave.child(
-                    div()
-                        .absolute()
-                        .left(gpui::relative((seconds / duration).min(0.995)))
-                        .w(px(2.))
-                        .h_full()
-                        .bg(rgb(color)),
-                );
-            }
-        }
-        if let Some(x) = self.dragging.or(self.hover) {
-            wave = wave
-                .child(
-                    div()
-                        .absolute()
-                        .left(gpui::relative(x))
-                        .w(px(1.))
-                        .h_full()
-                        .bg(rgb(FG)),
-                )
-                .child(
-                    mono(clock(x * duration), 11., FG)
-                        .absolute()
-                        .top(px(2.))
-                        .left(gpui::relative(if x > 0.5 { x - 0.01 } else { x + 0.01 }))
-                        .when(x > 0.5, |v| v.ml(px(-68.)))
-                        .w(px(68.))
-                        .text_center()
-                        .rounded_sm()
-                        .py_1()
-                        .bg(rgb(EDGE)),
-                );
-        }
-        col().gap_2().child(wave).child(
+        col().gap_2().child(seek).child(
             row()
                 .gap_3()
                 .child(mono(clock(current * duration), 12., MINT))
