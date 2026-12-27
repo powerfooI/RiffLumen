@@ -38,9 +38,9 @@ Both workspaces read [the shared Cargo configuration](.cargo/config.toml). The `
 
 ### Share compiler results across worktrees
 
-Keep `target/` and `desktop/target/` local to each checkout so one branch cannot reuse another branch's executable. To share cached dependency builds, install sccache (`brew install sccache` on macOS) and run `python3 tools/enable-sccache.py` once in each checkout. Normal Cargo commands then use a dedicated 2 GiB cache under `~/.cache/rifflumen/`. The main checkout keeps incremental compilation. Linked worktrees disable it to save space.
+Both workspaces use [a compiler wrapper](tools/rustc-wrapper.sh) automatically. With `sccache` on your PATH (`brew install sccache` on macOS), checkouts share a 2 GiB cache under `~/.cache/rifflumen/`. Without it, Cargo uses the local compiler. No setup is needed when adding a worktree. Older `.cargo/sccache.toml` files are ignored.
 
-The script creates an ignored `.cargo/sccache.toml`. Remove that file to opt out, or use `RUSTC_WRAPPER= cargo check-dsp` to bypass the server for one command. When retiring a worktree, preserve any bundles you need before cleaning its two target directories with `cargo clean` and `cargo clean --manifest-path desktop/Cargo.toml`.
+The main checkout keeps Cargo's incremental compilation defaults. Linked worktrees skip incremental compilation to save space. Use `CARGO_INCREMENTAL=1 cargo check-dsp` to opt back in or `RUSTC_WRAPPER= cargo check-dsp` to bypass the wrapper entirely. Keep `target/` and `desktop/target/` local to each checkout so one branch cannot reuse another branch's executable.
 
 ## Local checks
 

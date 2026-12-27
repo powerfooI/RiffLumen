@@ -31,6 +31,8 @@ jobs:
           cache-bin: false
           save-if: ${{ github.event_name == 'push' }}
       - run: cargo fmt --all --check
+      - name: Check compiler caching in fresh worktrees
+        run: python3 tools/test_rustc_wrapper.py
       - name: Test core and desktop APIs without UI dependencies
         run: bash tools/check-headless.sh
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
