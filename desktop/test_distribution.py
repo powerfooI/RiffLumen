@@ -104,11 +104,14 @@ class DistributionTests(unittest.TestCase):
                         resources = args[-1] / app.name / "Contents/Resources"
                         resources.mkdir(parents=True)
                         (resources / "ThirdPartyNotices.txt").write_text("notice")
-                    elif tool in ("hdiutil", "diskutil"):
+                        (resources / "AppIcon.icns").write_bytes(b"icon")
+                    elif tool == "hdiutil" and args[0] == "convert":
+                        self.assertTrue((root / "writable/.DS_Store").is_file())
                         args[-1].write_bytes(b"dmg")
                         audit.append(".dmg")
 
                 with patch.object(distribute, "run", run), patch.object(distribute, "archive", archive), \
+                        patch.object(distribute, "diskutil_images", return_value=False), \
                         patch.object(signing, "sign") as sign, patch.object(signing, "notarize", notarize), \
                         patch.object(signing, "validate_ticket") as ticket, patch.object(distribute, "verify_image") as image, \
                         patch.object(distribute.release, "verify"):
@@ -126,6 +129,47 @@ class DistributionTests(unittest.TestCase):
                 else:
                     self.assertEqual(audit, [".zip", ".dmg"])
                 self.assertEqual("-local" in (result / "SHA256SUMS").read_text(), identity is None or local)
+
+    @patch.object(distribute, "diskutil_images", return_value=True)
+    @patch.object(distribute, "run")
+    def test_diskutil_adds_finder_layout_to_volume_before_compression(self, run, modern):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "extracted"
+            resources = source / "RiffLumen.app/Contents/Resources"
+            resources.mkdir(parents=True)
+            (resources / "AppIcon.icns").write_bytes(b"icon")
+            image = root / "RiffLumen.dmg"
+            distribute.create_image(source, image)
+            render, create, attach, icon, eject, compress = [call.args for call in run.call_args_list]
+            self.assertEqual(render[-1], source / ".background.tiff")
+            self.assertIn("RAW", create)
+            self.assertEqual(create[-1], attach[-1])
+            self.assertNotIn("--readOnly", attach)
+            mount = attach[-2]
+            self.assertEqual(icon, ("SetFile", "-a", "C", mount))
+            self.assertEqual((source / ".VolumeIcon.icns").read_bytes(), b"icon")
+            self.assertEqual((mount / ".DS_Store").read_bytes(), distribute.FINDER_LAYOUT.read_bytes())
+            self.assertEqual(eject, ("diskutil", "eject", mount))
+            self.assertEqual(compress[-3:], ("UDZO", create[-1], image))
+
+    @patch.object(distribute, "diskutil_images", return_value=True)
+    @patch.object(distribute, "run")
+    def test_missing_artwork_fails_verification_and_ejects(self, run, modern):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            mount = work / "mounted"
+
+            def attach(*args):
+                if "attach" in args:
+                    self.assertIn("--readOnly", args)
+                    (mount / ".DS_Store").write_bytes(distribute.FINDER_LAYOUT.read_bytes())
+                    (mount / ".background.tiff").touch()
+
+            run.side_effect = attach
+            with self.assertRaisesRegex(RuntimeError, "background"):
+                distribute.verify_image(work / "RiffLumen.dmg", work, False)
+            self.assertEqual(run.call_args.args, ("diskutil", "eject", mount))
 
     @patch.object(subprocess, "run")
     def test_no_secure_timestamp_for_local_only(self, run):

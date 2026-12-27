@@ -1,6 +1,6 @@
 """Build and verify the Apple Silicon desktop release. Publishing is always manual."""
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -19,6 +19,7 @@ import signing
 
 
 ROOT = Path(__file__).resolve().parent
+FINDER_LAYOUT = ROOT / "dmg/FinderLayout"
 
 
 def run(*args):
@@ -68,36 +69,64 @@ def diskutil_images():
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
+@contextmanager
+def mounted_image(image, mount, *, modern, writable=False):
+    mount.mkdir()
+    if modern:
+        flags = [] if writable else ["--readOnly"]
+        run("diskutil", "image", "attach", *flags, "--nobrowse", "--mountPoint", mount, image)
+    else:
+        run("hdiutil", "attach", "-readwrite" if writable else "-readonly",
+            "-nobrowse", "-noautoopen", "-mountpoint", mount, image)
+    try:
+        yield mount
+    finally:
+        if modern:
+            run("diskutil", "eject", mount)
+        else:
+            run("hdiutil", "detach", mount)
+
+
 def create_image(source, image):
-    if diskutil_images():
+    run("swift", ROOT / "dmg/background.swift", ROOT / "crates/rifflumen-ui/assets/RiffLumen.svg",
+        source / ".background.tiff")
+    shutil.copyfile(source / "RiffLumen.app/Contents/Resources/AppIcon.icns", source / ".VolumeIcon.icns")
+    raw = source.parent / "staging.dmg"
+    modern = diskutil_images()
+    if modern:
         run("diskutil", "image", "create", "from", "--volumeName", "RiffLumen",
-            "--format", "UDZO", source, image)
+            "--format", "RAW", source, raw)
     else:
         run("hdiutil", "create", "-volname", "RiffLumen", "-srcfolder", source,
-            "-fs", "HFS+", "-format", "UDZO", image)
+            "-fs", "HFS+", "-format", "UDRW", raw)
+
+    # diskutil drops .DS_Store on folder import. Set the layout and custom volume
+    # icon directly on the staged volume, without running Finder on release hosts.
+    with mounted_image(raw, source.parent / "writable", modern=modern, writable=True) as mount:
+        shutil.copyfile(FINDER_LAYOUT, mount / ".DS_Store")
+        run("SetFile", "-a", "C", mount)
+
+    if modern:
+        run("diskutil", "image", "create", "from", "--format", "UDZO", raw, image)
+    else:
+        run("hdiutil", "convert", raw, "-format", "UDZO", "-o", image)
 
 
 def verify_image(image, work, notarized):
     run("hdiutil", "verify", image)
-    mount = work / "mounted"
-    mount.mkdir()
-    modern = diskutil_images()
-    if modern:
-        run("diskutil", "image", "attach", "--readOnly", "--nobrowse", "--mountPoint", mount, image)
-    else:
-        run("hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, image)
-    try:
+    with mounted_image(image, work / "mounted", modern=diskutil_images()) as mount:
+        if (mount / ".DS_Store").read_bytes() != FINDER_LAYOUT.read_bytes():
+            raise RuntimeError("Invalid Finder layout in disk image")
+        if not (mount / ".background.tiff").stat().st_size:
+            raise RuntimeError("Empty Finder background in disk image")
+        if not (mount / ".VolumeIcon.icns").stat().st_size:
+            raise RuntimeError("Empty volume icon in disk image")
         if os.readlink(mount / "Applications") != "/Applications":
             raise RuntimeError("Invalid Applications link in disk image")
         app = mount / "RiffLumen.app"
         release.verify(app, work, launch=False)
         if notarized:
             signing.validate_ticket(app)
-    finally:
-        if modern:
-            run("diskutil", "eject", mount)
-        else:
-            run("hdiutil", "detach", mount)
 
 
 def package(app, work, version, identity=None, auth=None, *, local_only=False, upgrade_from=None):
