@@ -34,7 +34,13 @@ For terminal layout edits, use `cargo build --locked` to rebuild the default TUI
 
 Pass application arguments after `--`. For example, `cargo play-tui -- doctor --strike --seconds 5` exercises the signal path offline. To open the desktop app with a disposable library, run `cargo play-gpui -- --home "$(mktemp -d)" --factory 5`.
 
-Both workspaces read [the shared Cargo configuration](.cargo/config.toml). The `play` profile inherits development checks and incremental compilation, keeps line tables for backtraces, and optimizes the `rifflumen` package (including its TUI), FFT and NAM code. GPUI and the desktop shell keep development optimization settings. The first build creates a separate cache under `target/play` or `desktop/target/play`. Keep using the same profile while iterating. Use release builds for performance comparisons and packaging.
+Both workspaces read [the shared Cargo configuration](.cargo/config.toml). The `dev`, `test` and `play` profiles keep line tables for backtraces. For full debugger information, run `CARGO_PROFILE_DEV_DEBUG=2 cargo build --locked`. The `play` profile optimizes the `rifflumen` package (including its TUI), FFT and NAM code. GPUI and the desktop shell keep development optimization settings. The first build creates a separate cache under `target/play` or `desktop/target/play`. Keep using the same profile while iterating. Use release builds for performance comparisons and packaging.
+
+### Share compiler results across worktrees
+
+Keep `target/` and `desktop/target/` local to each checkout so one branch cannot reuse another branch's executable. To share cached dependency builds, install sccache (`brew install sccache` on macOS) and run `python3 tools/enable-sccache.py` once in each checkout. Normal Cargo commands then use a dedicated 2 GiB cache under `~/.cache/rifflumen/`. The main checkout keeps incremental compilation. Linked worktrees disable it to save space.
+
+The script creates an ignored `.cargo/sccache.toml`. Remove that file to opt out, or use `RUSTC_WRAPPER= cargo check-dsp` to bypass the server for one command. When retiring a worktree, preserve any bundles you need before cleaning its two target directories with `cargo clean` and `cargo clean --manifest-path desktop/Cargo.toml`.
 
 ## Local checks
 

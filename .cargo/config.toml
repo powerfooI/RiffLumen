@@ -1,3 +1,5 @@
+include = [{ path = "sccache.toml", optional = true }]
+
 # Use the current index only if the local Cargo config already selects rsproxy.
 [source.rsproxy]
 registry = "sparse+https://rsproxy.cn/index/"
@@ -15,10 +17,13 @@ build-gpui = "build --locked --profile play --manifest-path desktop/Cargo.toml -
 play-tui = "run --locked --profile play --bin rifflumen"
 play-gpui = "run --locked --profile play --manifest-path desktop/Cargo.toml --bin rifflumen-desktop"
 
-# Both workspaces share this profile. Keep the desktop shell cheap to rebuild.
+# Both test and play inherit dev. Keep source locations for backtraces.
+[profile.dev]
+debug = "line-tables-only"
+
+# Keep the desktop shell cheap to rebuild.
 [profile.play]
 inherits = "dev"
-debug = "line-tables-only"
 
 [profile.play.package.rifflumen]
 opt-level = 2
