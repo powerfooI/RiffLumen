@@ -1,4 +1,5 @@
-include = [{ path = "sccache.toml", optional = true }]
+[build]
+rustc-wrapper = "tools/rustc-wrapper.sh"
 
 # Use the current index only if the local Cargo config already selects rsproxy.
 [source.rsproxy]
