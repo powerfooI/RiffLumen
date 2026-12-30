@@ -1,7 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const languages = document.querySelectorAll('[data-en]');
 const labels = document.querySelectorAll('[data-label]');
-const guide = 'https://github.com/powerfooI/RiffLumen/blob/main/docs/desktop-guide';
+const guide = 'https://github.com/powerfooI/RiffLumen/blob/v0.4.0/docs/desktop-guide';
 const description = $('meta[name=description]');
 const originalDescription = description.content;
 const english = () => document.documentElement.lang === 'en';
@@ -42,7 +42,7 @@ zoom.addEventListener('click', () => zoom.close());
 function changeLanguage(lang) {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
   document.title = text('RiffLumen · macOS 吉他与贝斯效果器', 'RiffLumen · Guitar & Bass Effects for macOS');
-  description.content = text(originalDescription, 'Hear ten presets and download the Apple Silicon preview. Blend two amps, loop a passage and match a reference recording on your Mac.');
+  description.content = text(originalDescription, 'Download RiffLumen 0.4.0 for Apple Silicon. Explore guitar and bass preset packs, compare two tones on one take and resume your last practice session.');
   for (const node of languages) node.textContent = text(node.dataset.zh, node.dataset.en);
   for (const node of labels) node.setAttribute('aria-label', text(node.dataset.zhLabel, node.dataset.label));
   for (const link of document.querySelectorAll('.guide')) link.href = guide + text('.zh-CN.md', '.md');

@@ -138,10 +138,24 @@ async function check(width, height, locale) {
     await page.click('#links a[href="#features"]');
     assert.equal(await page.getAttribute('#menu', 'aria-expanded'), 'false');
   }
-  assert.match(await page.getAttribute('.primary', 'href'), /\/releases\/download\/.*-macOS-arm64\.dmg$/);
-  for (const name of ['region', 'ab', 'match', 'tuner', 'home']) {
+  const downloads = 'https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/';
+  assert.equal(await page.getAttribute('.primary', 'href'), downloads + 'RiffLumen-0.4.0-macOS-arm64.dmg');
+  assert.equal(await page.getAttribute('.release a', 'href'), 'https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0');
+  assert.equal(await page.locator('.pack-download').count(), 2);
+  for (const link of await page.locator('.pack-download').all()) {
+    assert.equal(await link.getAttribute('href'), downloads + 'RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip');
+  }
+  const guide = 'https://github.com/powerfooI/RiffLumen/blob/v0.4.0/docs/desktop-guide';
+  const checkGuides = async language => {
+    const href = guide + (language === 'zh' ? '.zh-CN.md' : '.md');
+    assert.deepEqual(await page.locator('.guide').evaluateAll(links => links.map(a => a.href)), [href, href]);
+  };
+  await checkGuides(lang);
+  assert((await page.textContent('.terminal code')).includes('git switch --detach v0.4.0'));
+  for (const name of ['packs', 'region', 'ab', 'match', 'tuner', 'home']) {
     await page.click('[data-view="' + name + '"]');
     assert(await page.isVisible('#' + name));
+    assert.equal(await page.isVisible('#packs .pack-download'), name === 'packs');
     await page.locator('#screen').evaluate(img => img.decode());
     assert.equal(await page.getAttribute('#screen', 'src'), 'assets/' + lang + '-' + name + '.webp');
   }
@@ -150,6 +164,7 @@ async function check(width, height, locale) {
   await page.keyboard.press('Escape');
   await page.click('#language');
   assert.equal(await page.getAttribute('html', 'lang'), lang === 'zh' ? 'en' : 'zh-CN');
+  await checkGuides(lang === 'zh' ? 'en' : 'zh');
   await page.click('#copy');
   await page.getByText(lang === 'zh' ? 'Copied' : '已复制', { exact: true }).waitFor();
   await page.click('#mute');
