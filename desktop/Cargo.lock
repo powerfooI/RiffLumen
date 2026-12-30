@@ -4100,7 +4100,9 @@ dependencies = [
 name = "rifflumen-desktop"
 version = "0.4.0-pre.3"
 dependencies = [
+ "async_zip",
  "coremidi",
+ "futures-lite 2.7.0",
  "gpui",
  "libc",
  "rifflumen",

@@ -4,11 +4,13 @@ use super::*;
 use rifflumen::library::Catalog;
 use std::thread::{self, JoinHandle};
 
+type Index = (Catalog, Vec<packs::Pack>);
+
 pub struct Browser {
     pub category: Category,
     pub query: String,
     catalog: Catalog,
-    scan: Option<JoinHandle<Result<Catalog>>>,
+    scan: Option<JoinHandle<Result<Index>>>,
     rescan: bool,
 }
 
@@ -76,6 +78,7 @@ impl Rig {
         self.entries = (0..b.catalog.len())
             .filter_map(|i| b.catalog.get(i))
             .filter(|e| self.tab != Tab::Local || matches!(e, Entry::File(_)))
+            .filter(|e| self.packs.matches(e))
             .cloned()
             .collect();
         if b.category == Category::Recording && self.tab == Tab::Local {
@@ -84,6 +87,7 @@ impl Rig {
     }
 
     pub(super) fn browse(&mut self, tab: Tab) -> Result<()> {
+        self.packs.active = false;
         self.tab = tab;
         self.refilter();
         if tab != Tab::Factory {
@@ -106,7 +110,7 @@ impl Rig {
     }
 
     pub(super) fn show_saved(&mut self) -> Result<()> {
-        if matches!(self.page, Page::Asset(..) | Page::Routing) {
+        if matches!(self.page, Page::Asset(..) | Page::Routing | Page::Packs) {
             self.set_page(Page::Parameters);
         }
         self.browser.query.clear();
@@ -124,7 +128,15 @@ impl Rig {
         b.scan = Some(
             thread::Builder::new()
                 .name("library-index".into())
-                .spawn(move || Catalog::open(&home, category))?,
+                .spawn(move || {
+                    let catalog = Catalog::open(&home, category)?;
+                    let packs = if category == Category::Preset {
+                        packs::Packs::scan(&home)?
+                    } else {
+                        Vec::new()
+                    };
+                    Ok((catalog, packs))
+                })?,
         );
         Ok(())
     }
@@ -142,7 +154,17 @@ impl Rig {
         if std::mem::take(&mut self.browser.rescan) {
             self.rescan()?;
         } else {
-            self.browser.catalog = result.map_err(|_| "Library scan stopped")??;
+            let (catalog, list) = result.map_err(|_| "Library scan stopped")??;
+            self.browser.catalog = catalog;
+            self.packs.list = list;
+            if self
+                .packs
+                .selected
+                .as_ref()
+                .is_some_and(|name| !self.packs.list.iter().any(|p| &p.name == name))
+            {
+                self.packs.selected = None;
+            }
             self.refilter();
         }
         Ok(true)

@@ -112,8 +112,15 @@ pub fn measure_with_locks(
     take: Option<&Track>,
     locks: crate::dsp::locks::Locks,
 ) -> Result<Option<f32>> {
+    let mut audio = dry_input(format, take)?;
+    render(board, format, locks, &mut audio)?;
+    Ok(integrated(&audio, format.rate))
+}
+
+pub(crate) fn dry_input(format: Format, take: Option<&Track>) -> Result<Vec<Frame>> {
+    format.validate()?;
     let rate = format.rate as usize;
-    let mut audio: Vec<Frame> = if let Some(t) = take.filter(|t| t.reamp) {
+    Ok(if let Some(t) = take.filter(|t| t.reamp) {
         let ratio = t.rate as f64 / rate as f64;
         let n = ((t.len as f64 / ratio) as usize).min(6 * rate);
         let mut input = vec![[0.; 2]; t.len.min(6 * t.rate as usize + 1)];
@@ -128,9 +135,7 @@ pub fn measure_with_locks(
             .collect()
     } else {
         reference(format.rate).into_iter().map(|v| [v; 2]).collect()
-    };
-    render(board, format, locks, &mut audio)?;
-    Ok(integrated(&audio, format.rate))
+    })
 }
 
 pub(crate) fn render(
@@ -156,6 +161,40 @@ pub(crate) fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preview_uses_the_same_resampled_di_and_only_matches_playback_levels() -> Result<()> {
+        use crate::tone_match::ListeningSet;
+        let format = Format {
+            rate: 48000,
+            size: 128,
+        };
+        let a = Preset::empty("Original");
+        let mut b = a.clone();
+        b.level_db = -9;
+        let take = Track::from_samples(
+            reference(44100).into_iter().map(|v| [v; 2]).collect(),
+            44100,
+            true,
+        );
+        let before = b.clone();
+        let audio = ListeningSet::presets(&a, &b, format, Default::default(), Some(&take))?;
+        assert_eq!(b, before);
+        assert_eq!(audio.frames(), 120000);
+        assert_eq!(audio.count(), 2);
+        for i in 0..audio.frames() {
+            assert!((audio.sample(0, i)[0] - audio.sample(1, i)[0]).abs() < 0.00001);
+        }
+        assert!(audio.lufs() <= -21.);
+        for side in 0..2 {
+            let clip: Vec<_> = (0..audio.frames()).map(|i| audio.sample(side, i)).collect();
+            assert!((integrated(&clip, format.rate).unwrap() - audio.lufs()).abs() < 0.1);
+            assert!(clip.as_flattened().iter().all(|x| x.abs() <= 0.709));
+        }
+        let silent = Track::from_samples(vec![[0.; 2]; 44100], 44100, true);
+        assert!(ListeningSet::presets(&a, &b, format, Default::default(), Some(&silent)).is_err());
+        Ok(())
+    }
+
     #[test]
     fn gated_stereo_measurement_tracks_gain_and_ignores_silence() {
         for rate in [44100, 48000, 96000] {

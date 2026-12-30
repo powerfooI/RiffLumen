@@ -47,9 +47,10 @@ impl Rig {
     }
     pub fn poll_library(&mut self) -> Result<bool> {
         let scanned = self.poll_index()?;
+        let preview = self.poll_preview()?;
         let progress = self.matching.poll_capture() || self.poll_listening()? || self.poll_render();
         if !self.job.as_ref().is_some_and(|job| job.task.is_finished()) {
-            return Ok(scanned || progress);
+            return Ok(scanned || progress || preview);
         }
         let job = self.job.take().unwrap();
         self.matching.stop_capture();

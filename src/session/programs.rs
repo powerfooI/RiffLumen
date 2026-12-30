@@ -25,7 +25,9 @@ impl Program {
         } else if n < FACTORY.len() + PLUGIN_SLOTS {
             (library::slot(root, n - FACTORY.len() + 1)?, None)
         } else {
-            let files = library::scan(root, Category::Preset)?;
+            let mut files = library::scan(root, Category::Preset)?;
+            let packs = library::packs_dir(root);
+            files.retain(|file| !file.starts_with(&packs));
             let Some(path) = files.get(n - FACTORY.len() - PLUGIN_SLOTS) else {
                 return Ok(None);
             };
@@ -91,7 +93,8 @@ impl Session {
         let Some(Entry::File(path)) = self.source() else {
             return Err("Select a local preset".into());
         };
-        if !library::scan(root, Category::Preset)?.contains(path)
+        if path.starts_with(library::packs_dir(root))
+            || !library::scan(root, Category::Preset)?.contains(path)
             || library::load(path)? != *self.saved()
         {
             return Err(crate::Diagnostic::PresetChanged.into());

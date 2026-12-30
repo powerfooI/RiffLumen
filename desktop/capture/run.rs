@@ -32,6 +32,28 @@ pub fn run() -> Result<()> {
     let mut rig = Rig::attach(session, home.clone(), Some(language), true);
     use rig::{Command::Show, Panel};
     match std::env::var("RL_PAGE")?.as_str() {
+        page @ ("packs" | "pack-install") => {
+            use rig::{PackCommand, PreviewCommand};
+            let settle = |r: &mut Rig| -> Result<()> {
+                while r.loading() || r.browser.scanning() || r.preview.preparing() {
+                    r.poll_library()?;
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Ok(())
+            };
+            rig.act(Action::Packs(PackCommand::Show))?;
+            rig.import_pack(std::env::var_os("RL_PACK").ok_or("Missing ZIP")?.into())?;
+            settle(&mut rig)?;
+            if page == "packs" {
+                rig.act(Action::Packs(PackCommand::Confirm))?;
+                settle(&mut rig)?;
+                rig.entries.first().ok_or("No preset in installed pack")?;
+                let candidate = (rig.entries.len() - 1).min(2);
+                rig.act(Action::Preview(PreviewCommand::Inspect(candidate)))?;
+                settle(&mut rig)?;
+                rig.preview.ready.as_ref().ok_or("No preview")?;
+            }
+        }
         "setup" => rig.act(Action::Hub(Show(Panel::Setup)))?,
         "settings" => rig.act(Action::Hub(Show(Panel::Settings)))?,
         "recovery" => rig.act(Action::Hub(Show(Panel::Recovery)))?,

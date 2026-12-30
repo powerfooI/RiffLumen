@@ -14,6 +14,13 @@ pub mod sharing;
 
 pub const PLUGIN_SLOTS: usize = 4;
 
+/// Optional banks share the preset browser but never occupy MIDI file numbers.
+pub const PACKS_FOLDER: &str = ".rifflumen-packs";
+
+pub fn packs_dir(root: &Path) -> PathBuf {
+    root.join("presets").join(PACKS_FOLDER)
+}
+
 pub fn load(path: &Path) -> Result<Preset> {
     let path = path
         .canonicalize()
