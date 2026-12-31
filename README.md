@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://powerfooi.github.io/RiffLumen/#listen">Listen to 10 presets</a> &emsp;
   <a href="#quick-start">Get the app</a> &emsp;
+  <a href="#preview-and-install-preset-packs">Preset packs</a> &emsp;
   <a href="docs/desktop-guide.md">English guide</a> &emsp;
   <a href="docs/desktop-guide.zh-CN.md">中文指南</a>
 </p>
@@ -22,12 +23,15 @@
 
 ## Quick start
 
-**Apple Silicon preview** · [Download the DMG](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0-pre.2/RiffLumen-0.4.0-pre.2-macOS-arm64.dmg) or see [v0.4.0-pre.2 release notes and checksums](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.2). Quit RiffLumen and drag the app to Applications. Back up your library before upgrading.
+**RiffLumen 0.4.0 for Apple Silicon** · [Download DMG](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-0.4.0-macOS-arm64.dmg) · [App ZIP](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-0.4.0-macOS-arm64.zip) · [Release notes and checksums](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0)
 
-**Build the latest source** · Install [Rust via rustup](https://rustup.rs/), Python 3 and Xcode Command Line Tools, then run these commands from the repository root.
+[Back up your library](https://github.com/powerfooI/RiffLumen/blob/v0.4.0/docs/releases/0.4.0.md#back-up-and-restore) before upgrading. Quit RiffLumen, open the DMG and drag the app to Applications. The DMG and app are signed with Developer ID and notarized by Apple.
+
+**Build 0.4.0 from source** · Install [Rust via rustup](https://rustup.rs/), Python 3 and Xcode Command Line Tools, then run these commands in a new directory.
 
 ```sh
-cd desktop
+git clone --branch v0.4.0 --depth 1 https://github.com/powerfooI/RiffLumen.git
+cd RiffLumen/desktop
 open "$(python3 bundle.py)"
 ```
 
@@ -39,6 +43,20 @@ open "$(python3 bundle.py)"
 4. Select **STRIKE → Brit 2204**, turn on **Pick dynamics** and alternate light and heavy strokes to hear how the amp responds.
 
 [No sound? Check the signal path](docs/desktop-guide.md#22-trace-a-missing-or-unexpected-sound) &emsp; [Keyboard shortcuts](desktop/README.md#shortcuts) &emsp; <kbd>F6</kbd> English / 简体中文
+
+## Preview and install preset packs
+
+Stop monitoring and playback, then click **▶** next to a factory or local preset. Listen to the built-in plucks or use up to six seconds of a loaded dry reamp take. RiffLumen matches listening levels while keeping your current edits intact.
+
+**Optional download** · [99 unofficial Ampero II Stomp recreations (ZIP)](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip). We made these hobbyist approximations with RiffLumen effects. Only A00-1 has been compared with hardware. Hotone has no affiliation with this project.
+
+1. Open **Library → Presets → Packs → Import ZIP**. Select the ZIP without extracting it and confirm the count. Filter by instrument or style, or type a name.
+2. Choose a preset to compare it with the current board. Press <kbd>Tab</kbd> to switch between A and B in sync and <kbd>←</kbd> / <kbd>→</kbd> to change candidates. **Use B as next A** pins your choice for another comparison.
+3. Click **★** to save a favorite, **Load B** to apply the sound or <kbd>Esc</kbd> to close the preview. Choose **Save copy** to keep a personal version.
+
+![Preset packs comparing STRIKE with Sweet Dream on the same reference plucks, with instrument and style filters](docs/screenshots/readme/packs.webp)
+
+[Manage packs and check ZIP requirements](https://github.com/powerfooI/RiffLumen/blob/v0.4.0/desktop/README.md#import-and-preview-preset-packs). Updating or removing a pack backs up the old folder. Managed presets leave existing MIDI program numbers unchanged.
 
 ## Tune a guitar or bass
 
@@ -66,11 +84,9 @@ You can play **Dry** and **Wet** with monitoring off. Turn it on to run a take t
 
 Choose a sound, then open **Practice → Recordings → Mix** for a take. Click **Render new take** to process the dry performance through your current rig offline. Play **A** for the original and **B** for the new version. Export the mix or separate WAVs. Both versions stay in your library.
 
-## In the next desktop preview
+## Resume practice and play live
 
-[0.4.0-pre.3 changes and library backup](docs/releases/0.4.0-pre.3.md) · Build from source for these features.
-
-- **Practice → Projects** brings back the last passage, speed, pitch and rig. Open the latest take from the same screen.
+- **Practice → Projects → Continue practice** brings back the last passage, speed, pitch and rig. Open the latest take from the same screen.
 - **Recordings → Mix → Versions** groups reamps of the same performance. Star a favorite, add a note or restore its rig.
 - **F2** opens **Stage**. Press **F** for full screen and **1–3** to recall scenes. The next song, click and pedal switches stay visible together.
 

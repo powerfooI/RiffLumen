@@ -10,7 +10,9 @@ New to RiffLumen? Follow the illustrated desktop guide in [English](../docs/desk
 
 ## Launch
 
-For Apple Silicon, [download the signed and notarized v0.4.0-pre.2 preview](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.2). [Back up your library before upgrading](../docs/releases/0.4.0-pre.3.md#back-up-and-restore).
+For Apple Silicon, [download the signed and notarized v0.4.0 release](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0). [Back up your library before upgrading](https://github.com/powerfooI/RiffLumen/blob/v0.4.0/docs/releases/0.4.0.md#back-up-and-restore).
+
+[Download the optional 99-preset ZIP](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip) to try our unofficial Ampero II Stomp recreations. Open **Library → Presets → Packs → Import ZIP** and select the compressed file. These presets use RiffLumen effects and are independent of Hotone.
 
 To build from source on macOS, install the Rust toolchain specified in the repository, Python 3 and Xcode Command Line Tools. Run these commands from the repository root.
 
@@ -45,7 +47,7 @@ Each device appears once. Click a channel to select it immediately. From the key
 
 ## Continue, compare and perform
 
-In the pre.3 source build, **Practice → Projects → Continue practice** cues the last backing and loop with the previous settings. Choose **Relink** if the backing moved. **Latest take** opens the most recent related take. **Dismiss** clears this entry and keeps named projects.
+**Practice → Projects → Continue practice** cues the last backing and loop with the previous settings. Choose **Relink** if the backing moved. **Latest take** opens the most recent related take. **Dismiss** clears this entry and keeps named projects.
 
 Use **Recordings → Mix → Versions** to browse one performance, add a note and mark favorites. Selecting two versions in sequence assigns them to A and B. **Restore rig** applies the saved board and global locks. Keep referenced NAM and cabinet files in place.
 
