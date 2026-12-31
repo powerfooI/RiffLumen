@@ -1,5 +1,6 @@
 //! A shared, virtualized list for presets, models, cabinets and audio files.
 use super::*;
+use crate::rig::{PackCommand, PreviewCommand as P};
 use gpui::{Entity, KeyDownEvent, ScrollStrategy, UniformListScrollHandle};
 use rifflumen::library::Category;
 
@@ -31,6 +32,10 @@ impl Search {
     pub(crate) fn editing(&self) -> bool {
         self.input.is_some()
     }
+    pub(crate) fn reveal(&mut self, i: usize) {
+        self.scroll.scroll_to_item(i, ScrollStrategy::Center);
+    }
+
     pub(crate) fn top(&mut self) {
         self.cursor = 0;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -140,7 +145,7 @@ impl Studio {
                     self.end_search(false, w, cx);
                     if !self.rig.entries.is_empty() {
                         self.apply(
-                            Action::Open(self.search.cursor.min(self.rig.entries.len() - 1)),
+                            self.library_action(self.search.cursor.min(self.rig.entries.len() - 1)),
                             cx,
                         );
                     }
@@ -213,6 +218,14 @@ impl Studio {
         })
     }
 
+    fn library_action(&self, index: usize) -> Action {
+        if self.rig.page == Page::Packs {
+            Action::Preview(P::Inspect(index))
+        } else {
+            Action::Open(index)
+        }
+    }
+
     fn library_row(&self, index: usize, short: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let lang = r.language;
@@ -268,6 +281,11 @@ impl Studio {
         // Blind listening should not single out the active tone in the library.
         let selected = selected
             && !(r.page == Page::ToneMatch && r.listening().is_some_and(|l| l.open && l.blind));
+        let preview = r.preview.entry.as_ref() == Some(entry);
+        let detail = r
+            .packs
+            .tags(entry)
+            .map_or(detail, |tags| self.tone_tags(tags));
         let starred = r.shelf.favorites().contains(entry);
         let weight = if selected {
             gpui::FontWeight::SEMIBOLD
@@ -292,12 +310,13 @@ impl Studio {
                 .id(("library-row", index))
                 .group("result")
                 .size_full()
-                .gap_2()
+                .gap_1()
                 .pl(px(1.))
                 .pr_1()
                 .cursor_pointer()
                 .rounded(px(5.))
                 .when(selected, |v| v.bg(rgb(SELECTED)))
+                .when(preview, |v| v.bg(rgb(MINT_BG)))
                 .when(focused, |v| v.bg(rgb(EDGE)))
                 .hover(|v| v.bg(rgb(TILE)))
                 .child(
@@ -306,9 +325,37 @@ impl Studio {
                         .h(px(if short { 19. } else { 25. }))
                         .rounded_sm()
                         .when(selected, |v| v.bg(rgb(GOLD)))
+                        .when(preview, |v| v.bg(rgb(MINT)))
                         .when(focused, |v| v.bg(rgb(BLUE))),
                 )
                 .map(|v| match entry {
+                    _ if r.preview_allowed() => {
+                        let icon = if preview && r.preview.preparing() {
+                            Icon::More
+                        } else if preview && r.preview.playing() {
+                            Icon::Stop
+                        } else {
+                            Icon::Play
+                        };
+                        v.child(
+                            button(
+                                ("library-preview", index),
+                                icon,
+                                if preview { MINT } else { DIM },
+                                Action::Preview(P::Play(index)),
+                                cx,
+                            )
+                            .size(px(24.))
+                            .bg(gpui::transparent_black())
+                            .tooltip(ui::tooltip(
+                                if preview && r.preview.playing() {
+                                    r.text("Stop preview", "停止试听")
+                                } else {
+                                    r.text("Preview without loading", "试听，保留当前编辑")
+                                },
+                            )),
+                        )
+                    }
                     Entry::Factory(n) => v.child(mono(
                         format!("{:02}", n + 1),
                         11.,
@@ -317,7 +364,13 @@ impl Studio {
                     Entry::File(_) => v,
                 })
                 .child({
-                    let tint = if selected { GOLD } else { FG };
+                    let tint = if preview {
+                        MINT
+                    } else if selected {
+                        GOLD
+                    } else {
+                        FG
+                    };
                     let title = match (entry, short) {
                         (Entry::Factory(_), true) => ui::name(name, BODY, tint),
                         (Entry::File(_), true) => ui::name_block(name, BODY, tint),
@@ -339,13 +392,13 @@ impl Studio {
                         cx,
                     )
                     .size(px(25.))
-                    .when(!starred && !selected && !focused, |v| {
+                    .when(!starred && !selected && !focused && !preview, |v| {
                         v.opacity(0.).group_hover("result", |s| s.opacity(1.))
                     })
                     .bg(gpui::transparent_black()),
                 )
                 .when(self.show_hints(), |v| v.tooltip(ui::tooltip(hint)))
-                .on_click(cx.listener(move |s, _, _, cx| s.apply(Action::Open(index), cx))),
+                .on_click(cx.listener(move |s, _, _, cx| s.apply(s.library_action(index), cx))),
         )
     }
 
@@ -406,7 +459,9 @@ impl Studio {
         let scan = r.browser.scanning();
         let hint = if scan {
             r.text("Scanning…", "正在扫描…")
-        } else if !r.browser.query.is_empty() {
+        } else if r.packs.active && r.packs.list.is_empty() {
+            r.text("Import a ZIP to get started.", "导入 ZIP 后即可浏览音色。")
+        } else if !r.browser.query.is_empty() || r.packs.active {
             r.text("No matches", "没有匹配的项目")
         } else if r.tab == Tab::Favorites {
             r.text("Click ☆ to add a favorite.", "点击 ☆ 添加收藏。")
@@ -472,29 +527,55 @@ impl Studio {
                     .px_3()
                     .gap_1()
                     .child(
-                        ui::dropdown(
-                            "category",
-                            &categories,
-                            Category::ALL.iter().position(|c| *c == cat).unwrap(),
-                            self.overlays.choice == Some(overlays::Choice::Library),
-                            cx.listener(|s, event, _, cx| {
-                                match *event {
-                                    ui::MenuEvent::Open => {
-                                        s.overlays.choice = Some(overlays::Choice::Library)
-                                    }
-                                    ui::MenuEvent::Close => s.overlays.choice = None,
-                                    ui::MenuEvent::Select(i) => {
-                                        s.apply(Action::Category(Category::ALL[i]), cx)
-                                    }
-                                }
-                                cx.notify();
+                        row()
+                            .gap_1()
+                            .flex_shrink_0()
+                            .child(
+                                ui::dropdown(
+                                    "category",
+                                    &categories,
+                                    Category::ALL.iter().position(|c| *c == cat).unwrap(),
+                                    self.overlays.choice == Some(overlays::Choice::Library),
+                                    cx.listener(|s, event, _, cx| {
+                                        match *event {
+                                            ui::MenuEvent::Open => {
+                                                s.overlays.choice = Some(overlays::Choice::Library)
+                                            }
+                                            ui::MenuEvent::Close => s.overlays.choice = None,
+                                            ui::MenuEvent::Select(i) => {
+                                                s.apply(Action::Category(Category::ALL[i]), cx)
+                                            }
+                                        }
+                                        cx.notify();
+                                    }),
+                                )
+                                .flex_1()
+                                .min_w_0()
+                                .h(px(31.))
+                                .bg(rgb(TILE))
+                                .border_0(),
+                            )
+                            .when(presets, |v| {
+                                v.child(
+                                    button(
+                                        "show-packs",
+                                        Icon::Folder.before(r.text("Packs", "音色包")),
+                                        if r.packs.active { GOLD } else { BLUE },
+                                        if r.page == Page::Packs {
+                                            Action::Browse(Tab::Local)
+                                        } else {
+                                            Action::Packs(PackCommand::Show)
+                                        },
+                                        cx,
+                                    )
+                                    .px_2()
+                                    .h(px(31.))
+                                    .when(r.packs.active, |v| v.bg(rgb(WARM)))
+                                    .tooltip(ui::tooltip(
+                                        r.text("Manage preset packs", "管理音色包"),
+                                    )),
+                                )
                             }),
-                        )
-                        .w_full()
-                        .h(px(31.))
-                        .bg(rgb(TILE))
-                        .border_0()
-                        .flex_shrink_0(),
                     )
                     .child(self.filter_bar(cx))
                     .when(self.search.editing(), |v| {
@@ -555,6 +636,9 @@ impl Studio {
                             }),
                     ),
             )
+            .when(r.page != Page::Packs && r.preview.entry.is_some(), |v| {
+                v.child(self.preview_dock(cx))
+            })
             .child(self.library_actions(cx))
     }
 

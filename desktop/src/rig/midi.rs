@@ -353,6 +353,7 @@ impl Rig {
             self.midi.last = Some(m);
         }
         if changed {
+            self.preview.close();
             self.calibration = Calibration::Idle;
             self.schedule_levels(true);
             self.checkpoint(true)?;

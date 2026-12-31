@@ -125,7 +125,10 @@ impl Studio {
             cx.notify();
             return;
         }
-        if matches!(action, Action::Category(..) | Action::Browse(..)) {
+        if matches!(
+            action,
+            Action::Category(..) | Action::Browse(..) | Action::Packs(_)
+        ) {
             self.search.top();
         }
         if let Action::PickReplacement(slot) = action {
@@ -144,6 +147,11 @@ impl Studio {
             }
             Ok(()) => self.show_feedback(false, cx),
             Err(e) => self.report(e.as_ref(), cx),
+        }
+        if matches!(action, Action::Preview(rig::PreviewCommand::Step(_))) {
+            if let Some(i) = self.rig.preview_index() {
+                self.search.reveal(i);
+            }
         }
         self.follow_song();
         self.sync(cx);
@@ -300,7 +308,7 @@ impl Studio {
         if self.rig.page == Page::Tuner {
             self.refresh_tuner(cx);
         }
-        if output_active || self.rig.analyzing_cab() {
+        if output_active || self.rig.analyzing_cab() || self.rig.preview.playing() {
             Some(33)
         } else if self.rig.pending() {
             Some(125)
@@ -365,6 +373,20 @@ impl Studio {
             return;
         }
         if !k.modifiers.platform && !k.modifiers.control {
+            if self.rig.preview.entry.is_some() {
+                use rig::PreviewCommand as P;
+                let cmd = match k.key.as_str() {
+                    "left" => Some(P::Step(false)),
+                    "right" => Some(P::Step(true)),
+                    "escape" => Some(P::Close),
+                    "tab" => Some(P::Switch),
+                    _ => None,
+                };
+                if let Some(cmd) = cmd {
+                    self.apply(Preview(cmd), cx);
+                    return;
+                }
+            }
             if self.rig.page == Page::Tuner && self.tuner_key(&k.key, cx) {
                 return;
             }

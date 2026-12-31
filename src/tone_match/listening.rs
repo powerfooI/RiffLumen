@@ -12,13 +12,37 @@ pub struct ListeningSet {
 }
 
 impl ListeningSet {
+    /// Compare the working board and a library preset without changing either.
+    /// Keep half a second for delay and reverb tails before the player loops.
+    pub fn presets(
+        current: &Preset,
+        candidate: &Preset,
+        format: Format,
+        locks: Locks,
+        take: Option<&crate::practice::Track>,
+    ) -> Result<Self> {
+        let mut dry = loudness::dry_input(format, take)?;
+        dry.resize(dry.len() + format.rate as usize / 2, [0.; 2]);
+        let b = render(candidate, format, locks, &dry)?;
+        // A missing asset or silent working board must not block browsing.
+        if let Ok(a) = render(current, format, locks, &dry) {
+            if let Ok(pair) = Self::matched(&[&a, &b], format.rate, false) {
+                return Ok(pair);
+            }
+        }
+        Self::matched(&[&b], format.rate, false)
+    }
+
     pub(crate) fn new(
         clips: [&[Frame]; 3],
         rate: u32,
         changed: bool,
         inverted: bool,
     ) -> Result<Self> {
-        let clips = &clips[..if changed { 3 } else { 2 }];
+        Self::matched(&clips[..if changed { 3 } else { 2 }], rate, inverted)
+    }
+
+    fn matched(clips: &[&[Frame]], rate: u32, inverted: bool) -> Result<Self> {
         let mut level = -21f32;
         let mut levels = Vec::with_capacity(clips.len());
         for &audio in clips {

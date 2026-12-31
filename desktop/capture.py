@@ -16,17 +16,23 @@ TARGET = DESKTOP / "target"
 def options(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("png", type=Path)
-    parser.add_argument("--page", choices=["format", "live", "versions", "resume", "board", "edited", "mixer", "passages", "setup", "settings", "practice", "tuner", "recovery", "match", "usb", "listen", "blind"],
+    parser.add_argument("--page", choices=["packs", "pack-install", "format", "live", "versions", "resume", "board", "edited", "mixer", "passages", "setup", "settings", "practice", "tuner", "recovery", "match", "usb", "listen", "blind"],
                         default="setup")
     parser.add_argument("--lang", choices=["zh", "en"], default="en")
     parser.add_argument("--compact", action="store_true")
     parser.add_argument("--preset", type=Path, help="local preset for --page board")
+    parser.add_argument("--pack", type=Path, help="local preset ZIP for pack pages")
     parser.add_argument("--track", type=Path)
     parser.add_argument("--reference", type=Path, help="target WAV for --page match")
     parser.add_argument("--cue", type=float, help="position in seconds in --track")
     args = parser.parse_args(argv)
     if args.png.suffix.lower() != ".png" or args.png.exists():
         parser.error("choose a new .png file")
+    if args.page in ("packs", "pack-install"):
+        if not args.pack or not args.pack.is_file():
+            parser.error("choose an existing ZIP with --pack")
+    elif args.pack:
+        parser.error("use --pack only with a pack page")
     if args.preset and (args.page != "board" or not args.preset.is_file()):
         parser.error("choose an existing preset for --page board")
     if args.page in ("match", "listen", "blind"):
@@ -131,6 +137,8 @@ def main():
         env = {k: v for k, v in os.environ.items() if not k.startswith("RL_")}
         env.update(RL_HOME=str(work / "library"), RL_PAGE=args.page, RL_LANG=args.lang,
                    RL_PNG=str(png))
+        if args.pack:
+            env["RL_PACK"] = str(args.pack.resolve())
         if args.preset:
             env["RL_PRESET"] = str(args.preset.resolve())
         if args.track:
