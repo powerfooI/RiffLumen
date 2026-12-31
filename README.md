@@ -8,7 +8,9 @@ Use `?lang=en` or `?lang=zh` to share a specific language. Otherwise the page us
 
 Choose a performance, then open the preset picker to compare the ten factory sounds. Use the arrow keys or type a name to highlight a preset, Enter or Space to apply it and Escape to cancel. Switching between Dry and Wet or selecting a preset keeps the position. Selecting a different performance starts at zero, keeping the selected preset, Dry/Wet state and play/pause state.
 
-The main download button links to the [v0.4.0-pre.1 Apple Silicon DMG](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0-pre.1). The feature gallery shows the newer source build. When publishing a new preview, update the DMG, release links and the build instructions in both languages.
+The primary download installs [RiffLumen 0.4.0 for Apple Silicon](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0). The Packs tab shows a synchronized preview with the optional 99-preset ZIP installed. These unofficial recreations are independent of Hotone. The browser player retains the ten factory demos described below.
+
+Keep the direct DMG, preset ZIP, release notes, guide links and source checkout command in sync in both languages. Run the checks in `.github/verify.mjs` after deploying.
 
 ## Recordings
 
@@ -37,4 +39,4 @@ Each file receives a constant gain targeting −21 LUFS with a −2 dBTP ceiling
 
 ## Visual assets
 
-The logo comes from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The bilingual screenshots show [desktop revision 3acc5db](https://github.com/powerfooI/RiffLumen/tree/3acc5db6e58714ce060d8ac53b808e2144e3c38c) rendered offline with test signals. The Tone Match example uses a known EQ and level change on the same source recording. The cover photograph is an AI-generated illustration.
+The logo comes from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The Packs screenshots show [RiffLumen 0.4.0](https://github.com/powerfooI/RiffLumen/tree/v0.4.0) running offline with the optional pack installed. The other bilingual screenshots show [desktop revision 3acc5db](https://github.com/powerfooI/RiffLumen/tree/3acc5db6e58714ce060d8ac53b808e2144e3c38c) rendered offline with test signals. The Tone Match example uses a known EQ and level change on the same source recording. The cover photograph is an AI-generated illustration.
