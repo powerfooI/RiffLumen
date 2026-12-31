@@ -2,7 +2,7 @@
 
 # RiffLumen Desktop User Guide
 
-**English** / [简体中文](desktop-guide.zh-CN.md) / macOS / GPUI / 0.4.0-pre.3 development preview
+**English** / [简体中文](desktop-guide.zh-CN.md) / macOS / GPUI / 0.4.0
 
 Start with chapters 01–08 to connect, tune and save your first sound. For a second guitar, see chapters 09–10. For missing sound, go to chapter 22.
 
@@ -109,7 +109,7 @@ _The checkmark shows the selected device. The green button shows its input chann
 
 > **Missing interface**　Check that the Mac sees the device, reconnect it and click Rescan. The default is 48 kHz and 128 frames. Check **F4 → Audio format** and input permissions if monitoring fails.
 
-**Before upgrading**　[Back up and restore the library](releases/0.4.0-pre.3.md#back-up-and-restore). For an audio change, open **F4 → Audio format** and choose **Stop & apply**. Check the interface before restarting monitoring. Finish recordings and export any loop first.
+**Before upgrading**　[Back up and restore the library](releases/0.4.0.md#back-up-and-restore). For an audio change, open **F4 → Audio format** and choose **Stop & apply**. Check the interface before restarting monitoring. Finish recordings and export any loop first.
 
 [Back to contents](#contents)
 
