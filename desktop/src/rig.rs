@@ -14,7 +14,11 @@ pub use matching::{ListenCommand, Listening, MatchMode};
 mod midi;
 pub use looper::LoopCommand;
 pub use midi::MidiCommand;
+mod packs;
 mod practice;
+mod preview;
+pub use packs::{Instrument, PackCommand, Style, Tags};
+pub use preview::PreviewCommand;
 mod routing;
 mod slots;
 mod stage;
@@ -62,6 +66,7 @@ pub enum Page {
     Asset(Slot, bool),
     Routing,
     Slots,
+    Packs,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -132,6 +137,8 @@ pub enum Action {
     Open(usize),
     Favorite,
     Browse(Tab),
+    Packs(PackCommand),
+    Preview(PreviewCommand),
     Category(Category),
     Refresh,
     Help,
@@ -165,6 +172,8 @@ pub struct Rig {
     pub analyzer: analyzer::Analyzer,
     pub language: Language,
     pub tab: Tab,
+    pub packs: packs::Packs,
+    pub preview: preview::Preview,
     pub browser: browser::Browser,
     pub asset: Option<PathBuf>,
     pub match_preview: bool,
@@ -285,6 +294,8 @@ impl Rig {
             page: Page::Parameters,
             muted_before_tuning: false,
             tab: Tab::Factory,
+            packs: Default::default(),
+            preview: Default::default(),
             browser: Default::default(),
             asset: None,
             cab: None,
@@ -346,10 +357,13 @@ impl Rig {
         self.store.as_ref().is_some_and(Store::needs_recovery)
     }
     pub fn pending(&self) -> bool {
-        self.matching
-            .listening
-            .as_ref()
-            .is_some_and(Listening::playing)
+        self.preview.preparing()
+            || self.preview.playing()
+            || self
+                .matching
+                .listening
+                .as_ref()
+                .is_some_and(Listening::playing)
             || self.hub.save_at.is_some()
             || self.hub.recovering()
             || self.browser.scanning()
@@ -380,6 +394,7 @@ impl Rig {
     }
 
     pub fn finish(&mut self) -> Result<()> {
+        self.preview.close();
         self.hub.render_progress = None;
         let practice = self.remember_practice(true);
         let stopped = self.session.stop();
@@ -425,6 +440,14 @@ impl Rig {
     }
 
     fn set_page(&mut self, page: Page) {
+        if page != self.page {
+            self.preview.close();
+            if self.page == Page::Packs {
+                self.packs.pending = None;
+                self.packs.active = false;
+                self.refilter();
+            }
+        }
         // Rendering another version can reselect a take inside the same mixer.
         if page == Page::Hub(Panel::Mixer)
             && !matches!(self.page, Page::Hub(Panel::Mixer | Panel::Versions))
@@ -659,6 +682,28 @@ impl Rig {
             self.hub.armed = false;
         }
         use Action::*;
+        if matches!(action, Back) && self.preview.entry.is_some() {
+            self.preview.close();
+            return Ok(());
+        }
+        if !matches!(
+            action,
+            Preview(_) | Master(_) | Mute | Language | Star(_) | Favorite
+        ) {
+            let keep_pin = matches!(
+                action,
+                Packs(PackCommand::Select(_) | PackCommand::Style(_) | PackCommand::Instrument(_))
+            );
+            let pinned = self.preview.pinned.take();
+            self.preview.close();
+            if keep_pin {
+                self.preview.pinned = pinned;
+            }
+        }
+        if let Preview(cmd) = action {
+            self.message.clear();
+            return self.preview_action(cmd);
+        }
         if !matches!(action, Stage(Cue::Review(_)) | Mute | Master(_) | Language) {
             if let Some(l) = &mut self.matching.listening {
                 l.stop();
@@ -903,8 +948,19 @@ impl Rig {
                     session.select_output(device, Some(channel))?
                 }
             }
-            Browse(tab) => self.browse(tab)?,
+            Preview(_) => unreachable!(),
+            Packs(cmd) => return self.packs_action(cmd),
+            Back if self.packs.pending.is_some() => self.packs.pending = None,
+            Browse(tab) => {
+                if self.page == Page::Packs {
+                    self.set_page(Page::Parameters);
+                }
+                self.browse(tab)?;
+            }
             Category(category) => {
+                if self.page == Page::Packs {
+                    self.set_page(Page::Parameters);
+                }
                 if matches!(
                     category,
                     library::Category::Model | library::Category::Cabinet

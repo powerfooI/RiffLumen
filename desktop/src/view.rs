@@ -19,6 +19,7 @@ enum BackingTarget {
 mod midi;
 mod monitor;
 pub(crate) mod overlays;
+mod packs;
 mod parameters;
 pub(crate) mod practice;
 mod programs;
@@ -387,6 +388,7 @@ impl Studio {
             Page::Locks | Page::Audio | Page::Instruments => self.setup_page(short, cx),
             Page::Routing => self.route_page(short, cx),
             Page::Slots => self.slot_page(short, cx),
+            Page::Packs => self.pack_page(short, cx),
             Page::Looper => self.looper_page(short, cx),
             Page::Midi => self.midi_page(short, cx),
             Page::Hub(panel) => self.hub_view(panel, short, cx),
@@ -479,6 +481,7 @@ mod tests {
             assert!(page.shows_preset_heading());
         }
         for page in [
+            Page::Packs,
             Page::Tuner,
             Page::Locks,
             Page::Audio,

@@ -238,7 +238,7 @@ impl Studio {
         match menu {
             Menu::More(group) => return self.more_items(group, cx),
             Menu::Save => {
-                let local = matches!(r.entry(), Some(Entry::File(_)));
+                let local = r.editable_preset();
                 for (i, (title, hint, form, enabled)) in [
                     (r.text("Save as…", "另存为…"), "⇧⌘S", Form::SaveAs, true),
                     (r.text("Rename…", "重命名…"), "", Form::Rename, local),

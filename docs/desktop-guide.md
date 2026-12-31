@@ -418,6 +418,12 @@ _Choose Plugin slots… from the arrow next to Save copy or press ⌘P. The four
 
 **Find a sound**　Choose a category in the Library. Use Local, ★ or Recent. Press `⌘F` to search the current tab, Return to open the first result or Esc to clear the search. After adding files in Finder, click the refresh arrow at the top of the Library.
 
+**Manage preset packs**　Open **Library → Presets → Packs → Import ZIP** and confirm the name and count. Place up to 512 self-contained RiffLumen preset JSON files at the ZIP root or in one folder. Hardware formats and presets requiring external NAM or IR files are unsupported. Import the same folder name again to update it. Flat packs use the ZIP filename. Updates and removals move the old folder into `Pack Backups` in your library. Use **Save copy** for edits. Installing a pack leaves MIDI program numbers unchanged.
+
+**Preview before loading**　Stop monitoring and playback. Choose a pack and combine instrument, style and text filters. The app estimates tags from preset names and active effects. Click a name in Packs to prepare the comparison or click ▶ to loop it. The app matches playback loudness using reference plucks or up to six seconds from the start of a loaded dry reamp take. Your edits and saved levels stay intact.
+
+**Compare sounds**　A starts with the current board and B holds the candidate. Press `Tab` to switch in sync and `←` or `→` to change candidates. Choose **Use B as next A** to compare it with another preset. Click ★ to favorite, **Load B** to apply or `Esc` to close. Elsewhere in the library, clicking a name still loads it and ▶ previews it.
+
 **Find files**　In Finder press `⇧⌘G` and enter `~/.local/share/rifflumen`. If you set a custom library or XDG data directory, use that location instead.
 
 | Folders | Contents |

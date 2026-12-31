@@ -1245,3 +1245,5 @@ fn restoring_an_edited_pedal_keeps_other_edits_and_undo_restores_the_group() -> 
     assert_eq!(r.session.board(), &edited);
     Ok(())
 }
+
+mod preset_packs;

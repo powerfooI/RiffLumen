@@ -105,13 +105,23 @@ Press **U** to open the looper. Start monitoring with **Space**. Keep monitoring
 
 A footswitch press starts at 64 and a value below 64 releases it. In **Looper**, unassigned CC 90, 91 and 92 control record, stop and undo. In **Setlist** or **Stage**, CC 93 and 94 select the previous and next songs. Preset mappings take priority over these shortcuts.
 
-Program Change uses raw MIDI numbers. Programs 0–9 select factory sounds, 10–13 select plugin slots U01–U04 and 14 onward select files in `presets` sorted by path. Use slots for stable numbers when the file list changes.
+Program Change uses raw MIDI numbers. Programs 0–9 select factory sounds, 10–13 select plugin slots U01–U04 and 14 onward select personal files in `presets` sorted by path. Managed packs do not occupy MIDI numbers. Use slots for stable numbers when the file list changes.
 
 ## Find a sound or recording
 
 Use the **Library** menu to choose **Presets**, **NAM models**, **Cabinet IRs**, **Backing tracks** or **Recordings**. **Factory** contains built-in presets. **Local** shows files in the selected category. Click the star on any row to add or remove a favorite without loading it. **★** and **Recent** are filtered by category.
 
 Press **⌘F** to search the current tab. Enter words from the filename or a subfolder in any order. Press Return to open the first result, or Esc to clear the search. The library indexes files in the background. Use **↻** after adding, moving or deleting files in Finder.
+
+## Import and preview preset packs
+
+Open **Library → Presets → Packs → Import ZIP**. Review the name and count, then confirm. Use the same folder name to update a pack, or the same ZIP stem for a flat archive. Updates and removals move the old folder into a unique directory under `Pack Backups` in your library. The installed files live under `presets/.rifflumen-packs`. Choose **Save copy** to keep edits independent of the pack.
+
+- Use a standard ZIP with up to 512 self-contained RiffLumen preset JSON files, either all at the root or in one folder. Plain text and Markdown notes are allowed. The limits are 256 KiB per file and 16 MiB each for the archive and its expanded contents. ZIP64, links, external files and hardware preset formats are unsupported.
+- Choose a pack and combine instrument, style and text filters. Instrument and style are estimates based on the preset name and active effects.
+- Stop monitoring and playback. Click **▶** beside a preset for an output-only loop. In Packs, clicking the name prepares a comparison without playing it. **A** starts as the current board, including edits. **B** is the candidate. **Use B as next A** pins it for the next selection. Choose **Load B** to recall it. Outside Packs, clicking a name still loads it.
+- **← / →** step through filtered results, **Tab** switches sides in sync, **★** toggles a favorite and **Esc** closes the preview. Closing clears the pin. A silent or unavailable A leaves B playable on its own.
+- Both sides use the first six seconds or less of a loaded dry reamp take, otherwise two seconds of reference plucks. The loop includes a half-second tail. Loudness matching only attenuates, with a target of −21 LUFS or lower and at least 3 dB peak headroom. The output pair, master and mute apply. Preview leaves the editor, history, playback position and saved levels intact.
 
 ## Edit a sound
 
