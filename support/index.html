@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>RiffLumen support</title>
+<link rel="icon" href="../assets/mark.svg">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0b0c;color:#f6f5f3;font:17px/1.7 -apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC",sans-serif}
+main{max-width:780px;margin:auto;padding:0 clamp(20px,5vw,48px)}
+header,nav,.brand,.edition{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header,.edition{justify-content:space-between}
+header,footer{padding:24px 0;border-bottom:1px solid #ffffff24}
+.brand{font-size:22px;letter-spacing:-.5px;font-weight:730;color:#f6f5f3;gap:9px;text-decoration:none}
+a{color:#ffb454;text-underline-offset:4px}
+a:focus-visible{outline:2px solid #ffb454;outline-offset:5px}
+nav{font-size:15px}
+nav a[aria-current]{color:#f6f5f3;text-decoration:none}
+article{padding:clamp(40px,8vw,76px) 0 16px}
+p{margin:0;color:#c2c1c1}
+.edition{font-size:14px;color:#ffb454;gap:6px 16px}
+.edition span{color:#adaeb3}
+h1{font-size:clamp(36px,6vw,54px);line-height:1.1;letter-spacing:-.035em;margin:14px 0 22px}
+.intro{font-size:19px;color:#eee}
+h2{font-size:22px;letter-spacing:-.015em;margin:32px 0 6px}
+kbd,strong{color:#f6f5f3;font-size:.94em}
+kbd{padding:2px 6px;border:1px solid #ffffff38;border-radius:5px}
+footer{margin-top:42px;border-top:1px solid #ffffff24;border-bottom:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <a class="brand" href="../"><img src="../assets/mark.svg" width="38" height="38" alt="">RiffLumen</a>
+  <nav aria-label="Language"><a href="#en" lang="en">English</a><a href="#zh" lang="zh-CN">简体中文</a></nav>
+</header>
+<article lang="en" id="en">
+  <p class="edition">Mac App Store edition<span>Apple silicon</span></p>
+  <h1>RiffLumen support</h1>
+  <p class="intro">Start with headphones at low volume. Connect your guitar or bass to an audio interface, then select its input channel under IN and your headphones under OUT.</p>
+  <h2>Check your sound</h2>
+  <p>Press <kbd>F4</kbd> and open Sound check. Use Test output to check both sides, then choose CLEAN and press <kbd>Space</kbd> to monitor. Allow microphone access when prompted. If the input meter stays still, check System Settings → Privacy &amp; Security → Microphone and reselect the input channel. Stop monitoring before switching devices.</p>
+  <h2>Find your recordings</h2>
+  <p>Press <kbd>R</kbd> while monitoring to start or finish a take. In Studio settings, open Storage → Library. Your recordings are in the <strong>takes</strong> folder. The Mac App Store edition uses its own library. If you used another edition, keep a backup of the original library and copy the files you need while the app is closed. Choose Relink to reopen an external backing track if access changes.</p>
+  <h2>Learn the controls</h2>
+  <p>Press <kbd>F1</kbd> for shortcuts or <kbd>F6</kbd> to switch languages. Follow the <a href="https://github.com/powerfooI/RiffLumen/blob/main/docs/desktop-guide.md">illustrated guide</a> to set up your pedalboard, loop a passage and compare takes. The guide also covers the standalone version. Get updates for this edition in the Mac App Store.</p>
+  <h2>Contact support</h2>
+  <p><a href="https://github.com/powerfooI/RiffLumen/issues/new">Open a support request</a> or <a href="https://github.com/powerfooI/RiffLumen/issues">browse existing reports</a> on GitHub. Include your RiffLumen version, macOS version, audio interface model and the steps that led to the problem. This is a public forum. Remove names, personal file paths and private recordings before posting.</p>
+  <footer><a href="../privacy/#en">Privacy policy</a></footer>
+</article>
+<article lang="zh-CN" id="zh">
+  <p class="edition">Mac App Store 版<span>Apple 芯片</span></p>
+  <h1>RiffLumen 使用帮助</h1>
+  <p class="intro">先调低耳机音量。把吉他或贝斯接到音频接口，在输入端选择乐器所在的通道，在输出端选择耳机对应的通道。</p>
+  <h2>检查声音</h2>
+  <p>按 <kbd>F4</kbd> 打开「声音检查」，用「测试输出」确认左右声道。选中 CLEAN，按空格键开启监听，并在系统询问时允许麦克风访问。如果输入电平没有变化，请检查「系统设置 → 隐私与安全性 → 麦克风」，再重新选择输入通道。切换设备前请先停止监听。</p>
+  <h2>找到录音</h2>
+  <p>监听时按 <kbd>R</kbd> 开始录音，再按一次结束。打开「工作室设置 → 存储 → 资料库」，录音保存在 <strong>takes</strong> 文件夹。商店版使用独立资料库。如果之前用过其他版本，请先备份原资料库，再退出应用并复制需要的文件。若外部伴奏无法访问，可在练习项目里重新关联文件。</p>
+  <h2>学习操作</h2>
+  <p>按 <kbd>F1</kbd> 查看快捷键，按 <kbd>F6</kbd> 切换语言。<a href="https://github.com/powerfooI/RiffLumen/blob/main/docs/desktop-guide.zh-CN.md">图文指南</a>会带你设置效果链、循环练习和对比录音。指南也涵盖独立发行版，商店版请通过 Mac App Store 更新。</p>
+  <h2>联系支持</h2>
+  <p>前往 GitHub <a href="https://github.com/powerfooI/RiffLumen/issues/new">提交问题</a>或<a href="https://github.com/powerfooI/RiffLumen/issues">查看已有反馈</a>。请注明 RiffLumen 和 macOS 版本、音频接口型号及复现步骤。问题区公开可见，请先移除姓名、私人文件路径和个人录音。</p>
+  <footer><a href="../privacy/#zh">隐私政策</a></footer>
+</article>
+</main>
+<script>
+function selectLanguage(){
+  const language = ['#en','#zh'].includes(location.hash) ? location.hash.slice(1) : (navigator.language.startsWith('zh') ? 'zh' : 'en')
+  document.querySelectorAll('article').forEach(page => {page.hidden = page.id !== language})
+  document.querySelectorAll('nav a').forEach(link => {
+    if (link.hash === '#' + language) link.setAttribute('aria-current','true')
+    else link.removeAttribute('aria-current')
+  })
+  const article = document.getElementById(language)
+  document.documentElement.lang = article.lang
+  document.title = article.querySelector('h1').textContent
+  window.scrollTo(0,0)
+}
+addEventListener('hashchange', selectLanguage)
+selectLanguage()
+</script>
+</body>
+</html>
