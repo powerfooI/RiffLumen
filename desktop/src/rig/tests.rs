@@ -326,7 +326,7 @@ fn duplicate_and_replace_are_atomic_and_undoable() -> Result<()> {
     assert!(r.asset.is_none());
     assert_eq!(r.session.history(), (1, 0));
     r.act(Back)?;
-    r.act(PickReplacement(copy))?;
+    assert!(r.page == Page::Replace(copy));
     r.act(Replace(Kind::Chorus, copy))?;
     assert_eq!(copy.pedal(r.session.board()).unwrap().kind, Kind::Chorus);
     r.act(Undo)?;
@@ -547,6 +547,34 @@ fn imports_validate_and_preserve_the_original_and_bypass_state() -> Result<()> {
     assert!(settle(&mut r).is_err());
     assert_eq!(*r.session.board(), before);
     assert_eq!(r.session.history(), (1, 1));
+    Ok(())
+}
+
+#[test]
+fn back_from_dual_ir_keeps_the_target_and_returns_through_the_effect_bank() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut r = open(tmp.path());
+    let slot = r.selected.unwrap();
+    let end = Slot {
+        lane: slot.lane,
+        index: r.session.board().lanes[slot.lane].len(),
+    };
+    r.act(Add(end.lane))?;
+    r.act(Insert(Kind::Ir, end))?;
+    r.act(AssetTarget(slot, true))?;
+    r.act(Cabinet(CabCommand::Open))?;
+    assert!(r.cab.is_some());
+    r.act(Back)?;
+    assert!(r.cab.is_none() && r.page == Page::Asset(slot, true));
+    r.act(Back)?;
+    assert!(r.page == Page::Add(end.lane));
+    r.act(Back)?;
+    assert!(r.page == Page::Parameters);
+    r.act(PickAsset(Kind::Ir, None))?;
+    r.act(Back)?;
+    assert!(r.page == Page::Parameters);
+    settle(&mut r)?;
+    assert_eq!(r.session.history(), (0, 0));
     Ok(())
 }
 

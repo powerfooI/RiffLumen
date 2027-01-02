@@ -48,7 +48,7 @@ impl Studio {
             .child(button(
                 "stage-tune",
                 Icon::Tune.shortcut(r.text("Tuner", "调音器"), "T"),
-                if r.stage.live_tuner { GOLD } else { FG },
+                if r.live_tuner() { GOLD } else { FG },
                 Action::Tuner,
                 cx,
             ))
@@ -82,7 +82,7 @@ impl Studio {
                 cx,
             ));
         let base = col().size_full().child(title);
-        if r.stage.live_tuner {
+        if r.live_tuner() {
             return base.child(div().h(px(18.))).child(self.tuner_page(cx));
         }
         let songs = r.shelf.setlist();

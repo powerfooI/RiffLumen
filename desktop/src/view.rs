@@ -436,7 +436,7 @@ impl Render for Studio {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e, w, cx| s.keys(e, w, cx)))
             .map(|root| {
-                if self.rig.page == Page::Live || self.rig.stage.live_tuner {
+                if self.rig.page == Page::Live || self.rig.live_tuner() {
                     return root.child(self.live_view(window, cx));
                 }
                 root.child(self.panels.header.clone())

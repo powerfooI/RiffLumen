@@ -90,7 +90,7 @@ _The pedalboard with STRIKE loaded. Start monitoring at the top right and adjust
 
 The preset name, Undo and Save appear above the signal chain while you edit a sound. Tuner, Studio and Practice hide that bar. To check your recording tone, start monitoring and look above the Record button in Practice. During blind listening, the library also hides the selection highlight.
 
-> **Back to the board**　Press Esc to close menus and panels one at a time. The app can restore your previous sound. Monitoring always starts off.
+> **Back to the board**　Press Esc to close menus and panels one at a time. From **Audio format**, press Esc once to return to **Studio settings** and again to return to the pedalboard. Press F4 or click **×** to close settings in one step. The app can restore your previous sound. Monitoring always starts off.
 
 [Back to contents](#contents)
 

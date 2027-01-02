@@ -16,7 +16,6 @@ pub struct CabDraft {
 #[derive(Clone, Copy)]
 pub enum CabCommand {
     Open,
-    Close,
     Select(usize),
     Level(usize, i16),
     Pan(usize, i16),
@@ -135,7 +134,6 @@ impl Rig {
                     self.select_asset(files[index].clone());
                 }
             }
-            Close => self.cab = None,
             Select(i) => d.selected = i,
             Level(i, v) => mix.mics[i].db = v,
             Pan(i, v) => mix.mics[i].pan = v,

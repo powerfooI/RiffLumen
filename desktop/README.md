@@ -263,7 +263,7 @@ Writing a slot leaves the current preset and its unsaved changes intact. **Load*
 | ⌘D | Duplicate the selected effect |
 | ⌘S | Save a new numbered copy |
 | ⇧⌘S | Save under a new name |
-| Esc | Dismiss a menu or dialog, close the effect bank or return to the pedalboard |
+| Esc | Dismiss a menu or dialog, cancel an action or go back one level |
 | F6 | Switch between English and Simplified Chinese |
 
 ## Component gallery

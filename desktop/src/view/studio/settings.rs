@@ -548,7 +548,7 @@ impl Studio {
                     "finish",
                     r.text("Pedalboard", "进入效果链"),
                     MINT,
-                    Action::Back,
+                    Action::StudioSettings,
                     cx,
                 )),
             )

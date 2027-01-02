@@ -59,7 +59,7 @@ impl Studio {
                     ],
                     &[("F6", "Switch language", "切换语言")],
                     &[("F1 ?", "Keyboard shortcuts", "快捷键帮助")],
-                    &[("Esc", "Close or cancel", "关闭或取消")],
+                    &[("Esc", "Go back or cancel", "返回上一级或取消")],
                     &[
                         ("⌘W", "Close window", "关闭窗口"),
                         ("⌘Q", "Quit", "退出应用"),

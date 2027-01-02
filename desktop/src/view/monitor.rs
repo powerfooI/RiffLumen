@@ -230,19 +230,7 @@ impl Studio {
                             row().gap_2().child(Icon::Sliders.draw(DIM)).child(ui::name(
                                 title,
                                 12.,
-                                if n > 0
-                                    || matches!(
-                                        r.page,
-                                        Page::Locks
-                                            | Page::Audio
-                                            | Page::Instruments
-                                            | Page::Hub(
-                                                HubPanel::Settings
-                                                    | HubPanel::Latency
-                                                    | HubPanel::Setup
-                                            )
-                                    )
-                                {
+                                if n > 0 || r.page.is_settings() {
                                     GOLD
                                 } else {
                                     BLUE
