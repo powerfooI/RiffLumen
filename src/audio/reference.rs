@@ -1,6 +1,8 @@
 //! Synchronized DI and stereo reference. Only the explicitly selected input
 //! is opened, at its existing hardware rate. No output or file handles.
-use super::{DeviceTrait, Endpoint, StreamTrait};
+use super::Endpoint;
+#[cfg(not(windows))]
+use super::{DeviceTrait, StreamTrait};
 use crate::{Diagnostic, Frame, Result};
 use std::{
     sync::{
@@ -111,9 +113,13 @@ pub fn capture(
         return Err("Capture cancelled".into());
     }
     channels.validate(endpoint.channels)?;
+    if !(32000..=192000).contains(&rate) {
+        return Err(Diagnostic::ReferenceFormat.into());
+    }
+    #[cfg(not(windows))]
     let config = endpoint.device.default_input_config()?;
-    if !(32000..=192000).contains(&rate)
-        || config.sample_rate() != rate
+    #[cfg(not(windows))]
+    if config.sample_rate() != rate
         || usize::from(config.channels()) != endpoint.channels
         || config.sample_format() != cpal::SampleFormat::F32
     {
@@ -123,26 +129,29 @@ pub fn capture(
     let (mut tx, mut rx) = rtrb::RingBuffer::<[f32; 3]>::new(rate as usize / 2);
     let failed = Arc::new(AtomicBool::new(false));
     let overflow = failed.clone();
+    #[cfg(not(windows))]
     let error = failed.clone();
     let mut trigger = Trigger::new(rate as usize);
+    let mut receive = move |input: &[f32]| {
+        let data = input.chunks_exact(count);
+        let Ok(mut block) = tx.write_chunk(data.len()) else {
+            overflow.store(true, Ordering::Relaxed);
+            return;
+        };
+        let (a, b) = block.as_mut_slices();
+        for (dest, frame) in a.iter_mut().chain(b).zip(data) {
+            *dest = [
+                frame[channels.dry],
+                frame[channels.left],
+                frame[channels.right],
+            ];
+        }
+        block.commit_all();
+    };
+    #[cfg(not(windows))]
     let stream = endpoint.device.build_input_stream(
         config.config(),
-        move |input: &[f32], _| {
-            let data = input.chunks_exact(count);
-            let Ok(mut block) = tx.write_chunk(data.len()) else {
-                overflow.store(true, Ordering::Relaxed);
-                return;
-            };
-            let (a, b) = block.as_mut_slices();
-            for (dest, frame) in a.iter_mut().chain(b).zip(data) {
-                *dest = [
-                    frame[channels.dry],
-                    frame[channels.left],
-                    frame[channels.right],
-                ];
-            }
-            block.commit_all();
-        },
+        move |input: &[f32], _| receive(input),
         move |e| {
             if e.kind() != cpal::ErrorKind::RealtimeDenied {
                 error.store(true, Ordering::Relaxed);
@@ -153,7 +162,10 @@ pub fn capture(
     if cancel.load(Ordering::Relaxed) {
         return Err("Capture cancelled".into());
     }
+    #[cfg(not(windows))]
     stream.play()?;
+    #[cfg(windows)]
+    let stream = super::asio::capture(endpoint, rate, failed.clone(), move |data| receive(data))?;
     status(Progress::Waiting);
     let mut deadline = Instant::now() + Duration::from_secs(60);
     loop {

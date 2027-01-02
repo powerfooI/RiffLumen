@@ -1,4 +1,5 @@
 /target
+/.cargo/local.toml
 /.cargo/sccache.toml
 .DS_Store
 *.wav

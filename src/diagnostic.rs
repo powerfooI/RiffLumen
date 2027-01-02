@@ -48,6 +48,10 @@ pub enum Diagnostic {
     MonitorStopped,
     InvalidInput,
     InvalidOutput,
+    #[cfg(windows)]
+    AsioPair,
+    #[cfg(windows)]
+    AsioSwitch,
     NoInput,
     NoOutput,
     SwitchInput(Box<dyn Error + Send + Sync>),
@@ -131,6 +135,10 @@ impl fmt::Display for Diagnostic {
             }
             Self::InvalidInput => f.write_str("Invalid input device."),
             Self::InvalidOutput => f.write_str("Invalid output device."),
+            #[cfg(windows)]
+            Self::AsioPair => f.write_str("Select the same ASIO driver for input and output."),
+            #[cfg(windows)]
+            Self::AsioSwitch => f.write_str("Stop audio before changing ASIO drivers."),
             Self::NoInput => f.write_str("No input device available."),
             Self::NoOutput => f.write_str("No output device available."),
             Self::SwitchInput(e) => {

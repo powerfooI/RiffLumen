@@ -70,6 +70,7 @@ impl Peak {
 
 #[derive(Clone)]
 pub(crate) struct Amp {
+    idle: [f32; 2],
     // Band-limit each stage before driving the next nonlinearity.
     plate: [Pole; 2],
     env: f32,
@@ -88,10 +89,14 @@ pub(crate) struct Amp {
 }
 
 impl Amp {
+    const PRE_BIAS: f32 = 0.14;
+    const POWER_BIAS: f32 = -0.08;
+
     pub(crate) fn new(rate: u32) -> Self {
         let fs = rate as f32;
         let high = fs * OS as f32;
         Self {
+            idle: [Self::PRE_BIAS, Self::POWER_BIAS].map(oversampling::idle),
             plate: std::array::from_fn(|_| Pole::new(high, 30000.)),
             env: 0.,
             release: (-1. / (fs * 0.055)).exp(),
@@ -110,8 +115,6 @@ impl Amp {
     }
 
     pub(crate) fn process(&mut self, block: &mut [f32]) {
-        let pre_bias = 0.14_f32.tanh();
-        let power_bias = 0.08_f32.tanh();
         oversampling::batches(block, |frames, phases| {
             for (out, &x) in phases.iter_mut().zip(frames.iter()) {
                 // Soft downward expansion before the gain stages.
@@ -128,12 +131,12 @@ impl Amp {
             let buf = phases.as_flattened_mut();
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                *v = self.plate[0].low(*v) * 3.8 + 0.14;
+                *v = self.plate[0].low(*v) * 3.8 + Self::PRE_BIAS;
             }
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                let ac = self.coupling.high(self.plate[1].low(*v - pre_bias));
-                *v = ac * 1.9 + self.bright.high(ac) * 0.77 - 0.08;
+                let ac = self.coupling.high(self.plate[1].low(*v - self.idle[0]));
+                *v = ac * 1.9 + self.bright.high(ac) * 0.77 + Self::POWER_BIAS;
             }
             oversampling::tanh(buf);
             for (samples, x) in phases.iter().zip(frames) {
@@ -141,7 +144,7 @@ impl Amp {
                 for &sample in samples {
                     y = self
                         .rolloff
-                        .tick(self.speaker.tick(self.bias.high(sample + power_bias)));
+                        .tick(self.speaker.tick(self.bias.high(sample - self.idle[1])));
                 }
                 *x = self.bite.tick(self.mids.tick(self.bass.tick(y))) * 0.185;
             }

@@ -4,7 +4,7 @@
 
 **English** &emsp; [简体中文](guide.zh-CN.md) &emsp; [Terminal quick start](tui.md) &emsp; [Terminal reference](manual.md) &emsp; [Desktop guide](desktop-guide.md)
 
-RiffLumen 0.2.0 for macOS. Start at 01 to play live, 13 to use the plug-in or 14 to process a WAV. Use lowercase letters for shortcuts unless Shift is shown.
+Start at 01 to play live, 13 to use the plug-in or 14 to process a WAV. Use lowercase letters for shortcuts unless Shift is shown.
 
 | Getting started and editing | Playing, recording and reference |
 | --- | --- |
@@ -28,11 +28,12 @@ Use the standalone app to play through effects and save presets. To use a plug-i
 
 ### Launch RiffLumen
 
-If the `rifflumen` command is installed, run `rifflumen --lang en` in Terminal. For a source build, install Rust via [rustup](https://rustup.rs/) and the Xcode Command Line Tools, then run these commands in the project folder.
+If the `rifflumen` command is installed, run `rifflumen --lang en` in a terminal. On Windows, open PowerShell in the folder containing the executable and run `.\rifflumen.exe --lang en`.
+
+For a source build, install Rust via [rustup](https://rustup.rs/) and the [development tools for your platform](tui.md#quick-start), then run the following command in the project folder.
 
 ```sh
-cargo build --release --locked
-./target/release/rifflumen --lang en
+cargo run --release --locked -- --lang en
 ```
 
 ### Check your sound
@@ -69,6 +70,8 @@ Press `M` while playing. If you still hear amplified notes, turn off direct moni
 ### Balance latency and stability
 
 Start at the default **48 kHz and 128 frames**. If audio crackles and XRUN keeps rising, restart with `--buffer 256`. If playback is stable but feels late, try `--buffer 64`. Press `F9` to check performance.
+
+On [Windows](tui.md#windows-x64), real-time audio requires a 64-bit ASIO driver. Install the driver supplied by your interface manufacturer. Choose the same ASIO device for input and output. Stop monitoring or playback before switching devices. The driver may select its own buffer size. For the lowest latency, match `--buffer` to the ASIO control panel where possible.
 
 > **Playing through a DAW**　Choose the device, channels and buffer in the host. Leave standalone monitoring stopped to avoid hearing two copies of the same performance.
 
@@ -160,7 +163,7 @@ Save a named version before changing presets. The session remembers where you le
 
 ### Add your own amp and cabinet
 
-The library normally opens at `~/.local/share/rifflumen` unless you set a custom library or XDG data directory. In Finder, press `Cmd+Shift+G` and enter the path. Press `U` in the library to refresh after copying files.
+Open `%LOCALAPPDATA%\rifflumen` in File Explorer on a new Windows installation. On macOS, press `Cmd+Shift+G` in Finder and enter `~/.local/share/rifflumen`. Use your custom path if you set one. Press `U` in the library to refresh after copying files.
 
 | Folder | What belongs here |
 | --- | --- |
@@ -341,7 +344,7 @@ Start with the monitor level low. Play a few notes and check the board from left
 
 | What you observe | What to check next |
 | --- | --- |
-| **STOP** or no movement at **IN** | Press `Space` for LIVE. Check the instrument cable, interface gain, macOS microphone permission and input channel `C`. |
+| **STOP** or no movement at **IN** | Press `Space` for LIVE. Check the cable, gain and input channel `C`. On macOS check microphone permission. On Windows check the ASIO driver. |
 | **IN** moves, **OUT** stays low | Unmute with `M` if needed. Compare with `B`. If dry input is clear, check the gate and preset Level. |
 | **OUT** moves, speakers stay silent | Check power, cables and the output pair with `P`. Press `J` then `K` to test the click. If it is silent too, check where the selected pair sends audio. |
 | Muting barely changes the sound | Listen through one path at a time. Turn off direct monitoring and close any other app monitoring the same input. |

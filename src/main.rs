@@ -131,6 +131,10 @@ fn run() -> Result<()> {
             }
             Some("--list") => {
                 let (inputs, outputs) = audio::devices()?;
+                #[cfg(windows)]
+                if inputs.is_empty() && outputs.is_empty() {
+                    println!("{}  {}", lang.no_asio(), lang.asio_help());
+                }
                 for (kind, devices) in [("IN", inputs), ("OUT", outputs)] {
                     for device in devices {
                         println!("{kind:3}  {:2} ch  {}", device.channels, device.name);

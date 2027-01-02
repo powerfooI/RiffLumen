@@ -39,6 +39,8 @@ impl Language {
     pub fn describe(self, error: &(dyn std::error::Error + 'static)) -> String {
         use crate::Diagnostic::*;
         match error.downcast_ref::<crate::Diagnostic>() {
+            #[cfg(windows)]
+            Some(NoInput | NoOutput) => return self.asio_help().into(),
             Some(DecoderBusy) => return self.busy_loading().into(),
             Some(DecoderStopped) => return self.decoder_error().into(),
             Some(AnalysisFailed) => return self.match_failed().into(),
@@ -92,6 +94,10 @@ impl Language {
                 Some(MonitorStopped) => return "音频流异常，已停止监听。请检查声卡。".into(),
                 Some(InvalidInput) => return "无效输入设备".into(),
                 Some(InvalidOutput) => return "无效输出设备".into(),
+                #[cfg(windows)]
+                Some(AsioPair) => return "输入和输出请选择同一个 ASIO 驱动。".into(),
+                #[cfg(windows)]
+                Some(AsioSwitch) => return "请先停止音频，再切换 ASIO 驱动。".into(),
                 Some(NoInput) => return "没有可用输入设备".into(),
                 Some(NoOutput) => return "没有可用输出设备".into(),
                 Some(SwitchInput(e)) => {

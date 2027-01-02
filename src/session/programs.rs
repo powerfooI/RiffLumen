@@ -46,6 +46,26 @@ impl SaveTarget {
     pub fn allows_name_char(c: char) -> bool {
         c.is_alphanumeric() || matches!(c, ' ' | '_' | '-')
     }
+
+    fn valid_filename(name: &str) -> bool {
+        if name.is_empty() || !name.chars().all(Self::allows_name_char) {
+            return false;
+        }
+        // Windows still interprets these as devices with a .json extension.
+        #[cfg(windows)]
+        {
+            let upper = name.to_ascii_uppercase();
+            if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+                || upper
+                    .strip_prefix("COM")
+                    .or_else(|| upper.strip_prefix("LPT"))
+                    .is_some_and(|n| n.chars().count() == 1 && "123456789¹²³".contains(n))
+            {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 pub enum SaveOutcome {
@@ -67,7 +87,7 @@ impl Session {
         next.validate()?;
         let path = match target {
             SaveTarget::Preset => {
-                if !next.name.chars().all(SaveTarget::allows_name_char) {
+                if !SaveTarget::valid_filename(&next.name) {
                     return Err("Invalid preset filename".into());
                 }
                 root.join("presets").join(format!("{}.json", next.name))
@@ -112,7 +132,7 @@ impl Session {
     /// Rename the saved version in the same folder. Working edits remain unsaved.
     pub fn rename_preset(&mut self, root: &Path, name: &str, shelf: &mut Shelf) -> Result<PathBuf> {
         let name = name.trim();
-        if name.is_empty() || !name.chars().all(SaveTarget::allows_name_char) {
+        if !SaveTarget::valid_filename(name) {
             return Err("Invalid preset filename".into());
         }
         let path = self.local_source(root)?;
@@ -170,6 +190,17 @@ impl Session {
 mod tests {
     use super::*;
     use crate::Format;
+
+    #[cfg(windows)]
+    #[test]
+    fn preset_names_must_not_address_windows_devices() {
+        for name in ["con", "PRN", "AuX", "NUL", "com1", "LPT9", "com¹"] {
+            assert!(!SaveTarget::valid_filename(name));
+        }
+        for name in ["Console", "COM10", "LPT", "吉他 01"] {
+            assert!(SaveTarget::valid_filename(name));
+        }
+    }
 
     #[test]
     fn slots_and_unconfirmed_overwrites_never_move_the_save_point() {

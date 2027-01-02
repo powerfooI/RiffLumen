@@ -5,6 +5,7 @@ use crate::dsp::{ramp, OutputLimiter};
 
 pub(crate) struct Preview {
     output: LiveStream,
+    #[cfg(not(windows))]
     slot: Slot<Renderer>,
     format: Format,
     finished_at: Option<Instant>,
@@ -66,6 +67,7 @@ impl Preview {
         (
             Self {
                 output,
+                #[cfg(not(windows))]
                 slot,
                 format,
                 finished_at: None,
@@ -105,7 +107,10 @@ impl Preview {
             self.finished_at = None;
             return Ok(false);
         }
-        let buffer = Duration::from_secs_f64(self.format.size as f64 / self.format.rate as f64);
+        let frames = self.format.size;
+        #[cfg(windows)]
+        let frames = self.output._stream.as_ref().map_or(frames, |s| s.frames());
+        let buffer = Duration::from_secs_f64(frames as f64 / self.format.rate as f64);
         Ok(self.output._stream.is_none()
             || self.finished_at.get_or_insert_with(Instant::now).elapsed() >= buffer)
     }
@@ -114,6 +119,7 @@ impl Preview {
         self.output.status.channel.store(first, Release);
     }
 
+    #[cfg(not(windows))]
     pub fn switch_output(&mut self, device: &Endpoint, first: usize) -> Result<()> {
         let next =
             Callback::new(&self.slot, PARK).open_output(device, self.format, &self.controls)?;

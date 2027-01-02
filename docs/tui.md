@@ -17,7 +17,7 @@ The terminal app (TUI) shares the desktop app’s Rust audio engine, presets and
 
 ## Quick start
 
-From the repository root, build the terminal app with [Rust via rustup](https://rustup.rs/). The repository selects Rust 1.100.1. On macOS, install the Xcode Command Line Tools. On Debian or Ubuntu, install `pkg-config` and `libasound2-dev`. On Windows, use the MSVC toolchain.
+From the repository root, build the terminal app with [Rust via rustup](https://rustup.rs/). The repository selects Rust 1.100.1. On macOS, install the Xcode Command Line Tools. On Debian or Ubuntu, install `pkg-config` and `libasound2-dev`. On Windows x64, use Rust's MSVC toolchain and install Visual Studio Build Tools with **Desktop development with C++** and a Windows SDK.
 
 ```sh
 cargo build --release --locked
@@ -29,7 +29,23 @@ cargo run --release --locked
 2. Choose the input device with **↑ ↓** and the output device with **← →**. Use **C** to select the channel connected to your instrument and **P** to select the output pair feeding your headphones or speakers. On macOS, allow your terminal to access audio input when prompted.
 3. Press **Space** to monitor, **5** to try STRIKE and **B** to compare the dry signal. Use **+** and **−** to adjust the level gradually. If you hear the guitar twice, check [direct monitoring](guide.md#02-set-up-audio-and-monitoring).
 4. Press **X** to edit the chain and **S** to save. Press **J** for practice, then **R** to start or stop recording. Press **Y** on the practice page to play the same dry take through different presets.
-5. Press **?** for help, **Esc** to return to the board and **Q** to quit. You can switch presets, models, devices and channels while playing.
+5. Press **?** for help, **Esc** to return to the board and **Q** to quit. You can switch presets, models and channels while playing.
+
+## Windows x64
+
+Open PowerShell in Windows Terminal in the folder containing `rifflumen.exe`. For a source build, that folder is `target\release`. The first command checks processing offline, the second lists devices and the third starts the board with a lower master level.
+
+```powershell
+.\rifflumen.exe doctor --strike --seconds 1
+.\rifflumen.exe --list
+.\rifflumen.exe --gain -18
+```
+
+Windows audio uses ASIO only. Connect the interface and install its manufacturer's 64-bit ASIO driver before starting RiffLumen. Choose the same driver for input and output. You can change channels while playing. Stop monitoring or playback before switching drivers.
+
+Start at `--rate 48000 --buffer 128` if supported. The driver may use a different buffer size. Check the ASIO control panel and match the processing block size to the device when possible. If `--list` reports no ASIO device, check that the interface is connected, close other applications holding the driver and restart RiffLumen. Board editing, `doctor` and `--render` work without a driver.
+
+New libraries default to `%LOCALAPPDATA%\rifflumen`. See [library locations](manual.md#local-library) for older installations and overrides.
 
 ## Language
 

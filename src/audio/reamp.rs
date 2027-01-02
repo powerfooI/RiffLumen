@@ -91,6 +91,7 @@ impl Capture {
     }
 }
 
+#[cfg(not(windows))]
 fn check_endpoint(
     expected_id: &str,
     current_id: &str,
@@ -118,24 +119,29 @@ fn check_endpoint(
 /// Check the current device identity and format without opening streams.
 /// The route is (return input, isolated send output), both zero-based.
 pub fn validate_route(input: &Endpoint, output: &Endpoint, route: (usize, usize)) -> Result<()> {
-    let id = input
-        .hardware_id()
-        .filter(|id| !id.is_empty() && output.hardware_id() == Some(*id))
-        .ok_or("Choose input and output on one identifiable interface")?;
-    check_endpoint(
-        id,
-        &input.device.id()?.to_string(),
-        input.channels,
-        route.0,
-        input.device.default_input_config()?,
-    )?;
-    check_endpoint(
-        id,
-        &output.device.id()?.to_string(),
-        output.channels,
-        route.1,
-        output.device.default_output_config()?,
-    )
+    #[cfg(windows)]
+    return asio::validate_reamp(input, output, route, FORMAT);
+    #[cfg(not(windows))]
+    {
+        let id = input
+            .hardware_id()
+            .filter(|id| !id.is_empty() && output.hardware_id() == Some(*id))
+            .ok_or("Choose input and output on one identifiable interface")?;
+        check_endpoint(
+            id,
+            &input.device.id()?.to_string(),
+            input.channels,
+            route.0,
+            input.device.default_input_config()?,
+        )?;
+        check_endpoint(
+            id,
+            &output.device.id()?.to_string(),
+            output.channels,
+            route.1,
+            output.device.default_output_config()?,
+        )
+    }
 }
 
 /// Keep one fixed clock and route across a sequence of isolated probes.
@@ -237,6 +243,7 @@ pub fn exchange(
 mod tests {
     use super::*;
 
+    #[cfg(not(windows))]
     #[test]
     fn rechecks_live_identity_layout_and_stream_format() -> Result<()> {
         use cpal::{SampleFormat, SupportedBufferSize, SupportedStreamConfig};
