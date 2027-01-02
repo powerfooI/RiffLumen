@@ -1,6 +1,8 @@
 # Studio settings
 
-In RiffLumen Desktop press **F4** or click the lower left block next to the meters. Press **Esc** to return to the board. These preferences belong to your local session. Presets, plugin slots and shared packs keep the underlying board.
+In RiffLumen Desktop press **F4** or click the lower left block next to the meters. From any settings tab, press **Esc** to return to Studio settings and **Esc** again to return to the pedalboard. To close settings in one step, press **F4** or click **×**.
+
+These preferences belong to your local session. Presets, plugin slots and shared packs keep the underlying board.
 
 ## Global locks
 

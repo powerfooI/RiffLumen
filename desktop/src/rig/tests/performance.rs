@@ -219,7 +219,7 @@ fn stage_keeps_midi_song_navigation_scenes_and_tuner_in_sync() -> Result<()> {
     r.act(Stage(Recall(2)))?;
     assert!(r.session.board().scene_matches(2));
     r.act(Tuner)?;
-    assert!(r.stage.live_tuner && r.session.muted());
+    assert!(r.live_tuner() && r.session.muted());
     r.act(Back)?;
     assert!(r.page == Page::Live && !r.session.muted());
     r.act(Mute)?;

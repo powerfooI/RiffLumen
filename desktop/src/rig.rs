@@ -70,6 +70,22 @@ pub enum Page {
     Packs,
 }
 
+impl Page {
+    fn is_settings_tab(self) -> bool {
+        matches!(
+            self,
+            Self::Hub(Panel::Setup | Panel::Latency)
+                | Self::Audio
+                | Self::Instruments
+                | Self::Locks
+        )
+    }
+
+    pub fn is_settings(self) -> bool {
+        self == Self::Hub(Panel::Settings) || self.is_settings_tab()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
     Factory,
@@ -186,6 +202,7 @@ pub struct Rig {
     pub audition: Option<rifflumen::session::Audition>,
     job: Option<loading::Job>,
     pub page: Page,
+    previous_page: Page,
     muted_before_tuning: bool,
     pub proposed: Format,
     pub entries: Vec<Entry>,
@@ -293,6 +310,7 @@ impl Rig {
             home,
             store: Some(store),
             page: Page::Parameters,
+            previous_page: Page::Parameters,
             muted_before_tuning: false,
             tab: Tab::Factory,
             packs: Default::default(),
@@ -430,8 +448,20 @@ impl Rig {
         });
     }
 
+    pub fn live_tuner(&self) -> bool {
+        self.page == Page::Tuner && self.previous_page == Page::Live
+    }
+
+    // Back follows the page hierarchy. Only pages with multiple entry points
+    // need to remember where they were opened.
     pub fn back_page(&self) -> Page {
         match self.page {
+            page if page.is_settings_tab() => Page::Hub(Panel::Settings),
+            Page::Diagnostics if self.previous_page.is_settings() => self.previous_page,
+            Page::Asset(..) if matches!(self.previous_page, Page::Add(_) | Page::Replace(_)) => {
+                self.previous_page
+            }
+            Page::Tuner if self.live_tuner() => Page::Live,
             Page::ToneMatch => Page::Compare,
             Page::Hub(Panel::Versions) => Page::Hub(Panel::Mixer),
             Page::Hub(Panel::Mixer) if self.hub.mixer_from_projects => Page::Hub(Panel::Projects),
@@ -442,6 +472,10 @@ impl Rig {
 
     fn set_page(&mut self, page: Page) {
         if page != self.page {
+            // Moving the file target stays in the same picker, even across lanes.
+            if !matches!((self.page, page), (Page::Asset(..), Page::Asset(..))) {
+                self.previous_page = self.page;
+            }
             self.preview.close();
             if self.page == Page::Packs {
                 self.packs.pending = None;
@@ -464,9 +498,6 @@ impl Rig {
         self.hub.armed = false;
         self.hub.confirm = false;
         let tuning = page == Page::Tuner;
-        if self.page != page {
-            self.stage.live_tuner = tuning && self.page == Page::Live;
-        }
         if tuning != self.session.transport().mix().tuner {
             // Only the monitor output is muted. The tuner still reads the dry input.
             if tuning {
@@ -848,9 +879,8 @@ impl Rig {
             Mute => session.set_muted(!session.muted()),
             Master(step) => session.set_master_db(session.master_db() + step),
             Language => self.language.toggle(),
-            Tuner | Back if self.stage.live_tuner => self.set_page(Page::Live),
             Tuner => self.set_page(if self.page == Page::Tuner {
-                Page::Parameters
+                self.back_page()
             } else {
                 Page::Tuner
             }),
@@ -881,10 +911,10 @@ impl Rig {
                 session.set_locks(locks)?;
                 self.calibration = Calibration::Idle;
             }
-            StudioSettings => self.set_page(match self.page {
-                Page::Locks | Page::Audio | Page::Instruments => Page::Parameters,
-                Page::Hub(panel) if !panel.is_practice() => Page::Parameters,
-                _ => Page::Hub(Panel::Settings),
+            StudioSettings => self.set_page(if self.page.is_settings() {
+                Page::Parameters
+            } else {
+                Page::Hub(Panel::Settings)
             }),
             Audio => {
                 self.proposed = session.format();
@@ -922,7 +952,7 @@ impl Rig {
                 }
             }
             Diagnostics => self.set_page(if self.page == Page::Diagnostics {
-                Page::Parameters
+                self.back_page()
             } else {
                 Page::Diagnostics
             }),
@@ -952,6 +982,7 @@ impl Rig {
             Preview(_) => unreachable!(),
             Packs(cmd) => return self.packs_action(cmd),
             Back if self.packs.pending.is_some() => self.packs.pending = None,
+            Back if self.cab.is_some() => self.cab = None,
             Browse(tab) => {
                 if self.page == Page::Packs {
                     self.set_page(Page::Parameters);

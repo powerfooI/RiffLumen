@@ -11,7 +11,6 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct Stage {
     pub scene: usize,
-    pub live_tuner: bool,
     pub song: usize,
     pub unlisted: bool,
     pub measure_at: Option<Instant>,
@@ -165,7 +164,7 @@ impl Rig {
                 }
             }
             Live => {
-                if self.page == Page::Live || self.stage.live_tuner {
+                if self.page == Page::Live || self.live_tuner() {
                     self.set_page(Page::Parameters)
                 } else {
                     self.follow_scene();

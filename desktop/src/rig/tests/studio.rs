@@ -3,6 +3,59 @@ use crate::rig::Command as Cmd;
 use std::fs;
 
 #[test]
+fn back_from_each_settings_tab_returns_to_settings_then_the_board() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut r = open(dir.path());
+    let selected = r.selected;
+    let settings = Page::Hub(Panel::Settings);
+    for (action, tab) in [
+        (
+            Action::Hub(Cmd::Show(Panel::Setup)),
+            Page::Hub(Panel::Setup),
+        ),
+        (Audio, Page::Audio),
+        (
+            Action::Hub(Cmd::Show(Panel::Latency)),
+            Page::Hub(Panel::Latency),
+        ),
+        (Instruments, Page::Instruments),
+        (Locks, Page::Locks),
+    ] {
+        r.act(StudioSettings)?;
+        assert!(r.page == settings);
+        r.act(action)?;
+        assert!(r.page == tab);
+        r.act(Back)?;
+        assert!(r.page == settings);
+        r.act(Back)?;
+        assert!(r.page == Page::Parameters);
+        assert_eq!(r.selected, selected);
+    }
+    Ok(())
+}
+
+#[test]
+fn settings_tabs_are_peers_and_diagnostics_returns_to_its_caller() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut r = open(dir.path());
+    r.act(StudioSettings)?;
+    r.act(Audio)?;
+    r.act(Instruments)?;
+    r.act(Diagnostics)?;
+    r.act(Back)?;
+    assert!(r.page == Page::Instruments);
+    r.act(Back)?;
+    assert!(r.page == Page::Hub(Panel::Settings));
+    r.act(Locks)?;
+    r.act(StudioSettings)?;
+    assert!(r.page == Page::Parameters);
+    r.act(Diagnostics)?;
+    r.act(Back)?;
+    assert!(r.page == Page::Parameters);
+    Ok(())
+}
+
+#[test]
 fn practice_panels_go_back_one_level_and_keep_settings_separate() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut r = open(dir.path());

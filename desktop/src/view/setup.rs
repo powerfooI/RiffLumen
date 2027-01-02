@@ -164,16 +164,23 @@ impl Studio {
             .child(
                 button(
                     "go-settings",
-                    Icon::Left.before(r.text("Studio settings", "工作室设置")),
+                    Icon::Left.shortcut(r.text("Studio settings", "工作室设置"), "Esc"),
                     BLUE,
-                    Action::Hub(Command::Show(HubPanel::Settings)),
+                    Action::Back,
                     cx,
                 )
                 .px_2()
                 .bg(gpui::transparent_black()),
             )
             .child(section)
-            .child(self.close_button("close-setup", cx))
+            .child(self.toolbar_button(
+                "close-setup",
+                Icon::Close,
+                Action::StudioSettings,
+                r.text("Close settings", "关闭设置"),
+                Some("F4"),
+                cx,
+            ))
     }
 
     pub(super) fn setup_page(&self, short: bool, cx: &mut Context<Self>) -> Div {

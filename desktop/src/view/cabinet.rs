@@ -166,9 +166,9 @@ impl Studio {
                     ))
                     .child(button(
                         "cab-close",
-                        Icon::Left.before(r.text("Back", "返回")),
+                        Icon::Left.shortcut(r.text("Back", "返回"), "Esc"),
                         DIM,
-                        Cab(C::Close),
+                        Action::Back,
                         cx,
                     )),
             )
