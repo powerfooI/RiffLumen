@@ -8,10 +8,11 @@ Cargo.lock records resolved crate versions. Build artifacts, music, external cap
 
 | Role | Dependencies |
 | --- | --- |
-| Audio devices and MIDI | cpal, midir |
+| Audio devices and MIDI | maolan-asio on Windows, cpal on other platforms, midir |
 | Audio models and filtering | nam-rs, rustfft |
 | Lock-free handoff | crossbeam-utils, rtrb |
 | Wave and backing files | hound, symphonia, bytemuck, tempfile |
+| Recording storage checks | rustix on Unix, windows-sys on Windows |
 | Preset serialization and asset checksums | serde, serde_json, sha2 |
 | Offline Ampero converter | base64, lzo, crc32fast |
 | Terminal | crossterm, ratatui-core, ratatui-crossterm, unicode-width |

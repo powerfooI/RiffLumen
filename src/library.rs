@@ -88,20 +88,18 @@ pub fn atomic_write(path: &Path, data: &[u8], replace: bool) -> Result<()> {
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     let mut f = File::create_new(&tmp)?;
-    let write = || -> Result<()> {
-        f.write_all(data)?;
-        f.sync_all()?;
-        drop(f);
-        if replace {
-            fs::rename(&tmp, path)?;
-        } else {
-            fs::hard_link(&tmp, path)?;
-        }
-        Ok(())
-    };
-    let result = write();
-    let _ = fs::remove_file(tmp);
-    result
+    let tmp = tempfile::TempPath::try_from_path(tmp)?;
+    f.write_all(data)?;
+    f.sync_all()?;
+    drop(f);
+    // On Windows this uses a non-replacing move even on volumes without
+    // hard links. Keep the destination check and publication atomic.
+    if replace {
+        tmp.persist(path)
+    } else {
+        tmp.persist_noclobber(path)
+    }
+    .map_err(|e| e.error.into())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -178,16 +176,25 @@ pub fn home() -> PathBuf {
     if let Some(path) = env::var_os("RIFFLUMEN_HOME") {
         return path.into();
     }
-    env::var_os("XDG_DATA_HOME")
+    if let Some(path) = env::var_os("XDG_DATA_HOME") {
+        return PathBuf::from(path).join("rifflumen");
+    }
+    let legacy = env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            env::var_os("HOME")
-                .or_else(|| env::var_os("USERPROFILE"))
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("."))
-                .join(".local/share")
-        })
-        .join("rifflumen")
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".local")
+        .join("share")
+        .join("rifflumen");
+    #[cfg(windows)]
+    if let Some(path) = env::var_os("LOCALAPPDATA") {
+        let local = PathBuf::from(path).join("rifflumen");
+        // Keep existing source builds on their original library.
+        if local.is_dir() || !legacy.is_dir() {
+            return local;
+        }
+    }
+    legacy
 }
 
 pub fn scan(root: &Path, kind: Category) -> Result<Vec<PathBuf>> {

@@ -2827,6 +2827,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "maolan-asio"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1c08352937a4a2392be4e664f583ec8841a469d24408bfaecbf98442613ea11"
+dependencies = [
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "maybe-rayon"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4085,6 +4094,7 @@ dependencies = [
  "cpal",
  "crossbeam-utils",
  "hound",
+ "maolan-asio",
  "nam-rs",
  "rtrb",
  "rustfft",
@@ -4094,6 +4104,7 @@ dependencies = [
  "sha2 0.10.9",
  "symphonia",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

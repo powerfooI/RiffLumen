@@ -82,6 +82,8 @@ labels! {
     volume: "Volume", "音量";
     layout: "Layout", "布局";
     no_device: "No device", "未发现设备";
+    no_asio: "No ASIO device", "未发现 ASIO 设备";
+    asio_help: "Connect the interface and install its 64-bit ASIO driver, then restart.", "请连接声卡，安装厂商的 64 位 ASIO 驱动，然后重启应用。";
     amp_gain: "Amp gain", "箱头增益";
     drive_gain: "Drive gain", "过载增益";
     input_gain: "Input gain", "输入增益";

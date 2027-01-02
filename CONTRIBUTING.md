@@ -38,9 +38,9 @@ Both workspaces read [the shared Cargo configuration](.cargo/config.toml). The `
 
 ### Share compiler results across worktrees
 
-Both workspaces use [a compiler wrapper](tools/rustc-wrapper.sh) automatically. With `sccache` on your PATH (`brew install sccache` on macOS), checkouts share a 2 GiB cache under `~/.cache/rifflumen/`. Without it, Cargo uses the local compiler. No setup is needed when adding a worktree. Older `.cargo/sccache.toml` files are ignored.
+On macOS and Linux, add `rustc-wrapper = "tools/rustc-wrapper.sh"` to the `[build]` section of `.cargo/local.toml` in each checkout that should use the [Bash wrapper](tools/rustc-wrapper.sh). It applies to both workspaces. With `sccache` on your PATH (`brew install sccache` on macOS), these checkouts share a 2 GiB cache under `~/.cache/rifflumen/`. On Windows leave the wrapper unset so Cargo can invoke Rust directly.
 
-The main checkout keeps Cargo's incremental compilation defaults. Linked worktrees skip incremental compilation to save space. Use `CARGO_INCREMENTAL=1 cargo check-dsp` to opt back in or `RUSTC_WRAPPER= cargo check-dsp` to bypass the wrapper entirely. Keep `target/` and `desktop/target/` local to each checkout so one branch cannot reuse another branch's executable.
+With the wrapper enabled, the main checkout keeps Cargo's incremental compilation defaults. Linked worktrees skip incremental compilation to save space. Use `CARGO_INCREMENTAL=1 cargo check-dsp` to opt back in or `RUSTC_WRAPPER= cargo check-dsp` to bypass the wrapper entirely. Keep `target/` and `desktop/target/` local to each checkout so one branch cannot reuse another branch's executable.
 
 ## Local checks
 

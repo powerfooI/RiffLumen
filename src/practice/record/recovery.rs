@@ -71,6 +71,27 @@ pub fn interrupted(folder: &Path) -> Result<Vec<PathBuf>> {
     Ok(items)
 }
 
+#[cfg(unix)]
+fn single_link(file: &File) -> Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(file.metadata()?.nlink() == 1)
+}
+
+#[cfg(windows)]
+fn single_link(file: &File) -> Result<bool> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    };
+
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: The handle stays open for the call and info is writable.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(info.nNumberOfLinks == 1)
+}
+
 struct Part {
     file: File,
     header: u64,
@@ -83,12 +104,9 @@ impl Part {
             return Err("Invalid recording member".into());
         }
         let mut file = File::options().read(true).write(true).open(path)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if file.metadata()?.nlink() != 1 {
-                return Err("Shared recording member".into());
-            }
+        #[cfg(any(unix, windows))]
+        if !single_link(&file)? {
+            return Err("Shared recording member".into());
         }
         let mut expected = Cursor::new(Vec::new());
         hound::WavWriter::new(&mut expected, float_spec(rate, channels))?.finalize()?;
@@ -196,6 +214,23 @@ pub fn recover(folder: &Path, marker: &Path) -> Result<Take> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn recovery_refuses_to_rewrite_a_shared_wav() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("1-dry.wav");
+        let mut wav = writer(&path, 48000, 1)?;
+        wav.write_sample(0.125_f32)?;
+        wav.finalize()?;
+        Part::inspect(&path, 48000, 1)?;
+        fs::hard_link(&path, dir.path().join("shared.wav"))?;
+        assert!(
+            matches!(Part::inspect(&path, 48000, 1), Err(e) if e.to_string() == "Shared recording member")
+        );
+        Ok(())
+    }
+
     #[test]
     fn abrupt_exit_leaves_a_recoverable_multitrack_checkpoint() -> Result<()> {
         const CHILD: &str = "RIFFLUMEN_RECOVERY_TEST_DIR";

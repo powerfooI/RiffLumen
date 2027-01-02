@@ -4,7 +4,7 @@
 
 [English](guide.md) &emsp; **简体中文** &emsp; [终端快速入门](tui.md) &emsp; [英文参考手册](manual.md) &emsp; [桌面版使用手册](desktop-guide.zh-CN.md)
 
-适用于 macOS 上的 RiffLumen 0.2.0。接琴演奏从第 01 章开始，录音软件插件见第 13 章，离线处理录音见第 14 章。字母键默认按小写，只有标明 Shift 时才需要同时按住它。
+接琴演奏从第 01 章开始，录音软件插件见第 13 章，离线处理录音见第 14 章。字母键默认按小写，只有标明 Shift 时才需要同时按住它。
 
 | 入门与音色编辑 | 演奏、录音与参考 |
 | --- | --- |
@@ -28,11 +28,17 @@
 
 ### 启动 RiffLumen
 
-如果已安装 `rifflumen` 命令，在终端运行 `rifflumen --lang zh`。从源码构建时，先通过 [rustup](https://rustup.rs/) 安装 Rust，并安装 Xcode 命令行工具，然后在项目目录运行以下命令。
+在 Windows 上，用 Windows 终端打开 PowerShell，进入 `rifflumen.exe` 所在目录。第一条命令列出声卡，第二条命令打开中文界面并调低主音量。
+
+```powershell
+.\rifflumen.exe --list
+.\rifflumen.exe --lang zh --gain -18
+```
+
+如果已安装 `rifflumen` 命令，可直接运行 `rifflumen --lang zh`。从源码构建时，先通过 [rustup](https://rustup.rs/) 安装 Rust。Windows x64 需要 MSVC 工具链、Visual Studio 生成工具中的“使用 C++ 的桌面开发”和 Windows SDK。macOS 需要 Xcode 命令行工具。在项目根目录运行以下命令。
 
 ```sh
-cargo build --release --locked
-./target/release/rifflumen --lang zh
+cargo run --release --locked -- --lang zh
 ```
 
 ### 试听第一个音色
@@ -69,6 +75,10 @@ cargo build --release --locked
 ### 平衡延迟与稳定性
 
 建议先用默认的 **48 kHz、128 帧**。如果声音断续且 XRUN 持续增加，退出后在启动命令末尾加上 `--buffer 256`。如果声音稳定，但拨弦后听到声音偏晚，可以试试 `--buffer 64`。按 `F9` 查看性能。
+
+Windows 版仅通过 ASIO 收发音频。请安装声卡厂商提供的 64 位 ASIO 驱动，连接声卡后运行 `.\rifflumen.exe --list`。输入和输出要选择同一个 ASIO 驱动。演奏时可以切换通道，换声卡前请先停止监听或播放。
+
+建议从 `--rate 48000 --buffer 128` 开始。驱动可能采用自己的缓冲大小，请在 ASIO 控制面板中确认，尽量让 `--buffer` 与之匹配。没有可用驱动时，仍可编辑音色、运行 `doctor` 和使用 `--render` 离线渲染。
 
 > **通过录音软件演奏**　使用插件时，请在宿主软件中选择设备、通道和缓冲区大小。让独立版保持停止监听，避免同一段演奏响两次。
 
@@ -160,7 +170,7 @@ cargo build --release --locked
 
 ### 换上自己的箱头和箱体
 
-没有另设音色库或 XDG 数据目录时，默认路径是 `~/.local/share/rifflumen`。在访达中按 `Cmd+Shift+G`，输入路径即可打开。复制文件后，在音色库按 `U` 刷新。
+首次使用 Windows 版时，在文件资源管理器地址栏输入 `%LOCALAPPDATA%\rifflumen`。如果仅有旧版音色库，程序会沿用原目录。macOS 用户可在访达按 `Cmd+Shift+G`，输入 `~/.local/share/rifflumen`。如果另设了音色库，请打开自选目录。复制文件后，在音色库按 `U` 刷新。
 
 | 文件夹 | 存放内容 |
 | --- | --- |
@@ -341,7 +351,7 @@ cargo build --release --locked
 
 | 看到或听到的现象 | 下一步检查 |
 | --- | --- |
-| 显示 **STOP**，或 **IN** 没有反应 | 按 `Space` 切到 LIVE。检查琴线、声卡增益、macOS 麦克风权限，按 `C` 核对输入通道。 |
+| 显示 **STOP**，或 **IN** 没有反应 | 按 `Space` 切到 LIVE。检查琴线和声卡增益，按 `C` 核对输入通道。在 Windows 上检查 ASIO 驱动和输入输出设备选择。 |
 | **IN** 动，**OUT** 一直很低 | 如已静音，按 `M` 恢复。按 `B` 听干声。如果干声明显，检查噪声门和预设 Level。 |
 | **OUT** 动，音箱没声 | 检查音箱电源和音频线，按 `P` 核对输出通道对。按 `J`，再按 `K` 开节拍器。如果节拍也听不见，检查这对输出实际送到了哪里。 |
 | 按静音几乎没变化 | 只保留一路监听。关闭声卡直通监听，检查录音软件是否也在监听同一个输入。 |

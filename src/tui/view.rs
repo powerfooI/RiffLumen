@@ -462,12 +462,11 @@ fn route(p: &Panel, i: usize) -> (&'static str, String, &str, char) {
         };
         ("OUT", ch, d, 'p')
     };
-    (
-        tag,
-        chan,
-        d.map_or(p.lang.no_device(), |d| d.name.as_str()),
-        key,
-    )
+    #[cfg(windows)]
+    let empty = p.lang.no_asio();
+    #[cfg(not(windows))]
+    let empty = p.lang.no_device();
+    (tag, chan, d.map_or(empty, |d| d.name.as_str()), key)
 }
 
 struct Knob {

@@ -1,3 +1,9 @@
+#[cfg(windows)]
+mod asio;
+#[cfg(windows)]
+use asio::Stream;
+#[cfg(windows)]
+pub use asio::{devices, Endpoint};
 pub mod calibration;
 pub mod latency;
 pub mod listening;
@@ -17,6 +23,7 @@ use crate::{
     preset::Preset,
     Format, Frame, Result,
 };
+#[cfg(not(windows))]
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     BufferSize, Device, Stream, StreamConfig,
@@ -37,6 +44,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(not(windows))]
 #[derive(Clone)]
 pub struct Endpoint {
     stable_id: Option<String>,
@@ -47,6 +55,7 @@ pub struct Endpoint {
     formats: Vec<cpal::SupportedStreamConfigRange>,
 }
 
+#[cfg(not(windows))]
 impl Endpoint {
     /// Read the ranges advertised at discovery without opening a stream.
     /// Unknown buffer limits must be verified when the device actually starts.
@@ -92,6 +101,7 @@ impl Endpoint {
     }
 }
 
+#[cfg(not(windows))]
 pub fn devices() -> Result<(Vec<Endpoint>, Vec<Endpoint>)> {
     let host = cpal::default_host();
     let mut inputs = Vec::new();
@@ -484,6 +494,7 @@ impl Status {
         }
     }
 
+    #[cfg(not(windows))]
     fn errors(self: &Arc<Self>, ctl: &Arc<Controls>) -> impl FnMut(cpal::Error) + Send + 'static {
         let status = self.clone();
         let ctl = ctl.clone();
@@ -503,6 +514,7 @@ impl Status {
     }
 
     // Only the control thread waits. Audio callbacks never block.
+    #[cfg(any(test, not(windows)))]
     fn wait_parked(&self, timeout: Duration) -> Result<()> {
         let start = Instant::now();
         loop {
@@ -519,6 +531,7 @@ impl Status {
         }
     }
 
+    #[cfg(any(test, not(windows)))]
     fn handoff(&self, next: &Status, channel: usize) -> Result<()> {
         // Require a real callback from the new stream before touching the old one.
         next.wait_parked(Duration::from_millis(500))?;
@@ -602,6 +615,7 @@ impl Callback<Input> {
 }
 
 impl<T: Sink> Callback<T> {
+    #[cfg(not(windows))]
     fn open_output(
         self,
         device: &Endpoint,
@@ -649,6 +663,7 @@ struct Setup {
     controls: Arc<Controls>,
 }
 
+#[cfg(not(windows))]
 fn stream_config(format: Format, channels: usize) -> StreamConfig {
     StreamConfig {
         channels: channels as u16,
@@ -657,6 +672,7 @@ fn stream_config(format: Format, channels: usize) -> StreamConfig {
     }
 }
 
+#[cfg(not(windows))]
 impl Setup {
     fn open_input(&self, device: &Endpoint, channel: usize) -> Result<LiveStream> {
         let channels = device.channels;
@@ -716,6 +732,7 @@ impl Monitor {
         self.output.status.channel.store(first, Release);
     }
 
+    #[cfg(not(windows))]
     pub fn switch_input(&mut self, device: &Endpoint, channel: usize) -> Result<()> {
         let next = self.setup.open_input(device, PARK)?;
         self.input.status.handoff(&next.status, channel)?;
@@ -723,6 +740,7 @@ impl Monitor {
         Ok(())
     }
 
+    #[cfg(not(windows))]
     pub fn switch_output(&mut self, device: &Endpoint, first: usize) -> Result<()> {
         let next = self.setup.open_output(device, PARK)?;
         self.output.status.handoff(&next.status, first)?;
@@ -744,8 +762,13 @@ pub fn start(
         return Err("Channel unavailable".into());
     }
     let (setup, controller, practice) = prepare(format, preset, controls)?;
-    let output = setup.open_output(output, first)?;
-    let input = setup.open_input(input, channel)?;
+    #[cfg(not(windows))]
+    let (output, input) = (
+        setup.open_output(output, first)?,
+        setup.open_input(input, channel)?,
+    );
+    #[cfg(windows)]
+    let (input, output) = asio::duplex(&setup, input, output, route)?;
     Ok(Monitor {
         input,
         output,

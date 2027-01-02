@@ -23,6 +23,13 @@ pub(crate) fn tanh(samples: &mut [f32]) {
     }
 }
 
+/// Use the same runtime tanh for the idle point as for audio. Constant
+/// folding can round differently from the Windows math library, turning
+/// digital silence into a small signal after the bias is subtracted.
+pub(crate) fn idle(bias: f32) -> f32 {
+    std::hint::black_box(bias).tanh()
+}
+
 // A two-pole Butterworth at the oversampled rate. The corner follows the
 // host's Nyquist limit. Before saturation it rejects interpolation images,
 // and after clipping it supplements the voice's existing tone filters.
@@ -42,6 +49,16 @@ mod tests {
         dsp::{rig, studio},
         strike,
     };
+
+    #[test]
+    fn biased_stages_start_at_exact_silence() {
+        let mut mono = [0.; 128];
+        strike::Amp::new(48000).process(&mut mono);
+        assert_eq!(mono, [0.; 128]);
+        let mut stereo = [[0.; 2]; 128];
+        rig::Head::new(48000, false).run(&mut stereo, 48000., &[50.; 6]);
+        assert_eq!(stereo, [[0.; 2]; 128]);
+    }
 
     // A one-frame call runs every stage before accepting the next frame.
     // Changing the batch length must not add latency or lose filter history.

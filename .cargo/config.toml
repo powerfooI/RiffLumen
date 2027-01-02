@@ -1,5 +1,5 @@
-[build]
-rustc-wrapper = "tools/rustc-wrapper.sh"
+# Per-checkout settings, including the optional Unix compiler wrapper.
+include = [{ path = "local.toml", optional = true }]
 
 # Use the current index only if the local Cargo config already selects rsproxy.
 [source.rsproxy]

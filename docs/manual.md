@@ -189,7 +189,7 @@ Command-line overrides apply to every block of the matching type for that run. E
 
 ## Local library
 
-The library defaults to `$XDG_DATA_HOME/rifflumen` or, when unset, `~/.local/share/rifflumen`. Set `RIFFLUMEN_HOME` or pass `--home DIR` to change it. The terminal creates these directories on first use.
+An explicit `--home DIR` takes priority over `RIFFLUMEN_HOME`, then `$XDG_DATA_HOME/rifflumen`. Without an override, Windows uses `%LOCALAPPDATA%\rifflumen` and other platforms use `~/.local/share/rifflumen`. Windows keeps using the older home directory library if it exists and the new library does not. The terminal creates these directories on first use.
 
 | Directory | Contents |
 | --- | --- |

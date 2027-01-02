@@ -135,6 +135,7 @@ impl Green {
 
 pub(super) struct Head {
     pick: Option<Pick>,
+    idle: [f32; 2],
     up: Biquad,
     prev: f32,
     bright: Low,
@@ -149,10 +150,14 @@ pub(super) struct Head {
     down: Biquad,
 }
 impl Head {
+    const COLD_BIAS: f32 = 0.42;
+    const PRE_BIAS: f32 = -0.12;
+
     pub fn new(rate: u32, dynamic: bool) -> Self {
         let fs = rate as f32 * OS as f32;
         Self {
             pick: dynamic.then(|| Pick::new(rate)),
+            idle: [Self::COLD_BIAS, Self::PRE_BIAS].map(oversampling::idle),
             up: oversampling::guard(rate),
             prev: 0.,
             bright: Low::default(),
@@ -204,8 +209,6 @@ impl Head {
         // Limit the bandwidth between gain stages. A final low-pass alone
         // cannot undo high harmonics mixed back into the guitar band.
         let plate = pole(fs, 24000.);
-        let cold_bias = 0.42_f32.tanh();
-        let pre_bias = 0.12_f32.tanh();
         let (attack, release) = if self.pick.is_some() {
             (
                 1. - (-1. / (0.012 * fs)).exp(),
@@ -234,16 +237,16 @@ impl Head {
             // Asymmetric cold stage and AC coupling ahead of the master.
             for v in buf.iter_mut() {
                 let first = self.plate[0].tick(*v, plate);
-                *v = self.interstage.high(first, low) * stage + 0.42;
+                *v = self.interstage.high(first, low) * stage + Self::COLD_BIAS;
             }
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                let cold = self.plate[1].tick(*v - cold_bias, plate);
-                *v = self.coupling.high(cold, coupling) * 1.85 - 0.12;
+                let cold = self.plate[1].tick(*v - self.idle[0], plate);
+                *v = self.coupling.high(cold, coupling) * 1.85 + Self::PRE_BIAS;
             }
             oversampling::tanh(buf);
             for v in buf.iter_mut() {
-                let pre = self.plate[2].tick(*v + pre_bias, plate);
+                let pre = self.plate[2].tick(*v - self.idle[1], plate);
                 let demand = pre.abs() - self.sag;
                 self.sag += if demand > 0. { attack } else { release } * demand;
                 *v = pre * master / (1. + 0.25 * self.sag);
