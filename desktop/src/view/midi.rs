@@ -137,10 +137,7 @@ impl Studio {
             .overflow_y_scroll();
         if let Some(slot) = r.selected {
             if let Some(fx) = slot.pedal(board) {
-                let switch = (
-                    r.text("Effect on / off", "效果器开关"),
-                    Binding::Switch(slot),
-                );
+                let switch = (r.text("Effect switch", "效果器开关"), Binding::Switch(slot));
                 let params = fx
                     .kind
                     .parameters()
@@ -246,7 +243,7 @@ impl Studio {
                 [parameter]
                 .name
                 .to_owned(),
-            Binding::Switch(_) => r.text("Effect on / off", "效果器开关").into(),
+            Binding::Switch(_) => r.text("Effect switch", "效果器开关").into(),
             Binding::Scene(i) => format!("{} {:02}", r.text("Scene", "场景"), i + 1),
         };
         let assigned = target.number(board).is_some();
@@ -431,10 +428,38 @@ impl Studio {
     }
 
     pub(super) fn midi_page(&self, short: bool, cx: &mut Context<Self>) -> Div {
-        col().mx_5().mb_4().flex_1().min_h_0().gap_3()
+        let r = &self.rig;
+        let binding = |cc, en, zh| {
+            row()
+                .gap_1p5()
+                .child(mono(format!("CC {cc}"), 12., SILVER))
+                .child(label(r.text(en, zh), 12., DIM))
+        };
+        col()
+            .mx_5()
+            .mb_4()
+            .flex_1()
+            .min_h_0()
+            .gap_3()
             .child(self.midi_header(cx))
-            .child(row().flex_1().min_h_0().gap_3().child(self.midi_targets(short,cx)).child(self.midi_mapping(short,cx)))
-            .child(label(self.rig.text("CC 90 / 91 / 92   Looper | record / stop / undo      CC 93 / 94   Setlist | previous / next",
-                "CC 90 / 91 / 92   循环页 | 录制 / 停止 / 撤销      CC 93 / 94   曲目页 | 上一首 / 下一首"),12.,DIM).truncate())
+            .child(
+                row()
+                    .flex_1()
+                    .min_h_0()
+                    .gap_3()
+                    .child(self.midi_targets(short, cx))
+                    .child(self.midi_mapping(short, cx)),
+            )
+            .child(
+                row()
+                    .gap_3()
+                    .child(strong(r.text("Looper", "循环页"), 12., DIM))
+                    .child(binding(90, "Record", "录制"))
+                    .child(binding(91, "Stop", "停止"))
+                    .child(binding(92, "Undo", "撤销"))
+                    .child(strong(r.text("Setlist", "曲目页"), 12., DIM).ml_3())
+                    .child(binding(93, "Previous", "上一首"))
+                    .child(binding(94, "Next", "下一首")),
+            )
     }
 }

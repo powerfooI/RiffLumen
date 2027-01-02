@@ -110,16 +110,7 @@ impl Studio {
             let tag = board.scene_cc[i]
                 .map(|cc| format!("CC {cc}"))
                 .unwrap_or_else(|| format!("F{}", 10 + i));
-            let name = if scene.is_some() {
-                format!("{}  {}", r.text("Scene", "场景"), i + 1)
-            } else {
-                format!(
-                    "{}  {}  ·  {}",
-                    r.text("Scene", "场景"),
-                    i + 1,
-                    r.text("Empty", "空")
-                )
-            };
+            let name = format!("{}  {}", r.text("Scene", "场景"), i + 1);
             scenes = scenes.child(
                 row()
                     .id(("stage-scene", i))
@@ -138,6 +129,9 @@ impl Studio {
                         WIRE
                     })))
                     .child(strong(name, 18., color))
+                    .when(!stored, |v| {
+                        v.child(label(r.text("Empty", "空"), 13., SOFT))
+                    })
                     .child(div().flex_1())
                     .child(mono(tag, 13., color))
                     .when(idle, |v| {

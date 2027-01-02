@@ -140,7 +140,7 @@ Keep the low notes focused and add drive to the upper notes. Start on the board 
 
 1. On **Shared A slots**, press `→` once. The display should read **1 / 2**. The compressor now comes before the split.
 2. Move down to **Crossover** and press `→` once for **800 Hz**. The low band goes through A’s EQ. The high band goes through B’s Overdrive and Classic Amp.
-3. Select **Blend**. Start at **A 70% / B 30%**. Increase B while playing the same line, then return toward A if the low end gets thin. Check the level as you blend.
+3. Select **Blend**. Start at **A 70%** and **B 30%**. Increase B while playing the same line, then return toward A if the low end gets thin. Check the level as you blend.
 
 ### Read the routing page
 
@@ -214,7 +214,7 @@ Connect your controller first. RiffLumen accepts CC 0 to 119 on all MIDI channel
 
 ### Set the range of an expression pedal
 
-1. Press `X`, select a block and use `Tab` to choose a parameter. Press `Z` and move the pedal. For a block’s on/off switch, use `Shift+Z` instead.
+1. Press `X`, select a block and use `Tab` to choose a parameter. Press `Z` and move the pedal. For a block’s bypass switch, use `Shift+Z` instead.
 2. Set the knob to the heel value with the arrows and press `Y`. Set the toe value and press `Shift+Y`. Try a smaller toe value to reverse the sweep.
 3. Sweep slowly, check both ends and save. Several parameters can share a CC. Reserve a separate number for each scene. `U` in the chain clears all mappings on the selected block.
 
@@ -293,9 +293,9 @@ To change a guitar sound after recording, keep the dry performance on an audio t
 | Parameter | How to use it |
 | --- | --- |
 | Rig | Select a factory sound (1 to 10) or a user slot (11 to 14). |
-| Input / Output | Drive the effects with Input. Balance the result with Output, initially -6 dB. |
-| Tone / Delay / Room | Adjust brightness, repeats and room sound. |
-| Mix / Bypass | Blend in the dry track or switch to the unprocessed sound for comparison. |
+| Input and Output | Drive the effects with Input. Balance the result with Output, initially -6 dB. |
+| Tone, Delay and Room | Adjust brightness, repeats and room sound. |
+| Mix and Bypass | Blend in the dry track or switch to the unprocessed sound for comparison. |
 
 ### Bring in your own preset
 

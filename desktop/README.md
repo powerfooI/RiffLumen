@@ -51,7 +51,7 @@ Each device appears once. Click a channel to select it immediately. From the key
 
 Use **Recordings → Mix → Versions** to browse one performance, add a note and mark favorites. Selecting two versions in sequence assigns them to A and B. **Restore rig** applies the saved board and global locks. Keep referenced NAM and cabinet files in place.
 
-Press **F2** for Stage and **F** to toggle full screen. Select scenes with **1–3**, change songs with **← / →**, toggle the click with **K** and tap tempo with **H**. Press **T** twice to tune and return with the previous mute state.
+Press **F2** for Stage and **F** to toggle full screen. Select scenes with **1–3**, change songs with **←** or **→**, toggle the click with **K** and tap tempo with **H**. Press **T** twice to tune and return with the previous mute state.
 
 ## Check levels and performance
 
@@ -79,13 +79,15 @@ See the illustrated walkthrough in [English](../docs/desktop-guide.md#09-save-in
 
 ### Save a passage or build speed
 
-Set A and B on a backing track. Each empty **＋** slot remembers the region, speed and pitch for that file path. Recall any of three passages with its number button. **×** removes the bookmark. When looping at least half a second below full speed, click **＋5% / 3 loops** to cue A. Every three passes adds five percentage points up to 100%. Seeking, editing the loop or speed, leaving Practice or starting a recording ends the exercise.
+Set A and B on a backing track. Each empty **＋** slot remembers the region, speed and pitch for that file path. Recall any of three passages with its number button. **×** removes the bookmark. When looping at least half a second below full speed, click **＋5% every 3 loops** to cue A. Every three passes adds five percentage points up to 100%. Seeking, editing the loop or speed, leaving Practice or starting a recording ends the exercise.
 
 ## Record and reamp
 
-Press **R** while monitoring to record. A red **REC** control remains visible across panels. Press **R** again to finish. Stopping monitoring also ends the take. In **Practice**, **Guitar only** saves the mono dry input and stereo processed sound as separate WAV files in the library’s `takes` folder. Choose **4 tracks** before recording to include backing and rhythm. Open **Recordings → Mix** to balance the tracks and export the mix or individual tracks. Master volume does not affect the recording.
+Press **R** while monitoring to record. A red **REC** control remains visible across panels. Press **R** again to finish. Stopping monitoring also ends the take. In **Practice**, **Guitar only** saves the mono dry input and stereo processed sound as separate WAV files in the library’s `takes` folder. Click the mode beside **Record** and choose **4 tracks** before recording to include backing and rhythm. Master volume does not affect the recording.
 
-In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take, open **Recordings** and choose **Dry through current rig**. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Choose **Dry** or **Wet** to play the original input or recorded effects without reamping. Use **Refresh** after adding files outside the app.
+Open **Recordings** (**Takes** in narrow windows) to see the backing track linked at recording start, local date and time, and duration. The backing name also appears for guitar-only takes. Hover for the full names and timestamp. **File** marks the modification time of a file without a recording timestamp. Click the play icon to hear the recorded sound, or the dry input if that’s the only file. Click the name or arrow to expand **Dry**, **Wet**, **Reamp** and **Mix** for a pair. **Mix** opens the mixer for balancing and exporting tracks.
+
+In **Practice**, press **Y** to reamp the latest take from this session. To hear an earlier take through the current rig, expand it and choose **Reamp**. During playback it replaces the live instrument at the start of the chain. Switch presets to compare tones using the same performance. Pause to resume live input. Choose **Dry** or **Wet** to play the original input or recorded effects without reamping. Use **Refresh** after adding files outside the app.
 
 In **Recordings → Mix**, **Render new take** uses the take’s sample rate and current rig, including global locks and instrument EQ. Master, bypass and A/B volume compensation are excluded. The new stereo wet recording includes the effects tail. The dry and optional guide tracks are copied and padded with silence to match its length. Allow disk space for a complete copy. Press Esc during rendering to cancel. Use **Play A** for the source wet track and **Play B** for the new one. The mixer opens the new version with Wet enabled and Dry muted. Check the Wet fader before export. Stems preserve pre-fader levels.
 
@@ -122,7 +124,7 @@ Open **Library → Presets → Packs → Import ZIP**. Review the name and count
 - Use a standard ZIP with up to 512 self-contained RiffLumen preset JSON files, either all at the root or in one folder. Plain text and Markdown notes are allowed. The limits are 256 KiB per file and 16 MiB each for the archive and its expanded contents. ZIP64, links, external files and hardware preset formats are unsupported.
 - Choose a pack and combine instrument, style and text filters. Instrument and style are estimates based on the preset name and active effects.
 - Stop monitoring and playback. Click **▶** beside a preset for an output-only loop. In Packs, clicking the name prepares a comparison without playing it. **A** starts as the current board, including edits. **B** is the candidate. **Use B as next A** pins it for the next selection. Choose **Load B** to recall it. Outside Packs, clicking a name still loads it.
-- **← / →** step through filtered results, **Tab** switches sides in sync, **★** toggles a favorite and **Esc** closes the preview. Closing clears the pin. A silent or unavailable A leaves B playable on its own.
+- **←** and **→** step through filtered results, **Tab** switches sides in sync, **★** toggles a favorite and **Esc** closes the preview. Closing clears the pin. A silent or unavailable A leaves B playable on its own.
 - Both sides use the first six seconds or less of a loaded dry reamp take, otherwise two seconds of reference plucks. The loop includes a half-second tail. Loudness matching only attenuates, with a target of −21 LUFS or lower and at least 3 dB peak headroom. The output pair, master and mute apply. Preview leaves the editor, history, playback position and saved levels intact.
 
 ## Edit a sound
@@ -204,40 +206,60 @@ Writing a slot leaves the current preset and its unsaved changes intact. **Load*
 | F1 or ? | Show the keyboard guide |
 | F2 | Open or leave Stage |
 | F4 | Open Studio settings for global locks, instruments and audio format |
-| U / F5 | Open Looper and drums / open MIDI |
-| Return / P / Y in Looper | Record, play or overdub / stop the loop / undo or redo a layer |
-| W / D in Looper | Export the stopped loop / cycle drum patterns |
+| U | Open Looper and drums |
+| F5 | Open MIDI |
+| Return in Looper | Record, play or overdub |
+| P in Looper | Stop the loop |
+| Y in Looper | Undo or redo a layer |
+| W in Looper | Export the stopped loop |
+| D in Looper | Cycle drum patterns |
 | Z in MIDI | Start or cancel CC learning |
 | ⌘F | Search the current library tab |
 | W on the pedalboard | Open parallel routing |
-| A on the pedalboard / F7 | Open comparison / switch sides |
+| A on the pedalboard | Open comparison |
+| F7 | Switch sides |
 | N or F8 | Toggle monitor loudness matching |
-| Tab / C in comparison | Switch sides / keep the selected side |
-| Return / O / Y in comparison | Play or pause / toggle repeat / load the latest dry take |
-| V / F10–F12 | Open Scenes / recall a scene |
-| D / P in Scenes | Create a trio / toggle effect trails |
-| 1–3 / W in Scenes | Recall a scene / store settings |
+| Tab in comparison | Switch sides |
+| C in comparison | Keep the selected side |
+| Return in comparison | Play or pause |
+| O in comparison | Toggle repeat |
+| Y in comparison | Load the latest dry take |
+| V | Open Scenes |
+| F10–F12 | Recall a scene |
+| D in Scenes | Create a trio |
+| P in Scenes | Toggle effect trails |
+| 1–3 in Scenes | Recall a scene |
+| W in Scenes | Store settings |
 | D on the pedalboard | Open Setlist |
-| W / Return in Setlist | Append the current sound / load the selected entry |
-| Page Up / Page Down in Setlist | Load the previous / next entry |
+| W in Setlist | Append the current sound |
+| Return in Setlist | Load the selected entry |
+| Page Up in Setlist | Load the previous entry |
+| Page Down in Setlist | Load the next entry |
 | ⌘P | Open plugin user slots |
 | Space | Start or stop monitoring |
 | T | Toggle the tuner |
 | J | Show or hide Practice |
 | L | Open a backing track |
-| F9 / H outside Practice | Show or hide diagnostics |
+| F9 or H outside Practice | Show or hide diagnostics |
 | G in diagnostics | Measure input and preset levels |
 | R | Start or finish recording |
-| K / H in Practice | Toggle the metronome / tap tempo |
-| Return / Y in Practice | Play or pause / reamp the latest take |
-| [ / ] in Practice | Jump back or forward five seconds |
-| A / B in Practice | Set loop start or end |
-| O / C in Practice | Toggle repeat / clear the region |
+| K in Practice | Toggle the metronome |
+| H in Practice | Tap tempo |
+| Return in Practice | Play or pause |
+| Y in Practice | Reamp the latest take |
+| `[` in Practice | Jump back five seconds |
+| `]` in Practice | Jump forward five seconds |
+| A in Practice | Set loop start |
+| B in Practice | Set loop end |
+| O in Practice | Toggle repeat |
+| C in Practice | Clear the region |
 | M | Toggle mute |
 | B outside Practice | Toggle bypass |
-| − / + | Adjust monitor gain by 1 dB |
-| Return / Delete | Toggle / remove the selected effect |
-| ⌘Z / ⇧⌘Z | Undo / redo |
+| − or + | Adjust monitor gain by 1 dB |
+| Return | Toggle the selected effect |
+| Delete | Remove the selected effect |
+| ⌘Z | Undo |
+| ⇧⌘Z | Redo |
 | ⌘D | Duplicate the selected effect |
 | ⌘S | Save a new numbered copy |
 | ⇧⌘S | Save under a new name |

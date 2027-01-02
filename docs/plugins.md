@@ -31,6 +31,6 @@ Copy the entire bundle to a directory your host scans, rescan and insert RiffLum
 
 ## Audio processing
 
-The plug-in processes 64-frame blocks and reports a fixed latency of 64 frames. It supports mono in / mono out and stereo in / stereo out. The adapter buffers host blocks of other sizes. Supported sample rates range from 32 to 192 kHz. NAM models must match the project rate.
+The plug-in processes 64-frame blocks and reports a fixed latency of 64 frames. It supports mono and stereo, with the same number of inputs and outputs. The adapter buffers host blocks of other sizes. Supported sample rates range from 32 to 192 kHz. NAM models must match the project rate.
 
 The standalone monitor limiter is absent from the plug-in path. Check your project levels before export.

@@ -19,15 +19,19 @@
 
 ![RiffLumen with the Brit 2204 amp selected, two parallel signal paths and shared delay and reverb](docs/screenshots/readme/pedalboard.webp)
 
-**Try this sound.** Load **STRIKE** and [build a second chain](docs/desktop-guide.md#11-add-move-and-replace-effects) with **Compressor → Classic Amp → Chorus** in row **B**. Set the blend to **65% A / 35% B**. Both paths share the delay and reverb in **POST**. Choose **Save copy** to keep your version.
+**Try this sound.** Load **STRIKE** and [build a second chain](docs/desktop-guide.md#11-add-move-and-replace-effects) with **Compressor → Classic Amp → Chorus** in row **B**. Set the blend to **65% A** and **35% B**. Both paths share the delay and reverb in **POST**. Choose **Save copy** to keep your version.
 
 ## Quick start
 
-**RiffLumen 0.4.0 for Apple Silicon** · [Download DMG](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-0.4.0-macOS-arm64.dmg) · [App ZIP](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-0.4.0-macOS-arm64.zip) · [Release notes and checksums](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0)
+### RiffLumen 0.4.0 for Apple Silicon
+
+[Download DMG](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-0.4.0-macOS-arm64.dmg) &emsp; [App ZIP](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-0.4.0-macOS-arm64.zip) &emsp; [Release notes and checksums](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0)
 
 [Back up your library](https://github.com/powerfooI/RiffLumen/blob/v0.4.0/docs/releases/0.4.0.md#back-up-and-restore) before upgrading. Quit RiffLumen, open the DMG and drag the app to Applications. The DMG and app are signed with Developer ID and notarized by Apple.
 
-**Build 0.4.0 from source** · Install [Rust via rustup](https://rustup.rs/), Python 3 and Xcode Command Line Tools, then run these commands in a new directory.
+### Build 0.4.0 from source
+
+Install [Rust via rustup](https://rustup.rs/), Python 3 and Xcode Command Line Tools, then run these commands in a new directory.
 
 ```sh
 git clone --branch v0.4.0 --depth 1 https://github.com/powerfooI/RiffLumen.git
@@ -42,16 +46,16 @@ open "$(python3 bundle.py)"
 3. Choose **Factory → CLEAN** and press <kbd>Space</kbd> to start monitoring. Allow microphone access when prompted. Play a note, check the **IN** meter and bring the volume up gradually.
 4. Select **STRIKE → Brit 2204**, turn on **Pick dynamics** and alternate light and heavy strokes to hear how the amp responds.
 
-[No sound? Check the signal path](docs/desktop-guide.md#22-trace-a-missing-or-unexpected-sound) &emsp; [Keyboard shortcuts](desktop/README.md#shortcuts) &emsp; <kbd>F6</kbd> English / 简体中文
+[No sound? Check the signal path](docs/desktop-guide.md#22-trace-a-missing-or-unexpected-sound) &emsp; [Keyboard shortcuts](desktop/README.md#shortcuts) &emsp; <kbd>F6</kbd> English &emsp; 简体中文
 
 ## Preview and install preset packs
 
 Stop monitoring and playback, then click **▶** next to a factory or local preset. Listen to the built-in plucks or use up to six seconds of a loaded dry reamp take. RiffLumen matches listening levels while keeping your current edits intact.
 
-**Optional download** · [99 unofficial Ampero II Stomp recreations (ZIP)](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip). We made these hobbyist approximations with RiffLumen effects. Only A00-1 has been compared with hardware. Hotone has no affiliation with this project.
+**Optional download** &emsp; [99 unofficial Ampero II Stomp recreations (ZIP)](https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip). We made these hobbyist approximations with RiffLumen effects. Only A00-1 has been compared with hardware. Hotone has no affiliation with this project.
 
 1. Open **Library → Presets → Packs → Import ZIP**. Select the ZIP without extracting it and confirm the count. Filter by instrument or style, or type a name.
-2. Choose a preset to compare it with the current board. Press <kbd>Tab</kbd> to switch between A and B in sync and <kbd>←</kbd> / <kbd>→</kbd> to change candidates. **Use B as next A** pins your choice for another comparison.
+2. Choose a preset to compare it with the current board. Press <kbd>Tab</kbd> to switch between A and B in sync and <kbd>←</kbd> or <kbd>→</kbd> to change candidates. **Use B as next A** pins your choice for another comparison.
 3. Click **★** to save a favorite, **Load B** to apply the sound or <kbd>Esc</kbd> to close the preview. Choose **Save copy** to keep a personal version.
 
 ![Preset packs comparing STRIKE with Sweet Dream on the same reference plucks, with instrument and style filters](docs/screenshots/readme/packs.webp)
@@ -68,7 +72,7 @@ Press <kbd>T</kbd> to [open the tuner](docs/desktop-guide.md#05-tune-one-string-
 
 ## Practice and record
 
-Press <kbd>J</kbd> and drop a backing track into **Practice**. Drag the playhead to any position or use <kbd>←</kbd> and <kbd>→</kbd> to jump five seconds. Mark the start with <kbd>A</kbd> and the end with <kbd>B</kbd>. Try [looping the passage](docs/desktop-guide.md#12-slow-down-a-difficult-passage) at **75%** speed without changing pitch. Save it in **＋ 1** and enable **＋5% / 3 loops** to work back up to full speed.
+Press <kbd>J</kbd> and drop a backing track into **Practice**. Drag the playhead to any position or use <kbd>←</kbd> and <kbd>→</kbd> to jump five seconds. Mark the start with <kbd>A</kbd> and the end with <kbd>B</kbd>. Try [looping the passage](docs/desktop-guide.md#12-slow-down-a-difficult-passage) at **75%** speed without changing pitch. Save it in **＋ 1** and enable **＋5% every 3 loops** to work back up to full speed.
 
 ![Practice looping from 6 to 18 seconds at 75% speed, with dry and wet playback controls for Take 01](docs/screenshots/readme/practice.webp)
 

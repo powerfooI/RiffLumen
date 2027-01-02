@@ -186,7 +186,7 @@ impl Rig {
         let home = self.home.clone();
         let error = self.text("Cannot import ZIP", "无法导入 ZIP");
         self.prepare(
-            move |_| Pending::read(&home, &path).map_err(|e| format!("{error} · {e}").into()),
+            move |_| Pending::read(&home, &path).map_err(|e| format!("{error}\n{e}").into()),
             |r, pending| {
                 r.check_pack_write()?;
                 r.packs.pending = Some(pending);
@@ -223,7 +223,7 @@ impl Rig {
             self.entries.clear();
             self.packs.select((!removed).then_some(name.clone()));
             self.message = format!(
-                "{} · {name}",
+                "{} {name}",
                 if removed {
                     self.text("Removed", "已卸载")
                 } else {

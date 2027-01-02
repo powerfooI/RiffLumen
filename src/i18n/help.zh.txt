@@ -10,16 +10,16 @@ RiffLumen — 吉他与贝斯综合效果器
   rifflumen --import MyRig [--home 音色库]
   rifflumen --render INPUT.wav OUTPUT.wav [--preset board.json] [--stereo]
 
-空格监听，1–9 / 0 选音色，F2–F5 选用户槽位，F6 切换语言，Tab 选旋钮，[ ] 调参数，Enter 开关模块。
+空格监听，1–9 和 0 选音色，F2–F5 选用户槽位，F6 切换语言，Tab 选旋钮，[ ] 调参数，Enter 开关模块。
 X 效果链，L 音色库，S 保存，J 练习，T 调音，R 录音，? 帮助。
 A 音色对比，F7 切换 A/B，N 响度匹配，H 实时性能，Ctrl+Z 撤销，Ctrl+Y 重做。
 主界面按 V 打开场景，D 生成三场景，F10–F12 切换场景。
-Z 学习场景或参数 CC，效果链内按 Y / Shift+Y 设置表情踏板起点和终点。
+Z 学习场景或参数 CC，效果链内按 Y 设置表情踏板起点，按 Shift+Y 设置终点。
 预设、NAM、IR 列表按 * 收藏，F 切换全部、收藏和最近。
-B 旁通，E 回声，M 静音，G 校准，+/- 总音量。↑↓ / ←→ 切换设备，C / P 切换通道，Q 退出。
+B 旁通，E 回声，M 静音，G 校准，+ − 总音量。↑↓ 选输入设备，←→ 选输出设备，C 选输入通道，P 选输出通道，Q 退出。
 
 W 双链路由    D 演出曲目    在曲目页按 W 添加当前音色
-U 循环与鼓机    Enter 录制 / 叠录    P 停止    W 导出 WAV
+U 循环与鼓机    Enter 录制或叠录    P 停止    W 导出 WAV
 
 --help, -h     查看命令行帮助
 --version, -V  查看版本号
@@ -40,12 +40,12 @@ U 循环与鼓机    Enter 录制 / 叠录    P 停止    W 导出 WAV
 --inspect-ir FILE.wav   检查原始 IR 的重复段
 --crunch   经典过载，与文件音色互斥
 --echo     开启空间效果
---rate     44100 / 48000 / 96000 Hz，默认 48000，离线输入与 NAM 需匹配，IR 自动转换
---buffer   64 / 128 / 256 / 512 帧，默认 128
+--rate     44100、48000 或 96000 Hz，默认 48000，离线输入与 NAM 需匹配，IR 自动转换
+--buffer   64、128、256 或 512 帧，默认 128
 --gain     输出增益（整数 dB，-{limit} 到 +{limit}），覆盖上次音量，首次监听和离线导出默认 0 dB
---pack     将预设和引用的 NAM / IR 保存到新文件夹
+--pack     将预设和引用的 NAM 和 IR 保存到新文件夹
 --import   校验并导入打包的音色文件夹
 --home     音色库根目录，也可以设置 RIFFLUMEN_HOME
---track    启动时加载伴奏 WAV / MP3 / FLAC / Ogg / M4A（按空格监听，J 打开练习）
+--track    启动时加载伴奏 WAV、MP3、FLAC、Ogg 或 M4A（按空格监听，J 打开练习）
 --render   WAV 离线转制，默认干声。32 位浮点，无监听限幅，保留尾音，不覆盖已有文件
 --stereo   离线导出双声道，默认混合为单声道

@@ -66,10 +66,10 @@ impl Studio {
             let mut names = vec![t.board.name.clone()];
             for fx in t.board.pedals() {
                 if let Some(file) = fx.file.as_deref().and_then(|p| p.file_name()) {
-                    names.push(format!("{} · {}", fx.kind.name(), file.to_string_lossy()));
+                    names.push(format!("{} ({})", fx.kind.name(), file.to_string_lossy()));
                 }
             }
-            names.join("   /   ")
+            names.join("    ")
         } else {
             r.text(
                 "Older recording without a saved rig. Reamp to create a version.",

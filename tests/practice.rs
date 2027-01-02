@@ -187,7 +187,7 @@ fn practice_speed_and_pitch_are_independent_across_sample_rates() {
         assert!((ctl.position() - speed as f32 / 100.).abs() < 0.0001);
         assert!(
             (crossings - hz).abs() <= 2,
-            "{speed}% / {key:+} st: {crossings} Hz"
+            "speed {speed}%   pitch {key:+} st   {crossings} Hz"
         );
     }
 }

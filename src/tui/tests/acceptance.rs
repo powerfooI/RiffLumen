@@ -93,6 +93,19 @@ fn switching_library_category_cannot_replace_a_head_with_a_cabinet() {
 }
 
 #[test]
+fn compact_shortcuts_fit_in_both_languages() {
+    let mut p = panel();
+    let settings = Settings::default();
+    key(&mut p, &settings, KeyCode::F(1));
+    for lang in [Language::English, Language::Chinese] {
+        p.lang = lang;
+        let help = screen(&mut p, &settings, 40, 13);
+        assert!(help.contains("Ctrl+Y"));
+        assert!(!help.contains('…'), "{help}");
+    }
+}
+
+#[test]
 fn modal_help_and_language_never_type_into_names_or_search() {
     let f = Fixture::new("modal-keys");
     let s = &f.0;

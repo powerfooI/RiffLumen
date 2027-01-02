@@ -114,10 +114,7 @@ impl Studio {
             .is_some_and(|v| v.rejected);
         let info = match r.matching.mode {
             MatchMode::Eq => r.text("4-band EQ and level", "四段均衡与电平"),
-            _ if rejected => r.text(
-                "Trial declined / Original kept",
-                "校正未采用 / 已保留原音色",
-            ),
+            _ if rejected => r.text("Trial declined. Original kept.", "未采用校正，已保留原音色"),
             MatchMode::Reference | MatchMode::Usb if r.match_report().is_some() => {
                 r.text("Checked on the final 40%", "以下结果来自后 40% 验证段")
             }
@@ -237,14 +234,13 @@ impl Studio {
             .gap_3()
             .child(strong(title, 19., FG))
             .child(label(detail, 14., DIM))
-            .child(mono(
-                r.text(
-                    "15 s    /    DI + stereo    /    Input only",
-                    "15 秒    /    干声 + 立体声    /    仅采集输入",
-                ),
-                12.,
-                BLUE,
-            ))
+            .child(
+                row()
+                    .gap_4()
+                    .child(mono(r.text("15 s", "15 秒"), 12., BLUE))
+                    .child(label(r.text("DI + stereo", "干声 + 立体声"), 12., SILVER))
+                    .child(label(r.text("Input only", "仅采集输入"), 12., DIM)),
+            )
     }
 
     fn match_graph(&self, m: &Report) -> Div {
@@ -263,7 +259,7 @@ impl Studio {
         }
         let mut hz = row().ml_8().justify_between();
         for val in [
-            "31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k",
+            "31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16 kHz",
         ] {
             hz = hz.child(mono(val, 11., DIM));
         }
@@ -275,7 +271,7 @@ impl Studio {
                 row()
                     .gap_3()
                     .child(strong(r.text("Band energy", "各频段能量"), 14., FG))
-                    .child(mono("dB   /   Hz", 11., DIM))
+                    .child(mono("dB", 11., DIM))
                     .child(div().flex_1())
                     .child(status_label(r.text("Original", "原音色"), BLUE))
                     .child(status_label(r.text("Target", "目标"), LILAC))
@@ -585,21 +581,27 @@ impl Studio {
                         14.,
                         DIM,
                     ))
-                    .child(mono(
-                        if r.matching.mode == MatchMode::Reference {
-                            r.text(
-                                "WAV    /    2–30 s    /    Play in both halves, with short pauses near the end",
-                                "WAV    /    2–30 秒    /    前后两段都要有演奏，后段请在音符间留出停顿",
+                    .child({
+                        let (duration, hint) = if r.matching.mode == MatchMode::Reference {
+                            (
+                                r.text("2–30 s", "2–30 秒"),
+                                r.text(
+                                    "Play in both halves, with short pauses near the end",
+                                    "前后两段都要有演奏，后段请在音符间留出停顿",
+                                ),
                             )
                         } else {
-                            r.text(
-                                "WAV    |    0.5–30 s    |    Mono / Stereo",
-                                "WAV    |    0.5–30 秒    |    单声道 / 立体声",
+                            (
+                                r.text("0.5–30 s", "0.5–30 秒"),
+                                r.text("Mono or stereo", "单声道或立体声"),
                             )
-                        },
-                        12.,
-                        BLUE,
-                    )),
+                        };
+                        row()
+                            .gap_3()
+                            .child(mono("WAV", 12., BLUE))
+                            .child(mono(duration, 12., SILVER))
+                            .child(label(hint, 12., DIM))
+                    }),
             );
             r.text(
                 "Use the session sample rate. Analysis leaves both A/B presets unchanged.",

@@ -7,7 +7,7 @@ const GROUPS: [(&str, &str, &str); 10] = [
     ("DRV", "Drive", "过载"),
     ("AMP", "Amps", "音箱"),
     ("CAB", "Cabs", "箱体"),
-    ("FLT", "EQ / Filter", "均衡与滤波"),
+    ("FLT", "EQ & Filter", "均衡与滤波"),
     ("MOD", "Mod", "调制"),
     ("DLY", "Delay", "延迟"),
     ("REV", "Reverb", "混响"),
@@ -133,8 +133,8 @@ impl Studio {
                             .iter()
                             .map(|p| p.name)
                             .collect::<Vec<_>>()
-                            .join(" | ");
-                        tile.tooltip(ui::tooltip(format!("{}    /    {params}", kind.name())))
+                            .join("    ");
+                        tile.tooltip(ui::tooltip(format!("{}\n{params}", kind.name())))
                     });
                 cells = cells.child(cell);
             }

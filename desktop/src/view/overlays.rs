@@ -375,7 +375,7 @@ impl Studio {
             Form::DeleteProject(i) => (
                 r.text("Delete project?", "删除存档？").into(),
                 format!(
-                    "{}  /  {}",
+                    "{}\n{}",
                     r.hub.prefs.projects[i].name,
                     r.text(
                         "All audio files will be kept.",
@@ -544,7 +544,7 @@ impl Studio {
                 };
                 let current = fx.values[i];
                 (
-                    format!("{}   /   {}", fx.kind.name(), spec.name),
+                    format!("{} ({})", spec.name, fx.kind.name()),
                     hint,
                     Some(if q {
                         format!("{:.1}", f32::from(current) / 10.)

@@ -7,6 +7,10 @@ mod versions;
 use Command::*;
 
 fn group(icon: Icon, title: &str, detail: impl Into<gpui::SharedString>, tint: u32) -> Div {
+    group_with_detail(icon, title, ui::name_block(detail, 12., DIM), tint)
+}
+
+fn group_with_detail(icon: Icon, title: &str, detail: Div, tint: u32) -> Div {
     row()
         .w_full()
         .flex_shrink_0()
@@ -21,7 +25,7 @@ fn group(icon: Icon, title: &str, detail: impl Into<gpui::SharedString>, tint: u
                 .min_w_0()
                 .gap_1()
                 .child(ui::name(title.to_owned(), 14., FG))
-                .child(ui::name_block(detail, 12., DIM)),
+                .child(detail),
         )
 }
 

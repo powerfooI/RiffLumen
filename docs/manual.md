@@ -49,10 +49,12 @@ Check the selected devices and channels before you start. Use the same audio int
 | 6 7 8 9 0 | BASS DI, GLASS, HEAVY, SWELL, DUAL |
 | F2–F5 | Recall shared user slots 1–4. |
 | F6 | Switch languages. |
-| A / F7 | Open the comparison page / switch the active side. |
-| N / F8 | Toggle loudness matching in the monitor. |
-| H / F9 | Show the performance page. In Practice, H still taps tempo. |
-| Ctrl+Z / Ctrl+Y | Undo / redo the last board change. |
+| A | Open the comparison page. |
+| F7 | Switch the active side. |
+| N or F8 | Toggle loudness matching in the monitor. |
+| H or F9 | Show the performance page. In Practice, H still taps tempo. |
+| Ctrl+Z | Undo the last board change. |
+| Ctrl+Y | Redo the last board change. |
 | Ctrl+G | Reset live input EQ and release all global locks. |
 | Tab and Shift+Tab | Cycle through the four macro controls. |
 | [ ] or mouse wheel | Adjust a control. Click its title or press Enter to toggle it. |
@@ -104,7 +106,7 @@ Press **V** on the board. Each preset can hold three snapshots named Clean, Rhyt
 Press **D** on the board to open the setlist. Press **W** to append the current board, including unsaved settings and all three scenes. Load a different factory sound with **1–9** or **0** and press **W** again. The filled dot marks a match with the playing board. The cursor selects the row to edit.
 
 - **↑ ↓** select a row. **← →** move it. **Delete** removes it. **Enter** or a click recalls it.
-- **Page Up / Page Down** recall the previous or next entry with wraparound. On this page only, free MIDI CC 93 and 94 perform the same actions on press. Existing mappings take precedence.
+- **Page Up** and **Page Down** recall the previous or next entry with wraparound. On this page only, free MIDI CC 93 and 94 perform the same actions on press. Existing mappings take precedence.
 - The setlist is saved with the session on normal exit, up to 24 boards or 1 MiB. It references the original NAM and IR files and leaves master volume outside the snapshot. Press **Esc** to return.
 
 ## Delay and reverb trails

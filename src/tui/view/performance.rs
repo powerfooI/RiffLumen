@@ -69,7 +69,7 @@ impl Screen<'_> {
                 ),
                 (
                     lang.xrun_short().into(),
-                    format!("{full}/{empty}/{device}"),
+                    format!("{full}  {empty}  {device}"),
                     faults,
                 ),
                 (

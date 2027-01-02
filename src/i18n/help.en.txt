@@ -10,19 +10,19 @@ RiffLumen — Guitar and bass multi-effects processor
   rifflumen --import MyRig [--home DIR]
   rifflumen --render INPUT.wav OUTPUT.wav [--preset board.json] [--stereo]
 
-Space  Monitor    1–9 / 0  Presets   F2–F5  User slots   F6  Switch language
-Tab    Select     [ ]  Adjust        Enter  Toggle       +/-  Master volume
+Space  Monitor    1–9, 0   Presets   F2–F5  User slots   F6  Switch language
+Tab    Select     [ ]  Adjust        Enter  Toggle       + −  Master volume
 X      Chain      L  Library         S  Save             J  Practice
 A      Compare    F7  Swap A/B       N  Match loudness   H  DSP performance
 V      Scenes     D  Create trio     F10–F12  Recall scene
-Z      Learn CC   Y / Shift+Y  Set expression heel / toe in Chain
+Z      Learn CC   Y  Set heel        Shift+Y  Set toe in Chain
 Ctrl+Z Undo       Ctrl+Y Redo        In Library, * stars an item and F cycles lists
 T      Tuner      R  Record          ?  Help             Q  Quit
 B      Bypass     E  Echo            M  Mute             G  Calibrate
-↑↓ / ←→  Input / output devices       C / P  Input / output channels
+↑↓     Input      ←→  Output         C  Input channel    P  Output channel
 
 W  Routing   D  Setlist   W inside Setlist appends the current rig
-U  Looper / drums     Enter Record / Dub    P Stop    W Export WAV
+U  Looper and drums   Enter Record or dub    P Stop    W Export WAV
 
 --help, -h        Show this guide.
 --version, -V     Show the application version.

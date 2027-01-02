@@ -142,7 +142,7 @@ fn measure(mode: &str, dry: &Path) -> Result<()> {
     let p99 = times[BLOCKS * 99 / 100];
     let late = times.iter().filter(|&&v| v > PERIOD * 1e6).count();
     println!(
-        "{mode:>9}  {setup:8.2}  {:6.2}  {rss:8.2}  {p99:8.2}  {:8.2}  {max_cpu:10.2}  {:11.2}  {late:4} {cpu_late:4} / {BLOCKS}",
+        "{mode:>9}  {setup:8.2}  {:6.2}  {rss:8.2}  {p99:8.2}  {:8.2}  {max_cpu:10.2}  {:11.2}  {late:4} {cpu_late:4}  {BLOCKS:5}",
         (end - cpu) / wall * 100.,
         worst.0, worst.1
     );
@@ -167,7 +167,7 @@ fn main() -> Result<()> {
         return measure(&mode.to_string_lossy(), Path::new(path));
     }
     println!(
-        "     mode  ready_ms  CPU_%  peak_MiB    p99_us    max_us  max_cpu_us  cpu_at_max  wall  cpu / total"
+        "     mode  ready_ms  CPU_%  peak_MiB    p99_us    max_us  max_cpu_us  cpu_at_max  wall  cpu  total"
     );
     for seconds in [30, 180] {
         let tmp = tempfile::tempdir()?;

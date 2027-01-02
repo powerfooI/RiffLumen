@@ -90,7 +90,7 @@ fn measure(
 fn check_level(pair: (Measurement, Vec<Frame>)) -> Result<(Measurement, Vec<Frame>)> {
     let m = &pair.0;
     if m.snr_db < 24. || m.peak < MIN_PEAK {
-        return Err(format!("Return too quiet or noisy | peak {:.1} dBFS | SNR {:.1} dB | correlation {:.5} | gain {:.5} ({:.1} dB) | lag {} / {} frames",
+        return Err(format!("Return too quiet or noisy    peak {:.1} dBFS    SNR {:.1} dB    correlation {:.5}    gain {:.5} ({:.1} dB)    initial lag {} frames    final lag {} frames",
             power_db(f64::from(m.peak).powi(2)), m.snr_db, m.correlation, m.coherent_gain,
             power_db(f64::from(m.coherent_gain).powi(2)), m.latency_frames,
             m.latency_frames as isize + m.drift_frames).into());
@@ -163,7 +163,7 @@ fn analyze_windows(
             "Unstable or out-of-range transport latency"
         };
         return Err(format!(
-            "{reason} | peak {:.1} dBFS | correlation {correlation:.4} / {correlation2:.4} | lag {lag} / {lag2} frames",
+            "{reason}    peak {:.1} dBFS    initial correlation {correlation:.4}    final correlation {correlation2:.4}    initial lag {lag} frames    final lag {lag2} frames",
             power_db(f64::from(peak).powi(2))
         ).into());
     }
@@ -380,7 +380,8 @@ mod tests {
         wet.iter_mut().for_each(|x| *x *= 0.01233);
         let err = measure(&dry, &wet, None).unwrap_err().to_string();
         assert!(err.contains("too quiet"));
-        assert!(err.contains("862 / 862"));
+        assert!(err.contains("initial lag 862 frames"));
+        assert!(err.contains("final lag 862 frames"));
         assert!(err.contains("-38.2 dB"));
         assert!(err.contains("correlation 1.00000"));
     }

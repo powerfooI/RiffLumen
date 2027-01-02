@@ -598,7 +598,7 @@ impl Studio {
                         |v, kind| {
                             v.child(button(
                                 "asset-picker",
-                                r.text("Choose / Import…", "选择或导入…"),
+                                r.text("Choose or import…", "选择或导入…"),
                                 BLUE,
                                 Action::PickAsset(kind, None),
                                 cx,

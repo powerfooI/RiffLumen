@@ -136,6 +136,11 @@ struct Baseline {
     schema: u8,
     rows: BTreeMap<String, Reading>,
 }
+// Keep the stored case IDs compatible with existing baseline files.
+fn case_parts(id: &str) -> (&str, &str) {
+    id.split_once(" / ").unwrap_or((id, ""))
+}
+
 impl Baseline {
     fn regressions(&self, old: &Self) -> Result<Vec<String>> {
         if old.schema != self.schema || !self.rows.keys().eq(old.rows.keys()) {
@@ -157,7 +162,11 @@ impl Baseline {
                     _ => (v - o).abs() > 0.4,
                 };
                 if drift {
-                    flags.push(format!("{} | {} | {o:.2} → {v:.2}", id, LABELS[i]))
+                    let (rig, hz) = case_parts(id);
+                    flags.push(format!(
+                        "{rig}  {hz} Hz    {}    {o:.2} → {v:.2}",
+                        LABELS[i]
+                    ))
                 }
             }
         }
@@ -198,13 +207,14 @@ pub fn run(out: &Path, args: &[String]) -> Result<()> {
     } else {
         "Regression detected"
     };
-    let mut html=format!("<h1>Drive and dynamics</h1><p>{status} / 128 frames / time effects off</p><section><table><tr><th>Rig / Hz</th>");
+    let mut html=format!("<h1>Drive and dynamics</h1><p class=facts><strong>{status}</strong><span>128 frames</span><span>Time effects off</span></p><section><table><tr><th>Rig</th><th>Hz</th>");
     for name in LABELS {
         write!(html, "<th>{name}</th>")?;
     }
     html.push_str("</tr>");
     for (name, row) in &current.rows {
-        write!(html, "<tr><td>{name}</td>")?;
+        let (rig, hz) = case_parts(name);
+        write!(html, "<tr><td>{rig}</td><td>{hz}</td>")?;
         for v in row.values() {
             write!(html, "<td>{v:.2}</td>")?;
         }

@@ -113,7 +113,7 @@ impl References {
                 let delay = &preset.lanes[2][0].values;
                 let hall = &preset.lanes[2][1].values;
                 return Ok(Warning::new("LEVEL", Reason::Approximation, format!(
-                    "A00-1 STRIKE calibration with Brit 2204 bass/middle {}/{}, Dual Delay {} BPM, delay/hall mix {}/{}, input {:+} dB, level {:+} dB",
+                    "A00-1 STRIKE calibration with Brit 2204 bass {}, middle {}, Dual Delay {} BPM, delay mix {}, hall mix {}, input {:+} dB, level {:+} dB",
                     amp[3], amp[4], delay[0], delay[2], hall[2], preset.input_db, preset.level_db
                 )));
             }

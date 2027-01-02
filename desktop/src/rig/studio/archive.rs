@@ -153,7 +153,7 @@ impl Rig {
     fn recovered(&mut self) {
         self.message = self
             .text(
-                "Available in Practice / Recordings",
+                "Available in Practice under Recordings",
                 "可在练习室的录音列表中查看",
             )
             .into();

@@ -58,9 +58,9 @@ labels! {
     loop_rev:"Reverse","反向";
     loop_fwd:"Forward","正向";
     loop_drums:"Drums off","关闭鼓机";
-    loop_main:"Record / Dub","录制 / 叠录";
+    loop_main:"Record or dub","录制或叠录";
     loop_pause:"Stop","停止";
-    loop_undo:"Undo / Redo","撤销 / 重做";
+    loop_undo:"Undo or redo","撤销或重做";
 
     monitor: "Monitor", "监听";
     bypass: "Bypass", "旁通";
@@ -119,7 +119,7 @@ labels! {
     overflow: "Queue full", "队列写满";
     underflow: "Queue empty", "输出缺帧";
     device_xrun: "Device", "设备报告";
-    xrun_short: "Full/Empty/Device", "写满/缺帧/设备";
+    xrun_short: "Full  Empty  Device", "写满  缺帧  设备";
     perf_short: "P99 over 256 active callbacks", "P99 统计最近 256 次活动回调";
     limit_warn: "Sustained limiting, lower MASTER", "持续限幅，请调低 MASTER";
     search_label: "Search", "搜索";
@@ -157,14 +157,14 @@ labels! {
     no_results: "No matches", "无匹配结果";
     clean: "Bright clean", "明亮清音";
     crunch: "Classic overdrive", "经典过载";
-    lead: "Lead / dual echo", "主音 / 双回声";
+    lead: "Lead with dual echo", "双回声主音";
     space_preset: "Wide ambience", "宽阔空间";
-    strike: "2204 / dual delay / hall", "2204 / 双延迟 / 音乐厅";
-    bass: "Bass / parallel DI", "贝斯 / 并联直通";
+    strike: "2204   Dual delay   Hall", "2204   双延迟   音乐厅";
+    bass: "Bass with parallel DI", "贝斯并联直通";
     glass: "Clean chorus", "清音合唱";
     heavy: "Heavy distortion", "重型失真";
-    swell: "Tremolo / long reverb", "摇音 / 长混响";
-    dual: "Two amps / stereo", "双箱头 / 立体声";
+    swell: "Tremolo with long reverb", "摇音与长混响";
+    dual: "Stereo dual amps", "立体声双箱头";
     decoding: "Decoding track…", "正在解码伴奏…";
     tune_note: "Play one note at a time.", "请弹奏单音";
     gain_tip: "Measure again after changing gain.", "调整输入增益后请重新测量";
@@ -180,8 +180,8 @@ labels! {
     decoder_error: "Track decoder stopped unexpectedly.", "解码线程异常";
 
     factory_range: "Choose one factory preset from 1 to 10.", "请选择一个内置音色 1..10";
-    rate_range: "Choose 44100, 48000 or 96000 Hz.", "请选择 44100 / 48000 / 96000 Hz";
-    buffer_range: "Choose 64, 128, 256 or 512 frames.", "请选择 64 / 128 / 256 / 512 帧";
+    rate_range: "Choose 44100, 48000 or 96000 Hz.", "请选择 44100、48000 或 96000 Hz";
+    buffer_range: "Choose 64, 128, 256 or 512 frames.", "请选择 64、128、256 或 512 帧";
     taps: "taps", "点";
     peak: "peak", "峰值";
 }
