@@ -21,7 +21,7 @@ function showView(button) {
   }
   const file = 'assets/' + text('zh', 'en') + '-' + button.dataset.view + '.webp';
   screenImage.src = file;
-  screenImage.alt = 'RiffLumen · ' + button.textContent;
+  screenImage.alt = 'RiffLumen ' + button.textContent;
   $('#preview').href = file;
 }
 
@@ -41,7 +41,6 @@ zoom.addEventListener('click', () => zoom.close());
 
 function changeLanguage(lang) {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-  document.title = text('RiffLumen · macOS 吉他与贝斯效果器', 'RiffLumen · Guitar & Bass Effects for macOS');
   description.content = text(originalDescription, 'Download RiffLumen 0.4.0 for Apple Silicon. Explore guitar and bass preset packs, compare two tones on one take and resume your last practice session.');
   for (const node of languages) node.textContent = text(node.dataset.zh, node.dataset.en);
   for (const node of labels) node.setAttribute('aria-label', text(node.dataset.zhLabel, node.dataset.label));
@@ -107,7 +106,7 @@ $('#copy').addEventListener('click', async () => {
     range.selectNodeContents(code);
     getSelection().removeAllRanges();
     getSelection().addRange(range);
-    status.textContent = text('已选中，请手动复制', 'Selected · copy manually');
+    status.textContent = text('已选中，请手动复制', 'Copy the selected text');
   }
   clearTimeout(resetCopy);
   resetCopy = setTimeout(() => { status.textContent = text('复制', 'Copy'); }, 2400);
