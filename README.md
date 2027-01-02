@@ -1,12 +1,12 @@
 # RiffLumen homepage
 
-[Live site](https://powerfooi.github.io/RiffLumen/) · [App source and guides](https://github.com/powerfooI/RiffLumen/tree/main)
+[Live site](https://powerfooi.github.io/RiffLumen/) &emsp; [App source and guides](https://github.com/powerfooI/RiffLumen/tree/main)
 
 GitHub Pages serves the root of the `gh-pages` branch. No build step or dependencies are required. Use a static HTTP server to preview changes, for example `python3 -m http.server 8000` from this directory. Use relative paths so that assets work under the project URL.
 
 Use `?lang=en` or `?lang=zh` to share a specific language. Otherwise the page uses the visitor’s saved choice, then the browser’s primary language. Chinese locales use Simplified Chinese and all other locales use English. The switch also updates the desktop guide, screenshots and preset descriptions.
 
-Choose a performance, then open the preset picker to compare the ten factory sounds. Use the arrow keys or type a name to highlight a preset, Enter or Space to apply it and Escape to cancel. Switching between Dry and Wet or selecting a preset keeps the position. Selecting a different performance starts at zero, keeping the selected preset, Dry/Wet state and play/pause state.
+Choose a performance, then open the preset picker to compare the ten factory sounds. Use the arrow keys or type a name to highlight a preset, Enter or Space to apply it and Escape to cancel. Switching between Dry and Wet or selecting a preset keeps the position. A new performance starts at zero and keeps your preset, choice of Dry or Wet and playback state.
 
 The primary download installs [RiffLumen 0.4.0 for Apple Silicon](https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0). The Packs tab shows a synchronized preview with the optional 99-preset ZIP installed. These unofficial recreations are independent of Hotone. The browser player retains the ten factory demos described below.
 
@@ -39,4 +39,4 @@ Each file receives a constant gain targeting −21 LUFS with a −2 dBTP ceiling
 
 ## Visual assets
 
-The logo comes from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The Packs screenshots show [RiffLumen 0.4.0](https://github.com/powerfooI/RiffLumen/tree/v0.4.0) running offline with the optional pack installed. The other bilingual screenshots show [desktop revision 3acc5db](https://github.com/powerfooI/RiffLumen/tree/3acc5db6e58714ce060d8ac53b808e2144e3c38c) rendered offline with test signals. The Tone Match example uses a known EQ and level change on the same source recording. The cover photograph is an AI-generated illustration.
+The logo comes from the [application repository](https://github.com/powerfooI/RiffLumen/tree/7947a6b40845791ac7125344f79f42db3af06770). The Packs screenshots show a local build of RiffLumen 0.4.0 with updated label spacing, running offline with the optional pack installed. The other bilingual screenshots show [desktop revision 3acc5db](https://github.com/powerfooI/RiffLumen/tree/3acc5db6e58714ce060d8ac53b808e2144e3c38c) rendered offline with test signals. The Tone Match example uses a known EQ and level change on the same source recording. The cover photograph is an AI-generated illustration.

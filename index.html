@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080808">
-  <title>RiffLumen · macOS 吉他与贝斯效果器</title>
+  <title data-en="RiffLumen Guitar &amp; Bass Effects for macOS">RiffLumen 吉他与贝斯效果器（macOS）</title>
   <meta name="description" content="下载适用于 Apple Silicon 的 RiffLumen 0.4.0。试听吉他与贝斯预设，导入音色包，用同一段干声对比两种音色。">
-  <meta property="og:title" content="RiffLumen · Guitar &amp; Bass Effects for macOS">
+  <meta property="og:title" content="RiffLumen Guitar &amp; Bass Effects for macOS">
   <meta property="og:description" content="Download RiffLumen 0.4.0 for Apple Silicon. Explore guitar and bass preset packs and compare tones on one dry take.">
   <meta property="og:image" content="https://powerfooi.github.io/RiffLumen/assets/guitar.webp">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/mark.svg">
-  <link rel="stylesheet" href="style.css?v=040-stable">
+  <link rel="stylesheet" href="style.css?v=040-spacing">
   <link rel="preload" as="image" href="assets/guitar.webp">
-  <script src="site.js?v=040-stable" defer></script>
+  <script src="site.js?v=040-spacing" defer></script>
   <script src="player.js?v=di1" defer></script>
 </head>
 <body id="top">
@@ -67,7 +67,11 @@
             <a class="button primary" href="https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-0.4.0-macOS-arm64.dmg"><svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Get the app">下载正式版</span></a>
             <a class="button secondary guide" href="https://github.com/powerfooI/RiffLumen/blob/v0.4.0/docs/desktop-guide.zh-CN.md"><svg aria-hidden="true"><use href="#book"/></svg><span data-en="User guide">使用手册</span><svg class="arrow" aria-hidden="true"><use href="#external"/></svg></a>
           </div>
-          <p class="release">Apple Silicon · DMG · <a href="https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0">v0.4.0<svg class="arrow" aria-hidden="true"><use href="#external"/></svg></a></p>
+          <p class="release">
+            <span>Apple Silicon</span>
+            <span>DMG</span>
+            <a href="https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0">v0.4.0<svg class="arrow" aria-hidden="true"><use href="#external"/></svg></a>
+          </p>
         </div>
         <section id="listen" class="player" aria-labelledby="player-name">
           <div class="take-bar">
@@ -79,7 +83,7 @@
               <button type="button" data-take="riff" data-seconds="14" aria-pressed="false"
                       data-instrument="Fender Stratocaster" data-source="https://huggingface.co/datasets/Julian-br/GuitarJam/blob/main/guitar_jam/test/415.wav" data-en="Low riff">低弦乐句</button>
               <button type="button" data-take="bass" data-seconds="18" aria-pressed="false"
-                      data-instrument="Electric Bass · 115 BPM" data-source="https://freesound.org/people/Sadiquecat/sounds/734950/" data-en="Bass">贝斯</button>
+                      data-instrument="Electric Bass (115 BPM)" data-source="https://freesound.org/people/Sadiquecat/sounds/734950/" data-en="Bass">贝斯</button>
             </div>
             <a id="source" href="https://freesound.org/people/loudernoises/sounds/453384/" target="_blank" rel="noopener">
               <span data-en="DI recording">DI 实录</span><span id="instrument">Gibson Les Paul Junior</span><svg class="arrow" aria-hidden="true"><use href="#external"/></svg>
@@ -107,14 +111,14 @@
                 <ul id="preset-options" role="listbox" aria-labelledby="preset-title">
                   <li role="option" data-clip="clean" aria-selected="false"><b>CLEAN</b><span data-en="Bright clean">明亮清音</span></li>
                   <li role="option" data-clip="crunch" aria-selected="true"><b>CRUNCH</b><span data-en="Classic overdrive">经典过载</span></li>
-                  <li role="option" data-clip="lead" aria-selected="false"><b>LEAD</b><span data-en="Lead / dual echo">主音 / 双回声</span></li>
+                  <li role="option" data-clip="lead" aria-selected="false"><b>LEAD</b><span data-en="Lead with dual echo">双回声主音</span></li>
                   <li role="option" data-clip="space" aria-selected="false"><b>SPACE</b><span data-en="Wide ambience">宽阔空间</span></li>
-                  <li role="option" data-clip="strike" aria-selected="false"><b>STRIKE</b><span data-en="2204 / dual delay / hall">2204 / 双延迟 / 音乐厅</span></li>
-                  <li role="option" data-clip="bass-di" aria-selected="false"><b>BASS DI</b><span data-en="Bass / parallel DI">贝斯 / 并联直通</span></li>
+                  <li role="option" data-clip="strike" aria-selected="false"><b>STRIKE</b><span data-en="2204, dual delay, hall">2204、双延迟、音乐厅</span></li>
+                  <li role="option" data-clip="bass-di" aria-selected="false"><b>BASS DI</b><span data-en="Bass with parallel DI">贝斯并联直通</span></li>
                   <li role="option" data-clip="glass" aria-selected="false"><b>GLASS</b><span data-en="Clean chorus">清音合唱</span></li>
                   <li role="option" data-clip="heavy" aria-selected="false"><b>HEAVY</b><span data-en="Heavy distortion">重型失真</span></li>
-                  <li role="option" data-clip="swell" aria-selected="false"><b>SWELL</b><span data-en="Tremolo / long reverb">摇音 / 长混响</span></li>
-                  <li role="option" data-clip="dual" aria-selected="false"><b>DUAL</b><span data-en="Two amps / stereo">双箱头 / 立体声</span></li>
+                  <li role="option" data-clip="swell" aria-selected="false"><b>SWELL</b><span data-en="Tremolo with long reverb">摇音与长混响</span></li>
+                  <li role="option" data-clip="dual" aria-selected="false"><b>DUAL</b><span data-en="Stereo dual amps">立体声双箱头</span></li>
                 </ul>
               </div>
             </div>
@@ -123,7 +127,11 @@
                 <canvas aria-hidden="true"></canvas>
                 <input id="seek" type="range" min="0" max="11" value="0" step="0.1" aria-label="播放进度" data-label="Seek">
               </div>
-              <span class="time"><span id="elapsed">0:00</span> / <span id="duration">0:11</span></span>
+              <span class="time">
+                <span id="elapsed">0:00</span>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+                <span id="duration">0:11</span>
+              </span>
             </div>
             <div class="mix">
               <button type="button" aria-pressed="false" id="dry" aria-label="原声" data-label="Dry input">Dry</button>
@@ -154,7 +162,7 @@
         <p id="home" data-en="Blend two amps and share delay and reverb across both paths. On STRIKE, try Pick dynamics on the Brit 2204 and alternate soft and hard strokes.">两路音箱可以共用延迟和混响。载入 STRIKE，在 Brit 2204 上开启拨弦动态，交替轻拨和重拨，听听音色的变化。</p>
         <div id="packs" hidden>
           <p data-en="Stop monitoring and playback, then choose Presets → Packs → Import ZIP. Filter by instrument or style and click play. Press Tab to compare two tones at matched loudness. Load B applies your choice.">先停止监听和回放，再打开「预设音色 → 音色包 → 导入 ZIP」。按乐器或风格筛选，点播放试听。按 Tab 对比自动匹配响度的两种音色，点「载入 B」应用。</p>
-          <a class="pack-download" href="https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span data-en="99 unofficial Ampero II Stomp recreations · ZIP">Ampero II Stomp 99 个非官方复刻音色 · ZIP</span></a>
+          <a class="pack-download" href="https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span data-en="99 unofficial Ampero II Stomp recreations (ZIP)">Ampero II Stomp 99 个非官方复刻音色（ZIP）</span></a>
         </div>
         <p id="tuner" hidden data-en="Press T to mute the output and tune the dry input. Select Standard, Drop D, DADGAD or Bass and click a string to lock it. Adjust A4 from 430 to 450 Hz.">按 T 静音调弦，调音器直接读取干声。选择标准调弦、Drop D、DADGAD 或贝斯，点击琴弦锁定目标音。A4 可在 430 到 450 Hz 之间调整。</p>
         <p id="region" hidden data-en="Loop a passage and slow it down without changing pitch. Continue practice restores your position and rig. Compare new takes in Versions, then press F2 to play your set in Stage.">按 A 和 B 标记循环段，保持音高放慢练习。用「继续练习」恢复进度和效果链，在「版本」中比较不同录音，按 F2 进入舞台模式。</p>
@@ -174,9 +182,11 @@
       <div class="wrap setup">
         <div>
           <h2 id="start-title" data-en="Quick start">快速开始</h2>
-          <p><a href="https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0" data-en="RiffLumen 0.4.0 for Apple Silicon">Apple Silicon 正式版 0.4.0</a><span data-en=" · Back up your library before upgrading. Open the DMG and drag RiffLumen to Applications."> · 升级前请先备份资源库。打开 DMG，将 RiffLumen 拖到「应用程序」。</span></p>
+          <h3><a href="https://github.com/powerfooI/RiffLumen/releases/tag/v0.4.0" data-en="RiffLumen 0.4.0 for Apple Silicon">Apple Silicon 正式版 0.4.0</a></h3>
+          <p data-en="Back up your library before upgrading. Open the DMG and drag RiffLumen to Applications.">升级前请先备份资源库。打开 DMG，将 RiffLumen 拖到「应用程序」。</p>
           <p data-en="Plug in your interface and turn down your listening volume. Select IN and OUT, choose CLEAN and press Space to start monitoring.">接好声卡，调低耳机或音箱音量。选好 IN 和 OUT，载入 CLEAN 预设，按空格键开始监听。</p>
-          <p><a class="pack-download" href="https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip" data-en="Optional preset pack (ZIP)">可选音色包（ZIP）</a><span data-en=" · 99 unofficial Ampero II Stomp recreations using RiffLumen effects. Import the ZIP directly in Presets → Packs. This project is independent of Hotone."> · 99 个用 RiffLumen 效果器业余复刻的 Ampero II Stomp 音色。无需解压，在「预设音色 → 音色包」直接导入。本项目与 Hotone 无隶属关系。</span></p>
+          <h3><a class="pack-download" href="https://github.com/powerfooI/RiffLumen/releases/download/v0.4.0/RiffLumen-Ampero-II-Stomp-99-Unofficial-v0.4.0.zip" data-en="Optional preset pack (ZIP)">可选音色包（ZIP）</a></h3>
+          <p data-en="99 unofficial Ampero II Stomp recreations using RiffLumen effects. Import the ZIP directly in Presets → Packs. This project is independent of Hotone.">99 个用 RiffLumen 效果器业余复刻的 Ampero II Stomp 音色。无需解压，在「预设音色 → 音色包」直接导入。本项目与 Hotone 无隶属关系。</p>
           <a class="guide" href="https://github.com/powerfooI/RiffLumen/blob/v0.4.0/docs/desktop-guide.zh-CN.md"><span data-en="Read the setup guide">查看图文指南</span><svg class="arrow" aria-hidden="true"><use href="#external"/></svg></a>
         </div>
         <div class="source">
