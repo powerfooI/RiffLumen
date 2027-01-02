@@ -129,6 +129,34 @@ fn remove_requires_confirmation_preserves_the_pair_and_rejects_outside_paths() -
     Ok(())
 }
 
+#[test]
+fn recording_info_matches_both_channels_but_not_nested_copies() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path();
+    fs::write(
+        home.join("studio-v1.json"),
+        r#"{"takes":{"1-dry.wav":{"backing":"tracks/Intro.wav"},"2-dry.wav":{}}}"#,
+    )?;
+    let r = open(home);
+    for filename in ["1-dry.wav", "1-wet.wav"] {
+        let path = home.join("takes").join(filename);
+        assert_eq!(
+            r.recording_info(&path).unwrap().backing.as_deref(),
+            Some(Path::new("tracks/Intro.wav"))
+        );
+        assert!(r
+            .recording_info(&home.join("takes/other").join(filename))
+            .is_none());
+    }
+    assert!(r
+        .recording_info(&home.join("takes/2-dry.wav"))
+        .unwrap()
+        .backing
+        .is_none());
+    assert!(r.recording_info(&home.join("takes/unknown.wav")).is_none());
+    Ok(())
+}
+
 #[cfg(feature = "profiling")]
 #[test]
 fn four_tracks_preview_compare_export_and_reopen_project() -> Result<()> {
@@ -211,6 +239,10 @@ fn four_tracks_preview_compare_export_and_reopen_project() -> Result<()> {
     let mut r = open(tmp.path());
     assert!(r.hub.prefs.layers);
     assert!(r.hub.take(&dry).unwrap().star);
+    assert_eq!(
+        r.recording_info(&dry).unwrap().backing.as_ref(),
+        Some(&path)
+    );
     assert_eq!(r.hub.title(&dry), "Chorus 2");
     r.act(Action::Hub(Cmd::Recall(0)))?;
     settle(&mut r)?;
@@ -344,7 +376,7 @@ fn reamp_preserves_guides_source_and_tail_across_versions() -> Result<()> {
     assert_eq!(fs::read(wet)?, untouched);
     assert_ne!(fs::read(wet_path(&v)?)?, untouched);
     assert!(r.hub.layered);
-    assert!(r.hub.title(&v).contains("SPACE"));
+    assert_eq!(r.hub.title(&v), format!("{} (SPACE)", r.hub.title(&dry)));
     let duration = |p: &std::path::Path| -> Result<f32> { Ok(Track::load(p, false)?.duration()) };
     assert!(duration(&v)? > duration(&dry)?);
     assert_eq!(duration(&v)?, duration(&wet_path(&v)?)?);

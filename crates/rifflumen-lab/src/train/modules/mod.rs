@@ -486,7 +486,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     } = assembly;
     let serial_esr = if let Some(check) = captures.serial {
         let esr = external_esr(&check.load()?, &stack, 0)?;
-        println!("Serial Drive / Amp / Cab | independent ESR {esr:.6}");
+        println!("Serial Drive → Amp → Cab    independent ESR {esr:.6}");
         Some(esr)
     } else {
         None
@@ -522,7 +522,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         flags.extend(
             review_flags(pick, true)
                 .into_iter()
-                .map(|f| format!("Picking / {f}")),
+                .map(|f| format!("Picking    {f}")),
         );
     }
     serde_json::to_writer_pretty(

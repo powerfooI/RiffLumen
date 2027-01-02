@@ -15,7 +15,7 @@ pub(super) fn bypass(dry: &[Frame], data: &[f32], fixed: Option<f32>) -> Result<
         ""
     };
     eprintln!(
-        "Bypass | {} {offset:+.3} frames | correlation raw {:.6} / aligned {:.6} | gain {:.5} | SNR {bound}{:.1} dB",
+        "Bypass    {} {offset:+.3} frames    raw correlation {:.6}    aligned correlation {:.6}    gain {:.5}    SNR {bound}{:.1} dB",
         raw.latency_frames, raw.correlation, aligned.correlation, aligned.coherent_gain, raw.snr_db
     );
     Ok((BypassTest { raw, aligned }, offset))

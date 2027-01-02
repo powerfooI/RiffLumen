@@ -2,7 +2,7 @@
 
 # RiffLumen Desktop User Guide
 
-**English** / [简体中文](desktop-guide.zh-CN.md) / macOS / GPUI / 0.4.0
+**English** &emsp; [简体中文](desktop-guide.zh-CN.md) &emsp; macOS &emsp; GPUI &emsp; 0.4.0
 
 Start with chapters 01–08 to connect, tune and save your first sound. For a second guitar, see chapters 09–10. For missing sound, go to chapter 22.
 
@@ -53,7 +53,7 @@ _Captured in the macOS desktop app. Instrument profiles are shown offline. Other
 
 1. Connect the interface to your Mac. Plug the instrument into its instrument input and note the socket number. Choose **INST** or **Hi-Z** if available. Turn up the volume on the instrument.
 2. Plug headphones into the interface. For powered monitors, connect the left and right main outputs. Start with one listening setup so you can trace the signal.
-3. Turn **Direct Monitor** off on the interface. If it has an Input / Playback blend, turn it toward **Playback / USB**. This lets you hear the sound coming back from the Mac.
+3. Turn **Direct Monitor** off on the interface. If it has an input and playback blend, turn it toward **Playback** or **USB**. This lets you hear the sound coming back from the Mac.
 4. Open **RiffLumen.app** in Finder. Allow microphone access when macOS asks. Audio interfaces use this permission too.
 
 ### If you have the source code
@@ -88,7 +88,7 @@ _The pedalboard with STRIKE loaded. Start monitoring at the top right and adjust
 | Signal chain | Each card is an effect. Select the card to see its controls below. Click the small light at the top right of the card to switch it on or off. |
 | Footer | Check LIVE at the left, meters in the middle and Master at the right. Press **F4** for studio settings and instrument profiles. |
 
-The preset name, Undo and Save appear above the signal chain while you edit a sound. Tuner, Studio and Practice hide that bar. To check your recording tone, start monitoring and look under Recorder in Practice. During blind listening, the library also hides the selection highlight.
+The preset name, Undo and Save appear above the signal chain while you edit a sound. Tuner, Studio and Practice hide that bar. To check your recording tone, start monitoring and look above the Record button in Practice. During blind listening, the library also hides the selection highlight.
 
 > **Back to the board**　Press Esc to close menus and panels one at a time. The app can restore your previous sound. Monitoring always starts off.
 
@@ -277,7 +277,7 @@ _The blue and purple markers enclose the passage. Speed is 60% and Pitch stays a
 
 **Remember a passage**　Set A and B and click **＋ 1** to save the loop, speed and pitch. Each backing file path has three slots. Click the number to cue the passage or × to remove the bookmark.
 
-**Build speed**　Loop at least half a second below 100% speed. Click **＋5% / 3 loops** to cue A. Every three passes adds five percentage points until you reach 100%. Seeking, changing speed or loop points, recording or leaving Practice ends automatic acceleration.
+**Build speed**　Loop at least half a second below 100% speed. Click **＋5% every 3 loops** to cue A. Every three passes adds five percentage points until you reach 100%. Seeking, changing speed or loop points, recording or leaving Practice ends automatic acceleration.
 
 **Continue practice**　Choose **Practice → Projects** or use the card on the next launch. The backing, playhead, loop, tempo, speed, pitch and board come back paused. **Latest take** opens the mixer. **Relink** locates a moved backing. **Dismiss** removes the card and keeps your named project.
 
@@ -290,11 +290,11 @@ _The blue and purple markers enclose the passage. Speed is 60% and Pitch stays a
 _Takes lists the dry and wet versions of one performance. Playing a dry file changes the top control to Reamp._
 
 1. Stay LIVE and pause any playback. Press **R** or click **Record** at the lower right in Practice. When the red REC appears, play four bars. Press **R** again to finish. Stopping monitoring also ends recording.
-2. Click **Takes** on the right. You get two WAVs with the same number. **-wet.wav** is the stereo result with effects. Click to hear the recorded tone. **-dry.wav** is the unprocessed mono instrument.
-3. Choose the dry file or press **Y** in Practice to load the last dry take recorded this session. Press Return if paused. Switch between CLEAN and STRIKE while listening to the same performance through each chain.
+2. Open **Recordings** (**Takes** in narrow windows). Each row shows the linked backing track, local date and time, and duration. Hover for full names and seconds. **File** marks a modification time when the recording time is unknown. Click the play icon to hear the recorded tone, or the dry input if that’s the only file.
+3. Click a take name or arrow to reveal **Dry**, **Wet**, **Reamp** and **Mix**. Choose **Reamp** or press **Y** to play the last dry take recorded this session through the current rig. Press Return if paused. Switch between CLEAN and STRIKE while listening to the same performance through each chain.
 4. Dry playback replaces the live instrument. To play again, pause with Return in Practice and pluck a string. Use **Refresh** if the file list is out of date.
 
-> **Where is the backing track?**　The two files capture the instrument. They exclude the click, backing track and monitor volume. Share `-wet.wav` from `takes` for the processed performance. Choose **4 tracks** before recording to include separate backing and rhythm tracks in the mixer.
+> **Where is the backing track?**　**Guitar only** remembers the backing name and saves the dry input and processed guitar as two separate files. Share `-wet.wav` from `takes` for the processed performance. Before recording, click the mode beside **Record** and choose **4 tracks** to include separate backing and rhythm tracks in the mixer.
 
 **Reamp offline**　Choose your new tone, open **Practice → Recordings → Mix** and click **Render new take**. Monitoring can stay off. Rendering uses the recording’s sample rate, global locks and instrument EQ. Master, bypass and A/B compensation are excluded. Press Esc during rendering to cancel.
 
@@ -383,9 +383,9 @@ _Clean, Rhythm and Lead share one set of effects. The colored segments indicate 
 A **preset** defines the effects. A **scene** recalls settings and switches for those effects. You can cover a verse, chorus and solo with one preset.
 
 1. Load CLEAN and choose **••• → Scenes** beside Save copy or press **V**. When all three slots are empty, choose **Create trio** or press **D**.
-2. On this page use **1 / 2 / 3** to hear Clean, Rhythm and Lead. Clean bypasses drive and time effects. Rhythm keeps the current settings. Lead enables existing time effects. A locked input overrides scene trim.
+2. On this page use **1**, **2** and **3** to hear Clean, Rhythm and Lead. Clean bypasses drive and time effects. Rhythm keeps the current settings. Lead enables existing time effects. A locked input overrides scene trim.
 3. To give the solo more echo, recall scene 3. Press **V** to return to the board and raise Twin Echo’s Mix. Press **V** again. Select slot 3 with the arrows, press **W** and confirm the replacement. Save the **entire preset**.
-4. During a song, recall scenes with **F10 / F11 / F12**. In Scenes, **P** toggles **Effect trails** so an outgoing delay or reverb can decay naturally. Comparison keeps both sounds isolated.
+4. During a song, recall scenes with **F10**, **F11** or **F12**. In Scenes, **P** toggles **Effect trails** so an outgoing delay or reverb can decay naturally. Comparison keeps both sounds isolated.
 
 > **Recall or store**　Clicking an occupied scene recalls it. To store an edit, use the arrows and W. All scenes share the routing structure, external files and MIDI assignments.
 
@@ -401,12 +401,12 @@ A **setlist** holds snapshots of complete sounds, including scenes and unsaved a
 
 1. Select **CLEAN** in the Library. Choose **••• → Setlist** beside Save copy or press **D** on the board. Choose **Add current** or press **W**. The first entry appears.
 2. Load **CRUNCH** from the Library and add it. Repeat for **LEAD**. You should see three entries and a summary of the selected A, B and POST paths.
-3. Click a row or use the up and down arrows to inspect it. Choose **Up / Down** or use left and right to reorder it. Selection and reordering let you keep playing the current sound.
+3. Click a row or use the up and down arrows to inspect it. Choose **Up** or **Down** or use left and right to reorder it. Selection and reordering let you keep playing the current sound.
 4. Press Return or click **Load** to recall the snapshot. Page Up and Page Down move through the sequence and wrap at the ends. Delete asks for confirmation and only removes the entry.
 
 > **After editing a source preset**　An older snapshot retains its sound. Add the updated sound, move it into position and remove the old entry. The session stores up to 24 entries or 1 MiB. Keep referenced models and IRs available.
 
-**Stage**　Press **F2** to open Stage, then **F** for full screen. Press **1–3** to recall stored scenes or tap a pedal to toggle it. Use **← / →** or unassigned MIDI CC 93 / 94 to step through the setlist. **K** toggles the click. Use **H** to tap the tempo. Press **T** to tune silently, then **T** again to return.
+**Stage**　Press **F2** to open Stage, then **F** for full screen. Press **1–3** to recall stored scenes or tap a pedal to toggle it. Use **←** or **→** or unassigned MIDI CC 93 and 94 to step through the setlist. **K** toggles the click. Use **H** to tap the tempo. Press **T** to tune silently, then **T** again to return.
 
 [Back to contents](#contents)
 
@@ -446,11 +446,11 @@ _Select a target on the left. Set its CC number and pedal travel on the right. Y
 **MIDI sends control messages.** Leave your instrument connected to the audio interface. A CC message carries a control number and a value. Skip this chapter if you have no controller.
 
 1. Connect the controller. Choose **••• → MIDI** beside Looper or press **F5**. Click the refresh arrow and choose the port under MIDI input. The app listens on all channels.
-2. Try a footswitch first. Select Twin Echo → **Effect on / off**. Press **Z** to learn and operate the switch. Look for a CC number. Press and release the switch, checking the pedal light. Esc cancels learning.
+2. Try a footswitch first. Select Twin Echo → **Effect switch**. Press **Z** to learn and operate the switch. Look for a CC number. Press and release the switch, checking the pedal light. Esc cancels learning.
 3. For an expression pedal choose **Mix** and learn its control. Set the **Current value** slider to the lower end and click **Heel**. Set the upper end and click **Toe**. Test the travel and save the preset.
 4. **Set CC…** accepts numbers from 0 to 119. **Unassign** removes a mapping. If nothing happens, confirm the port, close dialogs and check that the controller sends CC messages.
 
-> **Numbers to remember**　64 is the press threshold. When unassigned, CC 90 / 91 / 92 record, stop and undo in Looper. CC 93 / 94 step through Setlist. Raw Program Change numbers 0–9 recall factory sounds and 10–13 recall U01–U04.
+> **Numbers to remember**　64 is the press threshold. When unassigned, CC 90, 91 and 92 record, stop and undo in Looper. CC 93 and 94 step through Setlist. Raw Program Change numbers 0–9 recall factory sounds and 10–13 recall U01–U04.
 
 [Back to contents](#contents)
 
@@ -484,19 +484,19 @@ _Select a target on the left. Set its CC number and pedal travel on the right. Y
 
 | Page | Controls |
 | --- | --- |
-| Board | Space monitor&emsp;M mute&emsp;B bypass&emsp;T tuner&emsp;− / + Master |
+| Board | Space monitor&emsp;M mute&emsp;B bypass&emsp;T tuner&emsp;− and + Master |
 | Editing | Return toggle&emsp;⌘D duplicate&emsp;Delete remove&emsp;⌘Z undo&emsp;⇧⌘Z redo |
 | Library | ⌘F search&emsp;⌘S save copy&emsp;⇧⌘S save as&emsp;⌘P plug-in slots |
-| Practice J | L open&emsp;Return play / pause&emsp;A / B mark&emsp;O loop&emsp;C clear&emsp;K click |
-| Recorder | R start / finish&emsp;Y in Practice reamps the last take |
-| Looper U | Return record / play / overdub&emsp;P stop&emsp;W export&emsp;D drums&emsp;Y undo layer |
+| Practice J | L open&emsp;Return play or pause&emsp;A mark start&emsp;B mark end&emsp;O loop&emsp;C clear&emsp;K click |
+| Recorder | R start or finish&emsp;Y in Practice reamps the last take |
+| Looper U | Return record, play or overdub&emsp;P stop&emsp;W export&emsp;D drums&emsp;Y undo layer |
 | Studio | F4 locks, instruments and audio format&emsp;F9 meters&emsp;G measure |
 | Sounds and stage | A compare on board&emsp;W routing&emsp;V scenes&emsp;D setlist&emsp;F5 MIDI |
 
 ### Choose a starting sound
 
-- **CLEAN / GLASS** for clear attacks. Try **CRUNCH / STRIKE / HEAVY** for different kinds of grit.
-- **LEAD** for melody, **SPACE / SWELL** for long tails and **BASS DI / DUAL** for parallel paths.
+- **CLEAN** and **GLASS** for clear attacks. Try **CRUNCH**, **STRIKE** and **HEAVY** for different kinds of grit.
+- **LEAD** for melody, **SPACE** and **SWELL** for long tails and **BASS DI** and **DUAL** for parallel paths.
 
 ### Your first ten minutes
 

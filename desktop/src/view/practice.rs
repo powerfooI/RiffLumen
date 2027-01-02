@@ -202,7 +202,7 @@ impl Studio {
             let selected = slot.is_some() && slot == active;
             let title = if let Some(p) = slot {
                 format!(
-                    "{}   {} – {}   ·   {}%   {:+} st",
+                    "{}   {} – {}\n{}%   {:+} st",
                     r.text("Recall", "载入"),
                     timeline::clock(p.region.0),
                     timeline::clock(p.region.1),
@@ -255,7 +255,7 @@ impl Studio {
         bar.child(div().flex_1()).child(
             action_button(
                 "ladder",
-                r.text("＋5% / 3 loops", "每 3 遍提速 5%"),
+                r.text("＋5% every 3 loops", "每 3 遍提速 5%"),
                 if on { GOLD } else { DIM },
                 Action::Hub(Command::Ladder),
                 on || r.can_accelerate(),
@@ -286,7 +286,7 @@ impl Studio {
             ),
             Beats => (
                 "beats",
-                r.text("Beats / bar", "每小节拍数"),
+                r.text("Beats per bar", "每小节拍数"),
                 v.to_string(),
                 4,
                 GOLD,
@@ -435,9 +435,9 @@ impl Studio {
                 .to_owned()
         } else if let Some(path) = take {
             if files::dry(path) {
-                r.text("Dry recording  /  No effects", "原始干声  /  无效果")
+                r.text("Dry recording (no effects)", "原始干声（无效果）")
             } else {
-                r.text("Wet recording  /  As recorded", "录制湿声  /  录制时的音色")
+                r.text("Wet recording (original tone)", "录制湿声（录制时的音色）")
             }
             .to_owned()
         } else {

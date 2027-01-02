@@ -260,20 +260,25 @@ impl Studio {
                     .sample_rate
                     .map(|n| format!("{n:.0} Hz"))
                     .unwrap_or_else(|| "—".into());
-                let detail = format!(
-                    "{}  |  {}  |  {}  |  IN {} / OUT {} dBu  |  RMS {} dBFS",
-                    info.architecture,
-                    rate,
-                    info.kind(),
-                    db(md.and_then(|m| m.input_level_dbu)),
-                    db(md.and_then(|m| m.output_level_dbu)),
-                    db(md.and_then(|m| m.loudness))
-                );
+                let tint = if mismatch { RED } else { MINT };
+                let level = |title, value, unit: &str| {
+                    row().gap_1().child(label(title, 12., DIM)).child(mono(
+                        format!("{} {unit}", db(value)),
+                        12.,
+                        tint,
+                    ))
+                };
+                let detail = row()
+                    .gap_3()
+                    .flex_wrap()
+                    .child(mono(info.architecture.clone(), 12., tint))
+                    .child(mono(rate, 12., tint))
+                    .child(mono(info.kind(), 12., tint))
+                    .child(level("IN", md.and_then(|m| m.input_level_dbu), "dBu"))
+                    .child(level("OUT", md.and_then(|m| m.output_level_dbu), "dBu"))
+                    .child(level("RMS", md.and_then(|m| m.loudness), "dBFS"));
                 let description = format!("{}   {}", info.description(), r.tags());
-                v.child(
-                    ui::name(detail, 12., if mismatch { RED } else { MINT }).font_family(MONO_FONT),
-                )
-                .child(
+                v.child(detail).child(
                     ui::name(description.clone(), 12., DIM)
                         .id("asset-description")
                         .when(self.show_hints(), |v| v.tooltip(ui::tooltip(description))),

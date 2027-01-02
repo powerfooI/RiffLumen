@@ -52,7 +52,7 @@ fn choice(lang: Language, kind: Kind, index: usize, raw: &std::ffi::OsStr) -> Re
         .iter()
         .position(|s| s.eq_ignore_ascii_case(&raw.to_string_lossy()))
         .map(|n| n as i16)
-        .ok_or_else(|| lang.invalid_choice(kind.name(), options.join(" / ")).into())
+        .ok_or_else(|| lang.invalid_choice(kind.name(), options.join(", ")).into())
 }
 
 fn run() -> Result<()> {
@@ -110,7 +110,7 @@ fn run() -> Result<()> {
                             }
                         })
                         .collect::<Vec<_>>()
-                        .join("  /  ");
+                        .join("    ");
                     println!("{:16} {params}", kind.name());
                 }
                 return Ok(());

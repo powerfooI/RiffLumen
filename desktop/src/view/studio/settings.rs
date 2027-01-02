@@ -14,15 +14,18 @@ impl Studio {
             .gap_2()
             .flex_shrink_0()
             .child(
-                group(
+                group_with_detail(
                     Icon::Wave,
                     r.text("Audio", "音频"),
-                    format!(
-                        "{} Hz   /   {} {}   /   {delay}",
-                        format.rate,
-                        format.size,
-                        r.text("frames", "帧")
-                    ),
+                    row()
+                        .gap_4()
+                        .child(self.audio_format(format, 12., SILVER))
+                        .child(
+                            row()
+                                .gap_1p5()
+                                .child(label(r.text("Latency", "延迟"), 12., DIM))
+                                .child(label(delay, 12., SILVER)),
+                        ),
                     MINT,
                 )
                 .child(button(
@@ -320,7 +323,7 @@ impl Studio {
                 },
                 |d| {
                     format!(
-                        "{}   /   {} {}   /   {} Hz",
+                        "{}    {} {}    {} Hz",
                         monitor::channel_label(input, sel.channel, d.channels),
                         d.channels,
                         r.text("channels", "通道"),
@@ -373,7 +376,7 @@ impl Studio {
                     .into()
                 } else if let Some(g) = report.input_db() {
                     format!(
-                        "{:.1} dBFS   /   {} {g:+} dB",
+                        "{:.1} dBFS    {} {g:+} dB",
                         report.dry_peak,
                         r.text("Suggested trim", "建议增益")
                     )
@@ -382,7 +385,7 @@ impl Studio {
                     .filter(|&ch| ch as usize != s.input().channel + 1 && report.dry_peak < -50.)
                 {
                     format!(
-                        "{} CH {channel:02}  /  {}",
+                        "{} CH {channel:02}    {}",
                         r.text("Signal on", "检测到信号"),
                         r.text("Check your input channel", "请核对输入通道")
                     )
@@ -439,10 +442,10 @@ impl Studio {
                     ))
                     .child(div().flex_1())
                     .when_some(r.recommended_format(), |v,f|v.child(ui::name(
-                        format!("{}  {} Hz / {}", r.text("Suggested", "推荐"), f.rate, f.size),12.,DIM)))
+                        format!("{}  {} Hz    {} {}", r.text("Suggested", "推荐"), f.rate, f.size, r.text("fr", "帧")),12.,DIM)))
                     .child(button(
                         "audio-format",
-                        format!("{} Hz  /  {}", s.format().rate, s.format().size),
+                        format!("{} Hz    {} {}", s.format().rate, s.format().size, r.text("fr", "帧")),
                         DIM,
                         Action::Audio,
                         cx,
@@ -586,11 +589,12 @@ impl Studio {
             "将发出三次短脉冲。再次开启监听前务必拔掉回路线。",
         );
         let route = format!(
-            "OUT {:02}   →   LINE IN {:02}    /    {} Hz    /    {}",
+            "OUT {:02}   →   LINE IN {:02}      {} Hz    {} {}",
             s.output().channel * 2 + 1,
             s.input().channel + 1,
             s.format().rate,
-            s.format().size
+            s.format().size,
+            r.text("frames", "帧")
         );
         col()
             .gap_3()

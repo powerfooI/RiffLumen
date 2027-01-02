@@ -61,7 +61,7 @@ impl Bypass {
         }
         Err(format!(
             "{} | peak {:.1} dBFS | gain {:.1} dB | level shortfall {:.1} dB | SNR shortfall {:.1} dB",
-            self.flags.join(" / "), self.peak_dbfs, self.gain_db, self.level_shortfall_db, self.snr_shortfall_db,
+            self.flags.join(", "), self.peak_dbfs, self.gain_db, self.level_shortfall_db, self.snr_shortfall_db,
         ).into())
     }
 }

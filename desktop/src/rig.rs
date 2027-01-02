@@ -37,6 +37,7 @@ use rifflumen::{
 pub use slots::ProgramSlot;
 pub use stage::Cue;
 use std::{path::PathBuf, time::Instant};
+pub(crate) use studio::Project;
 pub use studio::{Command, Hub, Panel, Sound};
 
 pub const FORMAT: Format = Format {

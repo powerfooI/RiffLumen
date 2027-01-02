@@ -4104,6 +4104,7 @@ dependencies = [
  "coremidi",
  "futures-lite 2.7.0",
  "gpui",
+ "hound",
  "libc",
  "rifflumen",
  "rifflumen-ui",

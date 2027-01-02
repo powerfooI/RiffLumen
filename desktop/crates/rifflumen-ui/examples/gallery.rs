@@ -116,8 +116,7 @@ impl Gallery {
             .border_color(rgb(EDGE))
             .child(logo())
             .child(strong("RiffLumen", 21., FG))
-            .child(label("/", 20., SOFT))
-            .child(strong(self.text("Component gallery", "组件预览"), 18., FG))
+            .child(label(self.text("Component gallery", "组件预览"), 18., DIM))
             .child(div().flex_1())
             .child(div().size(px(10.)).bg(rgb(self.accent())).rounded_full())
             .child(
@@ -342,11 +341,16 @@ impl Gallery {
         panel()
             .h(px(242.))
             .justify_between()
-            .child(heading(self.text("Waveform", "波形")).child(mono(
-                format!("{:.2}  /  8.00 s", f32::from(pos) * 0.08),
-                12.,
-                DIM,
-            )))
+            .child(
+                heading(self.text("Waveform", "波形"))
+                    .child(mono(format!("{:.2} s", f32::from(pos) * 0.08), 12., FG))
+                    .child(
+                        row()
+                            .gap_1()
+                            .child(Icon::Clock.draw(DIM))
+                            .child(mono("8.00 s", 12., DIM)),
+                    ),
+            )
             .child(waveform(
                 self.peaks.clone(),
                 f32::from(pos) / 100.,
@@ -568,7 +572,7 @@ impl Render for Gallery {
                             )),
                     )
                     .child(mono(
-                        concat!("rifflumen-ui   /   ", env!("CARGO_PKG_VERSION")),
+                        concat!("rifflumen-ui  v", env!("CARGO_PKG_VERSION")),
                         12.,
                         SOFT,
                     )),

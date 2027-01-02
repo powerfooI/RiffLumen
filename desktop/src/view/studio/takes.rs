@@ -25,7 +25,7 @@ impl Studio {
             (r.text("Backing", "伴奏"), r.text("Music", "伴奏音轨"), BLUE),
             (
                 r.text("Rhythm", "节拍"),
-                r.text("Click / drums", "节拍器 / 鼓机"),
+                r.text("Click or drums", "节拍器或鼓机"),
                 LILAC,
             ),
         ]
@@ -289,7 +289,7 @@ impl Studio {
                 group(
                     Icon::Wave,
                     &format!(
-                        "{}   ·   {}",
+                        "{} ({})",
                         r.text("Reamp", "离线换音色"),
                         r.session.board().name
                     ),
@@ -303,7 +303,7 @@ impl Studio {
                 .child(action_button(
                     "reamp-version",
                     if r.rendering() {
-                        format!("{}%   ·   Esc", h.rendered)
+                        format!("{}%  (Esc)", h.rendered)
                     } else {
                         r.text("Render new take", "生成新版本").to_owned()
                     },
@@ -317,7 +317,7 @@ impl Studio {
             .child(export)
             .when_some(h.exported.as_ref(), |v, p| {
                 let folder = format!(
-                    "Exports / {}",
+                    "Exports/{}",
                     p.file_name().unwrap_or_default().to_string_lossy()
                 );
                 v.child(
@@ -335,6 +335,55 @@ impl Studio {
             })
     }
 
+    fn project_details(&self, p: &crate::rig::Project, tone_id: impl Into<gpui::ElementId>) -> Div {
+        let r = &self.rig;
+        let time = |s: f32| format!("{:02}:{:02}", s as u32 / 60, s as u32 % 60);
+        let (a, b) = p.region;
+        let (position, range) = if b > a {
+            (
+                r.text("Passage", "片段"),
+                format!("{} – {}", time(a), time(b)),
+            )
+        } else {
+            (r.text("Position", "位置"), time(p.cue))
+        };
+        // Align the readouts across cards, leaving the remaining width to the tone name.
+        let field = |title, value: String, width| {
+            row()
+                .gap_1p5()
+                .min_w(px(width))
+                .flex_shrink_0()
+                .child(label(title, 12., DIM))
+                .child(label(value, 14., FG))
+        };
+        row()
+            .gap_5()
+            .child(field(position, range, 148.))
+            .child(field(r.text("Speed", "变速"), format!("{}%", p.speed), 84.))
+            .child(field(
+                r.text("Pitch", "移调"),
+                format!("{:+} {}", p.pitch, r.text("st", "半音")),
+                88.,
+            ))
+            .child(field(
+                r.text("Tempo", "节拍"),
+                format!("{} BPM", p.tempo),
+                104.,
+            ))
+            .child(
+                row()
+                    .gap_1p5()
+                    .min_w_0()
+                    .flex_1()
+                    .child(label(r.text("Tone", "音色"), 12., DIM))
+                    .child(
+                        ui::name(p.board.name.clone(), 14., FG)
+                            .id(tone_id)
+                            .tooltip(ui::tooltip(p.board.name.clone())),
+                    ),
+            )
+    }
+
     pub(super) fn project_list(&self, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let h = &r.hub;
@@ -344,7 +393,7 @@ impl Studio {
             .unwrap_or(r.text("New session", "当前练习"));
         let guide = if r.session.transport().path().is_some() {
             format!(
-                "{}  ·  {}",
+                "{}  {}",
                 r.text("Current tone", "当前音色"),
                 r.session.board().name
             )
@@ -384,24 +433,13 @@ impl Studio {
         let mut list = col().gap_2().flex_shrink_0();
         if let Some(p) = &h.prefs.resume {
             let count = h.resume_takes().count();
-            let time = |s: f32| format!("{:02}:{:02}", s as u32 / 60, s as u32 % 60);
-            let (a, b) = p.region;
-            let range = if b > a {
-                format!("{} – {}", time(a), time(b))
-            } else {
-                time(p.cue)
-            };
             let name = p.linked_project.as_ref().unwrap_or(&p.name);
-            let details = format!(
-                "{}    ·    {}%    ·    {:+} st    ·    {} BPM    ·    {}",
-                range, p.speed, p.pitch, p.tempo, p.board.name
-            );
             list = list.child(
                 col()
                     .bg(rgb(SURFACE))
                     .rounded_lg()
                     .p_4()
-                    .gap_3()
+                    .gap_2()
                     .child(
                         row()
                             .gap_2()
@@ -418,7 +456,7 @@ impl Studio {
                             )),
                     )
                     .child(ui::name(name.clone(), 22., FG))
-                    .child(ui::name(details, 14., SILVER))
+                    .child(self.project_details(p, "resume-tone"))
                     .child(
                         row()
                             .gap_2()
@@ -445,7 +483,7 @@ impl Studio {
                             .when(count > 0, |bar| {
                                 bar.child(action_button(
                                     "latest-take",
-                                    format!("{}  ·  {}", r.text("Latest take", "最近录音"), count),
+                                    format!("{} ({count})", r.text("Latest take", "最近录音")),
                                     BLUE,
                                     Action::Hub(LastTake),
                                     idle,
@@ -461,8 +499,6 @@ impl Studio {
             let active = h.project == Some(i);
             let mut actions = row()
                 .gap_2()
-                .px_3()
-                .pb_3()
                 .child(
                     ui::button(
                         ("relink-project", i),
@@ -509,28 +545,38 @@ impl Studio {
                     .flex_shrink_0()
                     .rounded_lg()
                     .bg(rgb(SURFACE))
+                    .px_4()
+                    .py_2p5()
+                    .gap_1p5()
                     .child(
-                        group(
-                            Icon::Wave,
-                            &p.name,
-                            format!(
-                                "{file}   /   {}   /   {}%   /   {} BPM   /   {:+} st",
-                                p.board.name, p.speed, p.tempo, p.pitch
-                            ),
-                            if active { GOLD } else { BLUE },
-                        )
-                        .when(active, |v| {
-                            v.child(label(r.text("Active", "当前存档"), 12., GOLD))
-                        })
-                        .child(action_button(
-                            ("open-project", i),
-                            r.text("Recall", "载入"),
-                            BLUE,
-                            Action::Hub(Recall(i)),
-                            idle,
-                            cx,
-                        )),
+                        row()
+                            .gap_3()
+                            .child(ui::emblem(Icon::Wave, if active { GOLD } else { BLUE }))
+                            .child(
+                                col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap_0p5()
+                                    .child(ui::name(p.name.clone(), 14., FG))
+                                    .child(
+                                        ui::name(file.into_owned(), 12., DIM)
+                                            .id(("project-file", i))
+                                            .tooltip(ui::tooltip(p.track.display().to_string())),
+                                    ),
+                            )
+                            .when(active, |v| {
+                                v.child(label(r.text("Active", "当前存档"), 12., GOLD))
+                            })
+                            .child(action_button(
+                                ("open-project", i),
+                                r.text("Recall", "载入"),
+                                BLUE,
+                                Action::Hub(Recall(i)),
+                                idle,
+                                cx,
+                            )),
                     )
+                    .child(self.project_details(p, ("project-tone", i)))
                     .child(actions),
             );
         }

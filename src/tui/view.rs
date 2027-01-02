@@ -312,15 +312,14 @@ impl Screen<'_> {
         let tag = selected.map_or_else(|| "USER".into(), |i| format!("PRESET  {:02}", i + 1));
         let big = h >= 8;
         if big {
+            self.text(x, y, w, &tag, bold(AMBER));
+            let inset = width(&tag) + 3;
             self.text(
-                x,
+                x + inset,
                 y,
-                w,
-                &format!(
-                    "{tag}   /   {} FX{changed}",
-                    p.session.board().pedals().count()
-                ),
-                bold(AMBER),
+                w.saturating_sub(inset),
+                &format!("{} FX{changed}", p.session.board().pedals().count()),
+                DIM,
             );
         }
         let color = if p.session.bypassed() { DIM } else { INK };
@@ -336,7 +335,7 @@ impl Screen<'_> {
                     .pedals()
                     .filter_map(|f| f.file.as_deref().map(|p| label(Some(p))))
                     .collect::<Vec<_>>();
-                self.text(x, line + 1, w, &files.join(" / "), DIM);
+                self.text(x, line + 1, w, &files.join("    "), DIM);
             }
         }
         let bank = if selected.is_some_and(|i| i >= 5) {
@@ -859,7 +858,7 @@ impl Screen<'_> {
                     ("Tab", self.lang.select()),
                     ("[]", self.lang.adjust()),
                     ("Q", self.lang.quit()),
-                    ("+/-", self.lang.volume()),
+                    ("+ −", self.lang.volume()),
                     ("F", self.lang.layout()),
                 ],
             );
@@ -897,31 +896,31 @@ impl Screen<'_> {
         let master = self.lang.master_range(MASTER_LIMIT_DB);
         let rows = [
             ("Space", self.lang.help_monitor()),
-            ("1–0 / F2–5", self.lang.help_presets()),
-            ("X / L / S", self.lang.help_pages()),
-            ("J / T / R", self.lang.help_practice()),
-            ("U / W / D", self.lang.help_stage()),
-            ("Tab / [ ]", self.lang.help_knobs()),
-            ("A / N / H", self.lang.help_compare()),
-            ("V / F10–12", self.lang.scene_help()),
-            ("Ctrl+Z / Y", self.lang.help_history()),
+            ("1–0  F2–5", self.lang.help_presets()),
+            ("X  L  S", self.lang.help_pages()),
+            ("J  T  R", self.lang.help_practice()),
+            ("U  W  D", self.lang.help_stage()),
+            ("Tab  [ ]", self.lang.help_knobs()),
+            ("A  N  H", self.lang.help_compare()),
+            ("V  F10–12", self.lang.scene_help()),
+            ("Ctrl+Z Ctrl+Y", self.lang.help_history()),
             ("Enter", self.lang.help_toggle()),
-            ("B / E / M", self.lang.help_states()),
+            ("B  E  M", self.lang.help_states()),
             ("+ -", master.as_str()),
-            ("↑↓ / ←→", self.lang.help_devices()),
-            ("C / P", self.lang.help_channels()),
-            ("G / F / Q", self.lang.help_tools()),
-            ("? / Esc", self.lang.help_back()),
+            ("↑↓  ←→", self.lang.help_devices()),
+            ("C  P", self.lang.help_channels()),
+            ("G  F  Q", self.lang.help_tools()),
+            ("?  Esc", self.lang.help_back()),
         ];
         let start = y + 1 + h.saturating_sub(17) / 2;
         for (i, (key, desc)) in rows
             .iter()
             .filter(|(key, _)| {
-                h >= 17 || !matches!(*key, "Enter" | "? / Esc" | "Tab / [ ]" | "B / E / M")
+                h >= 17 || !matches!(*key, "Enter" | "?  Esc" | "Tab  [ ]" | "B  E  M")
             })
             .enumerate()
         {
-            self.text(x + 2, start + i as u16, 12, key, bold(AMBER));
+            self.text(x + 1, start + i as u16, 13, key, bold(AMBER));
             self.text(x + 15, start + i as u16, w - 16, desc, INK);
         }
     }
@@ -983,13 +982,7 @@ pub(super) fn draw(buf: &mut Buffer, p: &mut Panel, s: &Settings) -> Rect {
         let left = (w - w.min(62)) / 2 + 1;
         let top = (h - 11) / 2;
         let span = w - 2 * left;
-        screen.text(
-            left,
-            top,
-            span,
-            "RIFFLUMEN    /    F6  EN / 中文",
-            bold(AMBER),
-        );
+        screen.text(left, top, span, "RIFFLUMEN    F6  EN  中文", bold(AMBER));
         screen.text(left, top + 2, span, p.lang.recovery_title(), bold(INK));
         screen.text(left, top + 3, span, p.lang.recovery_note(), DIM);
         for (dy, label, color) in [

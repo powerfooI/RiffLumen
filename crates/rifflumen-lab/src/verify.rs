@@ -238,7 +238,7 @@ fn evaluate(
             changes.join(", ")
         };
         println!("{} | {source} | {status}", case.id);
-        write!(html,"<section><h2>{title} / {source}</h2><p>{} Hz &nbsp; / &nbsp; offset {} samples &nbsp; / &nbsp; {} picks per group &nbsp; / &nbsp; P99 {:.1} → {:.1} µs</p><table><tr><th>Render</th>",format.rate,fixed.offset_frames,fixed.picks_per_group,t0.p99_us,t1.p99_us)?;
+        write!(html,"<section><h2 class=facts>{title}<small>{source}</small></h2><p class=facts><span>{} Hz</span><span>Offset {} samples</span><span>{} picks per group</span><span>P99 {:.1} → {:.1} µs</span></p><table><tr><th>Render</th>",format.rate,fixed.offset_frames,fixed.picks_per_group,t0.p99_us,t1.p99_us)?;
         for label in LABELS {
             write!(html, "<th>{label}</th>")?;
         }

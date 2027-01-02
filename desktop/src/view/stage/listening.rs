@@ -238,13 +238,13 @@ impl Studio {
                 .child(div().h(px(1.)).bg(rgb(LINE)))
                 .child(row_data(
                     r.text("Body", "低频厚度"),
-                    "125 / 250 Hz",
+                    "125, 250 Hz",
                     Some(v.body_delta_db),
                     true,
                 ))
                 .child(row_data(
                     r.text("Presence", "高频清晰度"),
-                    "2 / 4 kHz",
+                    "2, 4 kHz",
                     Some(v.presence_delta_db),
                     true,
                 ))

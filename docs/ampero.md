@@ -22,7 +22,7 @@ STRIKE follows the block order and switch states of factory preset A00-1 “Ampe
 | A4 | Brit 2204 | Gain 50, Presence 60, Master 50, Bass 40, Middle 45, Treble 50 |
 | A5 | V30 4x12 | Volume 50, low and high cuts off |
 | A6 | Volume | 100, before delay and reverb |
-| B1 → POST 1 | Dual Delay | 170 BPM, left/right feedback 30/40, cross-feedback 10 in each direction, low cut 400 Hz, high cut 10 kHz, Mix 10, Level 50 |
+| B1 → POST 1 | Dual Delay | 170 BPM, left feedback 30, right feedback 40, cross-feedback 10 in each direction, low cut 400 Hz, high cut 10 kHz, Mix 10, Level 50 |
 | B2 → POST 2 | Concert | Pre-delay 60 ms, Decay 45, Low Damp 75, Hi Damp 50, Mod 50, Mix 14 |
 
 STRIKE uses the editor's 170 BPM tempo. The left quarter note takes about 353 ms and the right dotted eighth takes about 265 ms. A new standalone Dual Delay still starts at 120 BPM. Changing Dual Delay's Tempo updates both times. The practice metronome has its own tempo. Delay and reverb tails fade out when bypassed.

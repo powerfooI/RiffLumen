@@ -1,19 +1,38 @@
 //! File selection, background catalog scans and the recording strip.
+mod takes;
 use super::*;
-use gpui::{PathPromptOptions, Task};
+use gpui::{ListAlignment, ListState, PathPromptOptions, Task};
 use rifflumen::library::{self, Category};
 use std::path::{Path, PathBuf};
 
-#[derive(Default)]
 pub(super) struct Files {
     pub(super) takes: bool,
     items: Vec<Item>,
     scan: Option<Task<()>>,
+    list: ListState,
+    expanded: Option<usize>,
+    reveal_expanded: bool,
+    recorder_open: bool,
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        Self {
+            takes: false,
+            items: vec![],
+            scan: None,
+            list: ListState::new(0, ListAlignment::Top, px(120.)),
+            expanded: None,
+            reveal_expanded: false,
+            recorder_open: false,
+        }
+    }
 }
 
 struct Item {
     path: PathBuf,
     wet: Option<PathBuf>,
+    info: takes::Info,
 }
 
 pub(super) fn dry(path: &Path) -> bool {
@@ -45,7 +64,12 @@ fn entries(mut paths: Vec<PathBuf>, takes: bool) -> Vec<Item> {
         } else {
             None
         };
-        items.push(Item { path, wet });
+        let info = if takes {
+            takes::Info::read(&path, wet.as_deref(), items.len() + 1)
+        } else {
+            Default::default()
+        };
+        items.push(Item { path, wet, info });
     }
     if takes {
         items.reverse();
@@ -98,7 +122,7 @@ impl Studio {
             files.takes = takes;
             self.scan_audio(cx);
         }
-        // A take tile is a Play command. Opening a backing file while stopped
+        // A take preview is a Play command. Opening a backing file while stopped
         // only cues it. Live playback is already started by poll_track.
         if takes && !self.rig.session.is_monitoring() && !self.rig.session.transport().reamp() {
             if let Err(err) = self.rig.session.playback(Playback::Toggle) {
@@ -182,6 +206,9 @@ impl Studio {
         });
         let files = &mut self.practice.files;
         files.items.clear();
+        files.expanded = None;
+        files.reveal_expanded = false;
+        files.list.reset(0);
         // Replacing the task cancels the previous result when switching tabs.
         files.scan = Some(cx.spawn(async move |this, cx| {
             let result = scan.await;
@@ -194,10 +221,14 @@ impl Studio {
                             studio.rig.hub.interrupted = interrupted;
                         }
                         if takes {
-                            paths.sort_by_key(|item| {
-                                !studio.rig.hub.take(&item.path).is_some_and(|t| t.star)
+                            paths.sort_by_cached_key(|item| {
+                                !studio
+                                    .rig
+                                    .recording_info(&item.path)
+                                    .is_some_and(|t| t.star)
                             });
                         }
+                        files.list.reset(paths.len());
                         files.items = paths;
                     }
                     Err(err) => studio.report(err.as_ref(), cx),
@@ -208,189 +239,24 @@ impl Studio {
         cx.notify();
     }
 
-    fn take_row(&self, idx: usize, item: &Item, cx: &mut Context<Self>) -> Div {
-        let r = &self.rig;
-        let t = r.session.transport();
-        let enabled = !t.decoding() && !r.recording();
-        let original = dry(&item.path).then_some(&item.path);
-        let wet = if original.is_some() {
-            item.wet.as_ref()
-        } else {
-            Some(&item.path)
-        };
-        let stem = item.path.file_stem().unwrap_or_default().to_string_lossy();
-        let title = if stem
-            .split('-')
-            .next()
-            .is_some_and(|s| s.len() == 13 && s.parse::<u64>().is_ok())
-        {
-            format!(
-                "{} {:02}",
-                r.text("Take", "录音"),
-                self.practice.files.items.len() - idx
-            )
-        } else {
-            stem.trim_end_matches("-dry")
-                .trim_end_matches("-wet")
-                .to_string()
-        };
-        let meta = r.hub.take(&item.path);
-        let title = meta
-            .filter(|t| !t.name.is_empty())
-            .map_or(title, |t| t.name.clone());
-        let file = item.path.clone();
-        let mut pair = row().gap_1p5();
-        for (id, path, title, subtitle, tint) in [
-            (
-                "dry",
-                original,
-                r.text("Dry", "原始干声"),
-                r.text("No effects", "无效果"),
-                MINT,
-            ),
-            (
-                "wet",
-                wet,
-                r.text("Wet", "录制湿声"),
-                r.text("As recorded", "录制时的音色"),
-                GOLD,
-            ),
-        ] {
-            let Some(path) = path else { continue };
-            let active = !t.reamp() && t.path() == Some(path);
-            let icon = if active && r.playing() {
-                Icon::Pause
-            } else {
-                Icon::Play
-            };
-            let file = path.clone();
-            pair = pair.child(
-                col()
-                    .id((id, idx))
-                    .min_w_0()
-                    .flex_1()
-                    .h(px(50.))
-                    .gap_0p5()
-                    .rounded_md()
-                    .items_center()
-                    .justify_center()
-                    .bg(rgb(if active {
-                        if id == "dry" {
-                            0x183c34
-                        } else {
-                            WARM
-                        }
-                    } else {
-                        TILE
-                    }))
-                    .border_1()
-                    .border_color(rgb(if active { tint } else { TILE }))
-                    .child(row().gap_1().child(icon.draw(tint)).child(strong(
-                        title,
-                        13.,
-                        if active { tint } else { FG },
-                    )))
-                    .child(label(subtitle, 11., if active { tint } else { DIM }))
-                    .when(!enabled, |v| v.opacity(0.5))
-                    .when(enabled, |v| {
-                        v.cursor_pointer()
-                            .hover(move |s| s.border_color(rgb(tint)))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                if active {
-                                    s.apply(
-                                        Action::PracticeCommand(Jam::Play(Playback::Toggle)),
-                                        cx,
-                                    );
-                                } else {
-                                    s.open_audio(&file, false, cx);
-                                }
-                            }))
-                    }),
-            );
-        }
-        let selected =
-            t.path() == Some(&item.path) || wet.is_some_and(|path| t.path() == Some(path));
-        col().w_full().h(px(139.)).pb_2().child(
-            col()
-                .size_full()
-                .bg(rgb(WELL))
-                .rounded_lg()
-                .p_2()
-                .gap_1p5()
-                .child(
-                    row()
-                        .gap_2()
-                        .child(
-                            ui::name(
-                                title,
-                                12.,
-                                if meta.is_some_and(|t| t.star) {
-                                    GOLD
-                                } else if selected {
-                                    FG
-                                } else {
-                                    DIM
-                                },
-                            )
-                            .min_w_0()
-                            .id(("take-name", idx))
-                            .tooltip(ui::tooltip(
-                                item.path
-                                    .file_name()
-                                    .unwrap_or_default()
-                                    .to_string_lossy()
-                                    .into_owned(),
-                            )),
-                        )
-                        .child(div().flex_1())
-                        .when(original.is_some() && wet.is_some(), |v| {
-                            v.child(
-                                ui::button(
-                                    ("mix-take", idx),
-                                    r.text("Mix", "混音"),
-                                    MINT,
-                                    enabled,
-                                    cx.listener(move |s, _, _, cx| {
-                                        if let Err(e) = s.rig.select_take(file.clone()) {
-                                            s.report(e.as_ref(), cx);
-                                        }
-                                        s.sync(cx);
-                                    }),
-                                )
-                                .h(px(20.))
-                                .px_2(),
-                            )
-                        }),
-                )
-                .child(pair)
-                .when_some(original, |v, path| {
-                    let file = path.clone();
-                    let active = t.reamp() && t.path() == Some(path);
-                    v.child(
-                        ui::button(
-                            ("reamp-take", idx),
-                            Icon::Sliders
-                                .before(r.text("Dry through current rig", "干声通过当前效果链")),
-                            if active { LILAC } else { SILVER },
-                            enabled,
-                            cx.listener(move |s, _, _, cx| s.open_audio(&file, true, cx)),
-                        )
-                        .h(px(30.))
-                        .px_0()
-                        .when(active, |v| v.bg(rgb(0x332c46))),
-                    )
-                }),
-        )
-    }
-
-    fn file_row(&self, idx: usize, cx: &mut Context<Self>) -> Div {
+    fn file_row(&mut self, idx: usize, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let files = &self.practice.files;
         let Some(item) = files.items.get(idx) else {
             return div();
         };
         if files.takes {
-            return self.take_row(idx, item, cx);
+            let row = self.take_row(idx, item, cx);
+            if files.expanded == Some(idx) && files.reveal_expanded {
+                // Request once with the measured height. Keep scrolling freely afterwards.
+                self.practice.files.reveal_expanded = false;
+                return row.on_children_prepainted(|children, window, _| {
+                    if let Some(&bounds) = children.first() {
+                        window.request_autoscroll(bounds);
+                    }
+                });
+            }
+            return row;
         }
         let path = &item.path;
         let t = r.session.transport();
@@ -438,13 +304,18 @@ impl Studio {
         let r = &self.rig;
         let files = &self.practice.files;
         let takes = files.takes;
-        let t = r.session.transport();
-        let live = r.session.is_monitoring();
-        let recording = r.recording();
         let mut tabs = ui::segments();
         for (tab, id, title) in [
-            (false, "tracks", r.text("Backing", "伴奏库")),
-            (true, "takes", r.text("Recordings", "录音")),
+            (
+                false,
+                "tracks",
+                r.text(if narrow { "Tracks" } else { "Backing" }, "伴奏库"),
+            ),
+            (
+                true,
+                "takes",
+                r.text(if narrow { "Takes" } else { "Recordings" }, "录音"),
+            ),
         ] {
             let active = tab == takes;
             tabs = tabs.child(
@@ -454,8 +325,10 @@ impl Studio {
                     if active { FG } else { DIM },
                     true,
                     cx.listener(move |s, _, _, cx| {
-                        s.practice.files.takes = tab;
-                        s.scan_audio(cx);
+                        if s.practice.files.takes != tab {
+                            s.practice.files.takes = tab;
+                            s.scan_audio(cx);
+                        }
                     }),
                 )
                 .px_0()
@@ -474,21 +347,16 @@ impl Studio {
                 "将音频拖到这里，即可复制到伴奏库。",
             )
         };
-        let has_latest = t.last_take().is_some();
-        panel(short)
+        ui::panel()
             .w(px(if narrow { 236. } else { 280. }))
             .h_full()
+            .p(px(if short { 10. } else { 12. }))
             .flex_shrink_0()
-            .gap_3()
+            .gap_2()
             .child(
                 row()
-                    .gap_1()
-                    .child(ui::heading(
-                        Icon::Library,
-                        r.text("Practice", "练习室"),
-                        BLUE,
-                    ))
-                    .child(div().flex_1())
+                    .gap_0p5()
+                    .child(tabs.min_w_0().flex_1().mr_1())
                     .child(
                         ui::button(
                             "refresh",
@@ -504,7 +372,6 @@ impl Studio {
                         }),
                     )
                     .child(self.more_button(More::Practice, cx))
-                    .child(toolbar_divider())
                     .child(self.toolbar_button(
                         "close-practice",
                         Icon::Close,
@@ -533,7 +400,6 @@ impl Studio {
                     }),
                 )
             })
-            .child(tabs)
             .when(!r.hub.interrupted.is_empty(), |v| {
                 let n = r.hub.interrupted.len();
                 let title = format!(
@@ -584,84 +450,139 @@ impl Studio {
                     })
                     .when(!files.items.is_empty(), |v| {
                         v.child(
-                            gpui::uniform_list(
-                                if takes { "take-files" } else { "track-files" },
-                                files.items.len(),
-                                cx.processor(|s, indices: std::ops::Range<usize>, _, cx| {
-                                    indices.map(|i| s.file_row(i, cx)).collect()
-                                }),
+                            gpui::list(
+                                files.list.clone(),
+                                cx.processor(|s, i, _, cx| s.file_row(i, cx).into_any_element()),
                             )
                             .size_full(),
                         )
                     }),
             )
-            .child(div().h(px(1.)).bg(rgb(EDGE)))
-            .child(
-                row()
-                    .justify_between()
-                    .child(strong(r.text("Recorder", "录音机"), 15., FG))
-                    .child(
-                        action_button(
-                            "layers",
-                            if r.hub.prefs.layers {
-                                r.text("4 tracks", "四轨")
-                            } else {
-                                r.text("Guitar only", "仅吉他")
-                            },
-                            if r.hub.prefs.layers { MINT } else { BLUE },
-                            Action::Hub(Command::Layers),
+            .child(ui::divider())
+            .child(self.recorder(cx))
+    }
+
+    fn recorder(&self, cx: &mut Context<Self>) -> Div {
+        let r = &self.rig;
+        let t = r.session.transport();
+        let live = r.session.is_monitoring();
+        let recording = r.recording();
+        let open = self.practice.files.recorder_open;
+        let layers = r.hub.prefs.layers;
+        let mode = if layers {
+            r.text("4 tracks", "四轨")
+        } else {
+            r.text("Guitar only", "仅吉他")
+        };
+        let mode_hint = |four| {
+            if four {
+                r.text(
+                    "Four tracks capture dry guitar, wet guitar, backing and rhythm",
+                    "四轨模式分别录制干声、湿声、伴奏和节拍",
+                )
+            } else {
+                r.text(
+                    "Record only dry and wet guitar on separate tracks",
+                    "仅录制吉他的干声和湿声，分轨保存，不含伴奏",
+                )
+            }
+        };
+        let settings = ui::button(
+            "recorder-settings",
+            Icon::vertical(!open).after(if open {
+                r.text("Options", "录音设置")
+            } else {
+                mode
+            }),
+            if layers { MINT } else { BLUE },
+            true,
+            cx.listener(|s, _, _, cx| {
+                let files = &mut s.practice.files;
+                files.recorder_open = !files.recorder_open;
+                cx.notify();
+            }),
+        )
+        // Keep Record in the same place when changing mode or opening options.
+        .w(px(96.))
+        .px_0()
+        .tooltip(ui::tooltip(if open {
+            r.text("Hide recorder settings", "收起录音设置")
+        } else {
+            r.text("Recording mode and reamp", "录音模式与干声重放")
+        }));
+        let (icon, title) = if recording {
+            (Icon::Stop, r.text("Stop", "结束录音"))
+        } else {
+            (Icon::Dot, r.text("Record", "开始录音"))
+        };
+        let hint = if live {
+            title
+        } else {
+            r.text("Enable monitoring to record", "开启监听后可录音")
+        };
+        let record = action_button(
+            "record",
+            icon.before(title),
+            RED,
+            Action::PracticeCommand(Jam::Record),
+            live,
+            cx,
+        )
+        .flex_1()
+        .px_0()
+        .tooltip(ui::shortcut_tooltip(
+            format!("{hint}\n{}", mode_hint(layers)),
+            "R",
+        ))
+        .when(live, |v| {
+            v.bg(rgb(if recording { DANGER_BG } else { 0x352529 }))
+        });
+
+        col()
+            .flex_shrink_0()
+            .gap_2()
+            .when(open, |v| {
+                let mut modes = ui::segments();
+                for (four, title) in [
+                    (false, r.text("Guitar only", "仅吉他")),
+                    (true, r.text("4 tracks", "四轨")),
+                ] {
+                    let active = layers == four;
+                    modes = modes.child(
+                        ui::button(
+                            ("layers", usize::from(four)),
+                            title,
+                            if active { FG } else { DIM },
                             !recording,
-                            cx,
+                            cx.listener(move |s, _, _, cx| {
+                                if s.rig.hub.prefs.layers != four {
+                                    s.apply(Action::Hub(Command::Layers), cx);
+                                }
+                            }),
                         )
-                        .h(px(24.))
-                        .px_2()
-                        .tooltip(ui::tooltip(
-                            r.text("Include backing and rhythm", "同时录制伴奏和节拍"),
-                        )),
-                    ),
-            )
+                        .px_0()
+                        .flex_1()
+                        .h(px(26.))
+                        .bg(rgb(if active { EDGE } else { WELL }))
+                        .tooltip(ui::tooltip(mode_hint(four))),
+                    );
+                }
+                v.child(modes).child(
+                    action_button(
+                        "reamp",
+                        ui::shortcut(r.text("Reamp last take", "最近干声过效果链"), "Y"),
+                        MINT,
+                        Action::PracticeCommand(Jam::Reamp),
+                        t.last_take().is_some() && !recording && !t.decoding(),
+                        cx,
+                    )
+                    .h(px(28.)),
+                )
+            })
             .when(live || t.reamp(), |v| {
                 v.child(self.tone_context(r.text("Tone", "音色")))
             })
-            .child(
-                action_button(
-                    "record",
-                    if recording {
-                        Icon::Stop.shortcut(r.text("Stop recording", "结束录音"), "R")
-                    } else {
-                        Icon::Dot.shortcut(r.text("Record", "开始录音"), "R")
-                    },
-                    RED,
-                    Action::PracticeCommand(Jam::Record),
-                    live,
-                    cx,
-                )
-                .when(live, |v| {
-                    v.bg(rgb(if recording { DANGER_BG } else { 0x352529 }))
-                }),
-            )
-            .child(action_button(
-                "reamp",
-                ui::shortcut(r.text("Reamp last take", "最近干声过效果链"), "Y"),
-                MINT,
-                Action::PracticeCommand(Jam::Reamp),
-                has_latest && !recording && !t.decoding(),
-                cx,
-            ))
-            .child(label(
-                if live && r.hub.prefs.layers {
-                    r.text("Dry, wet, backing and rhythm", "干声、湿声、伴奏和节拍")
-                } else if live {
-                    r.text("Dry and wet, no backing", "分录干声与湿声，不含伴奏")
-                } else {
-                    r.text(
-                        "Monitoring required to record",
-                        "录音需开启监听，回放无需开启",
-                    )
-                },
-                12.,
-                DIM,
-            ))
+            .child(row().gap_1p5().child(record).child(settings))
     }
 }
 

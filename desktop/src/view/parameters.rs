@@ -105,7 +105,7 @@ impl Studio {
                     format!("{v} {}", spec.unit)
                 };
                 control.hint(format!(
-                    "{}  {unit}    ·    {tip}",
+                    "{}  {unit}\n{tip}",
                     self.rig.text("Saved", "已保存")
                 ))
             } else {

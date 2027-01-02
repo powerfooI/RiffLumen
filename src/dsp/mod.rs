@@ -36,7 +36,7 @@ pub struct Format {
 impl Format {
     pub fn validate(self) -> Result<()> {
         if !matches!(self.size, 64 | 128 | 256 | 512) || !(32_000..=192_000).contains(&self.rate) {
-            return Err("Use 64/128/256/512 frames and 32–192 kHz".into());
+            return Err("Use 64, 128, 256 or 512 frames and 32–192 kHz".into());
         }
         Ok(())
     }

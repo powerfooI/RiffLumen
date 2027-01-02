@@ -90,7 +90,7 @@ impl Screen<'_> {
                 )
             }
             Some(_) => format!("{}{:02}  {title}", LANES[t.lane], t.row),
-            None => format!("{}  /  MASTER", LANES[t.lane]),
+            None => format!("{}   MASTER", LANES[t.lane]),
         };
         self.text(x + 1, y, side - 3, &caption, bold(AMBER));
         if let Some(fx) = fx {
@@ -114,11 +114,11 @@ impl Screen<'_> {
                 let status = if let Some([heel, toe]) = fx.expression[k] {
                     format!("CC {} {heel}→{toe}", cc(fx.cc(k)))
                 } else if fx.cc(k).is_some() || fx.midi[3].is_some() {
-                    format!("CC {}  /  ON {}", cc(fx.cc(k)), cc(fx.midi[3]))
+                    format!("CC {}   ON {}", cc(fx.cc(k)), cc(fx.midi[3]))
                 } else if let Some(f) = fx.display_file() {
                     label(Some(f))
                 } else {
-                    format!("{}  |  {} / {num}", group(fx.kind).0, k + 1)
+                    format!("{}   {}/{num}", group(fx.kind).0, k + 1)
                 };
                 self.text(x + 1, y + (height - 1) / 2, side - 3, &status, DIM);
             }

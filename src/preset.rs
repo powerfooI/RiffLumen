@@ -492,7 +492,9 @@ impl Preset {
             }
             for (v, p) in pedal.values.iter().zip(pedal.kind.parameters()) {
                 if !(p.min..=p.max).contains(v) {
-                    return Err(format!("{} / {} out of range", pedal.kind.name(), p.name).into());
+                    return Err(
+                        format!("{} parameter {} out of range", pedal.kind.name(), p.name).into(),
+                    );
                 }
             }
         }

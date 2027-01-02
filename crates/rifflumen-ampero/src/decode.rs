@@ -90,7 +90,7 @@ fn sections(mut data: &[u8]) -> Result<[&[u8]; 10]> {
             [10, 101, 6, 15, 72, 6439, 540, 170, 91, 81]
         )
     ) {
-        return Err("Unsupported editor header or missing/invalid sections".into());
+        return Err("Unsupported editor header or missing or invalid sections".into());
     }
     Ok(tags)
 }
@@ -105,7 +105,7 @@ fn route(nodes: &[u8]) -> Result<Routing> {
             let split = nodes[456] as usize;
             let merge = nodes[457] as usize;
             if split > merge || merge > 6 {
-                return Err(format!("Invalid split/mix positions {split}/{merge}").into());
+                return Err(format!("Invalid positions for split {split} and mix {merge}").into());
             }
             Ok(Routing::SplitMix { split, merge })
         }

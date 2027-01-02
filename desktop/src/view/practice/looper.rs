@@ -59,7 +59,16 @@ impl Render for TapeDisplay {
                             .child(Icon::Dot.draw(tint))
                             .child(strong(name, 16., tint)),
                     )
-                    .child(mono(format!("{position:05.2} / {total:05.2} s"), 15., FG)),
+                    .child(
+                        row()
+                            .gap_3()
+                            .child(mono(format!("{position:05.2} s"), 15., FG))
+                            .child(row().gap_1().child(Icon::Clock.draw(DIM)).child(mono(
+                                format!("{total:05.2} s"),
+                                13.,
+                                DIM,
+                            ))),
+                    ),
             )
             .child(
                 row()
@@ -390,7 +399,8 @@ impl Studio {
                         r.text("Phrase looper", "循环录音"),
                         MINT,
                     ))
-                    .child(mono(format!("{MAX_SECONDS} s  /  STEREO"), 11., SOFT))
+                    .child(mono(format!("{MAX_SECONDS} s"), 11., SOFT))
+                    .child(mono("STEREO", 11., SOFT))
                     .child(div().flex_1())
                     .child(action_button(
                         "loop-export",

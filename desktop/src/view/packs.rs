@@ -52,7 +52,7 @@ impl Studio {
 
     pub(super) fn tone_tags(&self, tags: &Tags) -> String {
         format!(
-            "{}  ·  {}",
+            "{}   {}",
             self.instrument_title(tags.instrument),
             self.style_title(tags.style)
         )
@@ -484,12 +484,12 @@ impl Studio {
         } else {
             r.text("Reference plucks", "内置拨弦")
         };
-        let meta = format!(
-            "{}   ·   {:.1} s   ·   {:.1} LUFS",
-            source,
-            c.audio.frames() as f32 / c.audio.rate() as f32,
-            c.audio.lufs()
-        );
+        let seconds = c.audio.frames() as f32 / c.audio.rate() as f32;
+        let meta = row()
+            .gap_3()
+            .child(mono(source, 12., DIM))
+            .child(mono(format!("{seconds:.1} s"), 12., DIM))
+            .child(mono(format!("{:.1} LUFS", c.audio.lufs()), 12., DIM));
         let mut waves = row().gap_3();
         for (i, peaks) in c.waveforms.iter().enumerate() {
             let a = pair && i == 0;
@@ -538,7 +538,7 @@ impl Studio {
         base.child(
             title
                 .child(div().flex_1())
-                .child(mono(meta, 12., DIM))
+                .child(meta)
                 .child(self.toolbar_button(
                     "close-preview",
                     Icon::Close,
@@ -551,10 +551,11 @@ impl Studio {
         .child(waves)
         .when(!short && !effects.is_empty(), |w| {
             w.child(
-                row()
-                    .gap_2()
-                    .child(mono("B", 12., MINT))
-                    .child(label(effects.join("   ·   "), 12., DIM).truncate().flex_1()),
+                row().gap_2().child(mono("B", 12., MINT)).child(
+                    label(effects.join(r.text(", ", "、")), 12., DIM)
+                        .truncate()
+                        .flex_1(),
+                ),
             )
         })
         .child(
@@ -603,8 +604,8 @@ impl Studio {
         let r = &self.rig;
         let v = &r.preview;
         let name = match &v.ready {
-            Some(c) if v.side_a => format!("A  ·  {}", c.a),
-            Some(c) => format!("B  ·  {}", c.b.name),
+            Some(c) if v.side_a => format!("A   {}", c.a),
+            Some(c) => format!("B   {}", c.b.name),
             None => r.text("Rendering…", "正在渲染…").to_owned(),
         };
         col()

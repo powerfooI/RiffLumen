@@ -10,7 +10,7 @@ pub use sound::Sound;
 mod updates;
 use super::*;
 use devices::{Delay, Watch};
-use projects::Project;
+pub(crate) use projects::Project;
 use rifflumen::practice::mixdown::{wet_path, Faders, LiveMix, Mixdown};
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -205,6 +205,20 @@ impl Hub {
 }
 
 impl Rig {
+    // Studio metadata is keyed by the dry filename in the top-level takes folder.
+    // An orphaned wet file still belongs to that take, a nested copy does not.
+    pub fn recording_info(&self, path: &Path) -> Option<&Take> {
+        if path.parent()? != self.home.join("takes") {
+            return None;
+        }
+        if let Some(stem) = path.file_name()?.to_str()?.strip_suffix("-wet.wav") {
+            self.hub
+                .take(&path.with_file_name(format!("{stem}-dry.wav")))
+        } else {
+            self.hub.take(path)
+        }
+    }
+
     pub fn studio_writable(&self) -> bool {
         !self.hub.protected
             && matches!(
@@ -258,7 +272,7 @@ impl Rig {
             );
         }) {
             self.message = format!(
-                "{}  /  {e}",
+                "{}\n{e}",
                 self.text("Recording without metadata", "正在录音，未能保存关联信息")
             );
         }
@@ -363,7 +377,7 @@ impl Rig {
         meta.note.clear();
         meta.tone = Some(self.capture_tone());
         meta.name = format!(
-            "{} · {}",
+            "{} ({})",
             self.hub
                 .title(&root_path)
                 .chars()

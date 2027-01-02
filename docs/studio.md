@@ -21,7 +21,7 @@ Each effect starts with the first enabled pedal of the same type or its standard
 
 Open **F4 → Audio format**. The upper left value is the applied format. The highlighted buttons and time per block preview your selection.
 
-1. Choose 44.1, 48 or 96 kHz and 64, 128, 256 or 512 frames. Start at 48 kHz / 128 frames. Use the sample rate expected by the active NAM model.
+1. Choose 44.1, 48 or 96 kHz and 64, 128, 256 or 512 frames. Start at 48 kHz with a 128-frame buffer. Use the sample rate expected by the active NAM model.
 2. Check both device indicators. RiffLumen reads advertised ranges at device discovery. An unknown range needs verification when the stream starts. Even an advertised combination can fail when another app controls the device.
 3. Finish recording and save any loop before changing format. With a loop in memory, stop monitoring after exporting it. Choose **Apply** while stopped or **Stop & apply** while monitoring. RiffLumen prepares the rack on a worker first. A model error leaves the previous format, board and stream intact. Successful changes leave monitoring off. Press **Esc** to discard a pending change or **Defaults** and **Apply** to restore the starting format.
 4. Start monitoring and check **F9**. For example, a 128-frame block at 48 kHz gives the processor about 2.67 ms. Total round-trip latency also includes device and queue delays. Try 256 frames if XRUNs increase.

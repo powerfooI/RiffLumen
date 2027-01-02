@@ -63,11 +63,14 @@ impl Studio {
                 .gap_3()
                 .flex_shrink_0()
                 .child(ui::emblem(icon, color))
-                .child(col().gap_1().child(strong(title, 14., FG)).child(mono(
-                    format!("0{}  /  {stage}", i + 1),
-                    11.,
-                    DIM,
-                )));
+                .child(
+                    col().gap_1().child(strong(title, 14., FG)).child(
+                        row()
+                            .gap_2()
+                            .child(mono(format!("{:02}", i + 1), 11., SOFT))
+                            .child(mono(stage, 11., DIM)),
+                    ),
+                );
             let lock = col()
                 .w(px(94.))
                 .items_end()
@@ -269,7 +272,7 @@ impl Studio {
                     .child(label(text, 14., color)),
             );
         }
-        let current = format!("{} kHz  /  {} fr", active.rate as f32 / 1000., active.size);
+
         let budget = 1000. * format.size as f32 / format.rate as f32;
         let left = panel()
             .child(
@@ -280,7 +283,7 @@ impl Studio {
                         r.text("Audio engine", "音频引擎"),
                         MINT,
                     ))
-                    .child(mono(current, 12., MINT)),
+                    .child(self.audio_format(active, 12., MINT)),
             )
             .child(
                 col()

@@ -89,7 +89,7 @@ fn main() -> Result<()> {
                 &AtomicBool::new(false),
                 |phase| match phase {
                     Progress::Waiting => {
-                        eprintln!("Ready | {rate} Hz | DI {dry} | stereo {left}/{right}")
+                        eprintln!("Ready    {rate} Hz    DI {dry}    L {left}    R {right}")
                     }
                     Progress::Recording(seconds) => eprintln!("Recording | {seconds} s left"),
                     Progress::Analyzing => eprintln!("Input closed | analyzing"),

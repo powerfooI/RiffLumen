@@ -168,7 +168,7 @@ fn status(root: &Path) -> Result<()> {
         if root.join(stage).try_exists()? {
             let r = verify_stage(root, stage, &fingerprint)?;
             println!(
-                "{stage} | verified | fit / check SNR {:.1} / {:.1} dB",
+                "{stage}    verified    fit SNR {:.1} dB    check SNR {:.1} dB",
                 r.fit.snr_db, r.check.snr_db
             );
         } else {
@@ -178,7 +178,7 @@ fn status(root: &Path) -> Result<()> {
     if root.join("chain").try_exists()? {
         let r = verify_stage(root, "chain", &fingerprint)?;
         println!(
-            "chain | verified | fit / check SNR {:.1} / {:.1} dB",
+            "chain    verified    fit SNR {:.1} dB    check SNR {:.1} dB",
             r.fit.snr_db, r.check.snr_db
         );
     }
@@ -298,7 +298,7 @@ fn hardware(action: Action<'_>, name: &str, send: &str, receive: &str) -> Result
         outputs: output.channels,
     };
     println!(
-        "{name} | {RATE} Hz | {} inputs / {} outputs | send {send} | return {receive}",
+        "{name}    {RATE} Hz    {} inputs    {} outputs    send {send}    return {receive}",
         route.inputs, route.outputs
     );
     let cancel = AtomicBool::new(false);

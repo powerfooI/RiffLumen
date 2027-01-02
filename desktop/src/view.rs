@@ -61,6 +61,23 @@ impl Page {
     }
 }
 
+impl Studio {
+    fn audio_format(&self, format: rifflumen::Format, size: f32, tint: u32) -> Div {
+        row()
+            .gap_3()
+            .child(mono(
+                format!("{} kHz", format.rate as f32 / 1000.),
+                size,
+                tint,
+            ))
+            .child(mono(
+                format!("{} {}", format.size, self.rig.text("frames", "帧")),
+                size,
+                tint,
+            ))
+    }
+}
+
 fn toolbar_divider() -> Div {
     div().w(px(1.)).h(px(14.)).bg(rgb(EDGE))
 }

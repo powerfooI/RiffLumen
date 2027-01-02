@@ -195,7 +195,7 @@ impl Studio {
                         .when(self.show_hints(), |v| {
                             let settings = r.text("Studio settings", "工作室设置");
                             let hint = match instrument {
-                                Some(name) => format!("{settings}   /   {name}"),
+                                Some(name) => format!("{settings}\n{name}"),
                                 None => settings.to_owned(),
                             };
                             v.tooltip(ui::shortcut_tooltip(hint, "F4"))
@@ -217,15 +217,7 @@ impl Studio {
                                 .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
                                 .child(mono(status, 11., color)),
                         )
-                        .child(mono(
-                            format!(
-                                "{} kHz  /  {} frames",
-                                session.format().rate as f32 / 1000.,
-                                session.format().size
-                            ),
-                            11.,
-                            DIM,
-                        ))
+                        .child(self.audio_format(session.format(), 11., DIM))
                         .child({
                             let n = session.locks().count();
                             let title = if let Some(name) = instrument {

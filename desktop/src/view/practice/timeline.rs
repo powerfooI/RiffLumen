@@ -239,7 +239,11 @@ impl Render for Timeline {
             row()
                 .gap_3()
                 .child(mono(clock(current * duration), 12., MINT))
-                .child(mono(format!("/  {}", clock(duration)), 12., DIM))
+                .child(row().gap_1().child(Icon::Clock.draw(DIM)).child(mono(
+                    clock(duration),
+                    12.,
+                    DIM,
+                )))
                 .child(div().flex_1())
                 .child(mono(
                     format!("A  {}", if marked { clock(a) } else { "—".into() }),

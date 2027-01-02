@@ -318,18 +318,27 @@ impl Render for Stats {
             ))
             .child(rule())
             .child(line("XRUN", count(|s| s.xruns), fault))
-            .child(line(
-                if zh {
-                    "上溢 / 下溢 / 设备"
-                } else {
-                    "Overrun / Underrun / Device"
-                },
-                s.map_or_else(
-                    || "—".into(),
-                    |v| format!("{} / {} / {}", v.overflows, v.underflows, v.device_xruns),
+            .child(
+                row().justify_between().children(
+                    [
+                        (if zh { "上溢" } else { "Overrun" }, count(|s| s.overflows)),
+                        (
+                            if zh { "下溢" } else { "Underrun" },
+                            count(|s| s.underflows),
+                        ),
+                        (
+                            if zh { "设备" } else { "Device" },
+                            count(|s| s.device_xruns),
+                        ),
+                    ]
+                    .map(|(title, value)| {
+                        row()
+                            .gap_1p5()
+                            .child(label(title, 12., DIM))
+                            .child(mono(value, 13., fault))
+                    }),
                 ),
-                fault,
-            ))
+            )
             .child(label(
                 if zh {
                     "OUT 限幅前  |  POST 限幅后  |  GR 增益衰减"

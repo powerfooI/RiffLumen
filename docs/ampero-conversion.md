@@ -20,7 +20,7 @@ Press **L**, **/**, enter a number such as `A07-2` or a name such as `Dual Plexi
 
 ### Sound and coverage
 
-The two banks use 206 distinct algorithm IDs across 848 occupied slots in the first scenes. The converter maps each ID to one or more editable native effects. Its reports preserve the source controls and switch states. The 72 serial and 27 split/mix layouts were checked against both update files. A fixed 48 kHz dry take rendered through all 101 resulting files on macOS. Only A00-1 has been compared with the hardware over USB.
+The two banks use 206 distinct algorithm IDs across 848 occupied slots in the first scenes. The converter maps each ID to one or more editable native effects. Its reports preserve the source controls and switch states. The 72 serial and 27 layouts with a split and mixer were checked against both update files. A fixed 48 kHz dry take rendered through all 101 resulting files on macOS. Only A00-1 has been compared with the hardware over USB.
 
 | Source family | Native interpretation and limits |
 | --- | --- |
@@ -68,7 +68,7 @@ The CLI prints counts and exits nonzero if any file failed. Other files still ru
 
 ## Replacing effects with your own assets
 
-For a single patch, specify occupied display slots. Each replacement takes the original on/off state and uses the native file effect's initial controls. Use an amp-only NAM when also loading a cabinet.
+For a single patch, specify occupied display slots. Each replacement takes the original switch state and uses the native file effect's initial controls. Use an amp-only NAM when also loading a cabinet.
 
 ```sh
 cargo run -p rifflumen-ampero -- convert ./exports/Lead.prst --out ./packed \
