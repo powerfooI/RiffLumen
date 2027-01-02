@@ -1,9 +1,12 @@
 //! File selection, background catalog scans and the recording strip.
+mod backing;
 mod takes;
 use super::*;
 use gpui::{ListAlignment, ListState, PathPromptOptions, Task};
 use rifflumen::library::{self, Category};
+use rifflumen::practice::TrackInfo;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub(super) struct Files {
     pub(super) takes: bool,
@@ -32,7 +35,28 @@ impl Default for Files {
 struct Item {
     path: PathBuf,
     wet: Option<PathBuf>,
-    info: takes::Info,
+    info: Details,
+}
+
+enum Details {
+    Backing(backing::Info),
+    Take(takes::Info),
+}
+
+fn duration_text(duration: Duration) -> String {
+    let seconds = duration.as_secs();
+    if seconds >= 3600 {
+        format!(
+            "{}:{:02}:{:02}",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        )
+    } else if seconds == 0 && !duration.is_zero() {
+        "<1s".into()
+    } else {
+        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+    }
 }
 
 pub(super) fn dry(path: &Path) -> bool {
@@ -65,9 +89,9 @@ fn entries(mut paths: Vec<PathBuf>, takes: bool) -> Vec<Item> {
             None
         };
         let info = if takes {
-            takes::Info::read(&path, wet.as_deref(), items.len() + 1)
+            Details::Take(takes::Info::read(&path, wet.as_deref(), items.len() + 1))
         } else {
-            Default::default()
+            Details::Backing(backing::Info::read(&path))
         };
         items.push(Item { path, wet, info });
     }
@@ -240,70 +264,31 @@ impl Studio {
     }
 
     fn file_row(&mut self, idx: usize, cx: &mut Context<Self>) -> Div {
-        let r = &self.rig;
         let files = &self.practice.files;
         let Some(item) = files.items.get(idx) else {
             return div();
         };
-        if files.takes {
-            let row = self.take_row(idx, item, cx);
-            if files.expanded == Some(idx) && files.reveal_expanded {
-                // Request once with the measured height. Keep scrolling freely afterwards.
-                self.practice.files.reveal_expanded = false;
-                return row.on_children_prepainted(|children, window, _| {
-                    if let Some(&bounds) = children.first() {
-                        window.request_autoscroll(bounds);
-                    }
-                });
-            }
-            return row;
+        let row = match &item.info {
+            Details::Backing(info) => return self.backing_row(idx, &item.path, info, cx),
+            Details::Take(info) => self.take_row(idx, item, info, cx),
+        };
+        if files.expanded == Some(idx) && files.reveal_expanded {
+            // Request once with the measured height. Keep scrolling freely afterwards.
+            self.practice.files.reveal_expanded = false;
+            return row.on_children_prepainted(|children, window, _| {
+                if let Some(&bounds) = children.first() {
+                    window.request_autoscroll(bounds);
+                }
+            });
         }
-        let path = &item.path;
-        let t = r.session.transport();
-        let selected = t.path() == Some(path);
-        let enabled = !t.decoding();
-        let detail = path
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default();
-        let name = path
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        let file = path.clone();
-        div().w_full().h(px(59.)).pb_1().child(
-            row()
-                .id(("audio", idx))
-                .size_full()
-                .px_2()
-                .gap_2()
-                .rounded_md()
-                .when(selected, |v| v.bg(rgb(WARM)))
-                .child(
-                    col()
-                        .min_w_0()
-                        .flex_1()
-                        .child(
-                            ui::name_block(name.clone(), BODY, if selected { GOLD } else { FG })
-                                .font_weight(gpui::FontWeight::SEMIBOLD),
-                        )
-                        .child(label(detail.to_uppercase(), 11., DIM)),
-                )
-                .when(self.show_hints(), |v| v.tooltip(ui::tooltip(name)))
-                .when(!enabled, |v| v.opacity(0.55))
-                .when(enabled, |v| {
-                    v.cursor_pointer()
-                        .hover(|s| s.bg(rgb(EDGE)))
-                        .on_click(cx.listener(move |s, _, _, cx| s.open_audio(&file, false, cx)))
-                }),
-        )
+        row
     }
 
     pub(super) fn audio_library(&self, short: bool, narrow: bool, cx: &mut Context<Self>) -> Div {
         let r = &self.rig;
         let files = &self.practice.files;
         let takes = files.takes;
+        let drop_hint = r.text("Drop audio here to add a copy", "拖入音频即可复制到伴奏库");
         let mut tabs = ui::segments();
         for (tab, id, title) in [
             (
@@ -334,6 +319,9 @@ impl Studio {
                 .px_0()
                 .flex_1()
                 .h(px(28.))
+                .when(!tab && self.show_hints(), |v| {
+                    v.tooltip(ui::tooltip(drop_hint))
+                })
                 .bg(rgb(if active { EDGE } else { BG })),
             );
         }
@@ -342,10 +330,7 @@ impl Studio {
         } else if takes {
             r.text("Completed takes appear here.", "录音完成后会显示在这里。")
         } else {
-            r.text(
-                "Drop a song here to add a copy to your backing library.",
-                "将音频拖到这里，即可复制到伴奏库。",
-            )
+            drop_hint
         };
         ui::panel()
             .w(px(if narrow { 236. } else { 280. }))
@@ -418,13 +403,6 @@ impl Studio {
                     .px_2()
                     .justify_between(),
                 )
-            })
-            .when(!takes && !files.items.is_empty(), |v| {
-                v.child(label(
-                    r.text("Drop audio here to add a copy", "拖入音频，复制到伴奏库"),
-                    12.,
-                    DIM,
-                ))
             })
             .child(
                 col()

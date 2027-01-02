@@ -4,6 +4,8 @@ pub mod looper;
 pub mod loudness;
 #[cfg(feature = "media")]
 mod media;
+#[cfg(feature = "media")]
+pub use media::TrackInfo;
 pub mod mixdown;
 pub mod record;
 mod stream;

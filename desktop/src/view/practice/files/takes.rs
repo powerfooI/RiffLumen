@@ -1,7 +1,6 @@
 //! Recording metadata is read once by the catalog worker, never while drawing.
 use super::*;
 
-#[derive(Default)]
 pub(super) struct Info {
     number: Option<usize>,
     time: Option<LocalTime>,
@@ -44,21 +43,7 @@ fn local_time(seconds: u64) -> Option<LocalTime> {
 }
 
 fn duration(path: &Path) -> Option<String> {
-    let wav = hound::WavReader::open(path).ok()?;
-    let rate = wav.spec().sample_rate;
-    let seconds = wav.duration().checked_div(rate)?;
-    Some(if seconds >= 3600 {
-        format!(
-            "{}:{:02}:{:02}",
-            seconds / 3600,
-            seconds / 60 % 60,
-            seconds % 60
-        )
-    } else if seconds == 0 && wav.duration() != 0 {
-        "<1s".into()
-    } else {
-        format!("{:02}:{:02}", seconds / 60, seconds % 60)
-    })
+    TrackInfo::read(path).ok()?.duration.map(duration_text)
 }
 
 impl Info {
@@ -102,12 +87,17 @@ impl Files {
 }
 
 impl Studio {
-    pub(super) fn take_row(&self, idx: usize, item: &Item, cx: &mut Context<Self>) -> Div {
+    pub(super) fn take_row(
+        &self,
+        idx: usize,
+        item: &Item,
+        info: &Info,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let r = &self.rig;
         let t = r.session.transport();
         let meta = r.recording_info(&item.path);
         let starred = meta.is_some_and(|m| m.star);
-        let info = &item.info;
         let title = meta
             .map(|m| m.name.clone())
             .filter(|name| !name.is_empty())

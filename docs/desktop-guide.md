@@ -275,6 +275,8 @@ _The blue and purple markers enclose the passage. Speed is 60% and Pitch stays a
 
 > **No backing track**　Press K in Practice to turn on the metronome. Click the BPM value, enter 80 and set four beats per bar. Play one note per beat. Tap H to set the tempo by ear. The click has its own tempo, so switch it off or line it up manually for a track.
 
+**Backing library**　Drop audio into Practice to save a copy. The list shows duration on the right and format, sample rate and channels below each title. Hover for the full filename, file size and bit depth when available. Some compressed files report an estimated length. The selected track shows its decoded length. A dash means the duration is unknown.
+
 **Remember a passage**　Set A and B and click **＋ 1** to save the loop, speed and pitch. Each backing file path has three slots. Click the number to cue the passage or × to remove the bookmark.
 
 **Build speed**　Loop at least half a second below 100% speed. Click **＋5% every 3 loops** to cue A. Every three passes adds five percentage points until you reach 100%. Seeking, changing speed or loop points, recording or leaving Practice ends automatic acceleration.
